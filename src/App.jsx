@@ -15,6 +15,7 @@ import {
   STANDARD_SPECIAL_NEEDS_BULLETS,
   STANDARD_COVID_BULLETS
 } from './standardCallouts';
+import { buildBotPayload, downloadJson } from './botExport';
 
 // Site reads ONLY from Firestore — legacy bundled JSON loading was removed so old layouts
 // can't leak into the UI. Use "+ Upload JSON Batch" to seed Firestore.
@@ -990,6 +991,26 @@ export default function App() {
     URL.revokeObjectURL(url);
   };
 
+
+  // Export every card + the OOS list as rows for the THR Scheduling Knowledge list
+  // (the store the THR Connect bot reads). Upload the file to the Power Automate
+  // flow "Load THR Scheduling Knowledge (upload JSON)". Rules / reference terms /
+  // sites in that list are untouched by this export.
+  const exportForBot = () => {
+    if (dbProcedures.length === 0) {
+      alert("No procedures in the database yet. Upload a JSON Batch first.");
+      return;
+    }
+    const { payload, stats } = buildBotPayload({ dbProcedures, oosProcedures });
+    if (payload.length === 0) {
+      alert('Nothing to export for the bot.');
+      return;
+    }
+    downloadJson(payload, `Bot_Rows_${stats.exportDate}.json`);
+    const skipped = stats.skipped.length ? `\n\nSkipped ${stats.skipped.length}:\n${stats.skipped.slice(0, 8).join('\n')}${stats.skipped.length > 8 ? '\n…' : ''}` : '';
+    alert(`Bot export ready: ${stats.exams} exams, ${stats.outOfScope} out-of-scope rows (${stats.needsReview} marked Needs review).\n\nUpload the file to the flow "Load THR Scheduling Knowledge (upload JSON)".${skipped}`);
+  };
+
   // Export current procedures (filtered by active page = SCH or CR) as a Power Automate update JSON.
   const exportPowerAutomateJSON = () => {
     if (dbProcedures.length === 0) {
@@ -1094,6 +1115,9 @@ export default function App() {
           </button>
           <button className="btn btn-primary" onClick={exportPowerAutomateJSON} title="Download all current procedures as a Power Automate update JSON">
             ↓ Export Power Automate JSON
+          </button>
+          <button className="btn" onClick={exportForBot} title="Download every card + the OOS list as rows for the THR Scheduling Knowledge list (what the THR Connect bot reads)" style={{ background: 'rgba(96,165,250,0.18)', border: '1px solid rgba(96,165,250,0.4)', color: '#bfdbfe', fontWeight: 600 }}>
+            ↓ Export for bot
           </button>
         </div>
       </div>
