@@ -7,42 +7,116 @@
 import { buildBotPayload, CODES } from '../botExport.js';
 import { spellOut } from './search.js';
 
-export const LIVE_FACILITIES = CODES.map((code) => ({ id: code, name: code }));
+// Facility names, taken only from the place names botExport.js already uses to
+// read the cards' entity column (its ENTITY_ALIASES map, which is not exported).
+// Keep in step with that map. A code with no name there (THB) shows as the code.
+export const FACILITY_NAMES = {
+  THA: 'Allen',
+  THAL: 'Alliance',
+  THAMH: 'Arlington Memorial',
+  THAZ: 'Azle',
+  THC: 'Cleburne',
+  THD: 'Presby Dallas',
+  THDN: 'Denton',
+  THF: 'Frisco',
+  THFM: 'Flower Mound',
+  THFW: 'Fort Worth',
+  THHEB: 'Bedford',
+  THK: 'Kaufman',
+  THP: 'Presby Plano',
+  THPS: 'Presby Southlake',
+  THRW: 'Rockwall',
+  THS: 'Stephenville',
+  THSW: 'Southwest',
+  THWP: 'West Plano',
+  THPPIC: 'Plano PIC',
+};
+
+// "Arlington Memorial (THAMH)", or the code alone when no name is known.
+export const facilityLabel = (code) => (FACILITY_NAMES[code] ? `${FACILITY_NAMES[code]} (${code})` : code);
+
+export const LIVE_FACILITIES = CODES.map((code) => ({ id: code, name: facilityLabel(code) }));
 
 export const LIVE_CATEGORIES = [
   'CT', 'CTA', 'MRI', 'MRA', 'US General', 'US Vascular', 'Mammo/Breast', 'NM', 'PET',
   'Fluoro/GI', 'X-ray', 'DEXA', 'IR', 'Cardiac', 'Other',
 ];
 
-const lines = (text) => [...new Set(String(text || '').split('\n').map((l) => l.trim().replace(/^-\s+/, '')).filter(Boolean))];
+// The exam types that hold at least one exam, in LIVE_CATEGORIES order (a type
+// not in that list goes at the end), so the "Exam type" menu never offers an
+// empty choice.
+export const categoriesFor = (exams) => {
+  const used = new Set(exams.map((e) => e.category).filter(Boolean));
+  return [
+    ...LIVE_CATEGORIES.filter((c) => used.has(c)),
+    ...[...used].filter((c) => !LIVE_CATEGORIES.includes(c)).sort(),
+  ];
+};
+
+// Note on a facility the entity schedules for itself (badge: "Transfer").
+export const TRANSFER_NOTE = 'Transfer the call to the entity schedulers.';
+
+// Display-only tidying of card text (the bot export is left as it is): literal
+// **bold** markers are dropped, and an empty "CPT No" / "CPT N/A" left where a
+// card had no CPT code is removed. The wording itself is not changed.
+export const tidy = (text) =>
+  String(text || '')
+    .replace(/\*\*/g, '')
+    .replace(/\s*\bCPT\s*#?\s*(?:No|N\/?A|None)\b\.?\s*(?=$|[—–])/gi, ' ')
+    .replace(/[ \t]+/g, ' ')
+    .trim()
+    .replace(/^[—–-]$/, '');
+
+const lines = (text) => [
+  ...new Set(String(text || '').split('\n').map((l) => tidy(l.trim().replace(/^-\s+/, ''))).filter(Boolean)),
+];
+
+// The export writes every note on an offered facility as RESTRICTED. The
+// lookup only calls it "Limited" when the note limits who or what can be
+// booked there ("does not image patients under 16", "only W or WO", "Texas
+// Rehab patients are OOS"). Notes that say how to book it ("Schedule as CT
+// Chest", "There are No Age Limits at THK", "Does not have a combo VT") stay
+// "Offered", with the note shown.
+const LIMIT_WORDS = /\b(?:does not|doesn['’]t|do not|don['’]t|not (?:offered|performed|done|available)|cannot|can['’]t|unable|only|under \d+|over \d+|OOS|out of scope|transfer|refer|referred|restrict\w*|exclud\w*|except|between \d+\s*(?:am|pm))\b/i;
+const NOT_A_LIMIT = [
+  /\bno age limits?\b/gi, // the opposite of a limit
+  /\bdoes not have (?:an? |the )?combo VTs?\b/gi, // book two visits instead: a booking tip
+];
+export const isLimitingNote = (note) => {
+  let text = String(note || '');
+  for (const re of NOT_A_LIMIT) text = text.replace(re, '');
+  return LIMIT_WORDS.test(text);
+};
 
 // "THF: RESTRICTED - detail", "THD: ENTITY SCHEDULES - detail -> transfer…",
-// "THK: NOT OFFERED -> referral" (grammar from botExport.js).
+// "THK: NOT OFFERED -> referral" (grammar from botExport.js). The detail part
+// starts with "-" but never "->", so a referral after "->" is kept whole.
 const parseException = (line) => {
-  const m = /^([A-Z]+):\s*(RESTRICTED|ENTITY SCHEDULES|NOT OFFERED)\s*(?:-\s*(.*?))?\s*(?:->\s*(.*))?$/.exec(line);
+  const m = /^([A-Z]+):\s*(RESTRICTED|ENTITY SCHEDULES|NOT OFFERED)(?:\s*-(?!>)\s*(.*?))?(?:\s*->\s*(.*?))?\s*$/.exec(line);
   if (!m) return null;
   const [, code, verb, detail = '', referral = ''] = m;
-  if (verb === 'RESTRICTED') return { code, availability: 'limited', note: detail };
+  if (verb === 'RESTRICTED') return { code, availability: 'limited', note: tidy(detail) };
+  // Entity schedules it: the action is to transfer the call, not "not offered".
   if (verb === 'ENTITY SCHEDULES') {
-    return { code, availability: 'no', note: ['Entity schedules this exam; transfer to the entity schedulers.', detail].filter(Boolean).join(' ') };
+    return { code, availability: 'transfer', note: [TRANSFER_NOTE, tidy(detail)].filter(Boolean).join(' ') };
   }
-  return { code, availability: 'no', note: referral || detail };
+  return { code, availability: 'no', note: tidy(referral || detail) };
 };
 
 const facilitiesFor = (row) => {
   const offered = new Set(row.OfferedAt || []);
   const exceptions = new Map();
-  for (const l of lines(row.EntityExceptions)) {
-    const e = parseException(l);
+  for (const l of String(row.EntityExceptions || '').split('\n')) {
+    const e = parseException(l.trim());
     if (e) exceptions.set(e.code, e);
   }
   return CODES.map((code) => {
     const e = exceptions.get(code);
     if (offered.has(code)) {
-      return e?.availability === 'limited'
-        ? { facilityId: code, availability: 'limited', note: e.note }
-        : { facilityId: code, availability: 'yes', note: '' };
+      const note = e?.availability === 'limited' ? e.note : '';
+      return { facilityId: code, availability: note && isLimitingNote(note) ? 'limited' : 'yes', note };
     }
+    if (e?.availability === 'transfer') return { facilityId: code, availability: 'transfer', note: e.note };
     return { facilityId: code, availability: 'no', note: e?.note || '' };
   });
 };
@@ -53,7 +127,8 @@ const facilitiesFor = (row) => {
 // it ("CT EXT LOWER" -> "ct extremity lower").
 const expandWords = (name) => name.split(/\s+/).map(spellOut).join(' ');
 
-const toRecord = (row) => {
+// One bot-export row -> one Find an exam record (exported for tests).
+export const rowToExam = (row) => {
   const outOfScope = row.RecordType === 'Out of scope';
   // Aliases from the bot row are the card's own name plus its visit-type and Epic
   // orderable names. The name variants are search wording; the rest are order names.
@@ -69,10 +144,13 @@ const toRecord = (row) => {
     orderables,
     scheduling: outOfScope ? lines(row.Answer) : lines(row.SchedulingInstructions),
     clinicalReview: outOfScope ? [] : lines(row.ClinicalReviewNotes),
+    // Out of scope: the entities schedule it themselves, so at every facility
+    // the action is to transfer the call (not "not offered").
     facilities: outOfScope
-      ? CODES.map((code) => ({ facilityId: code, availability: 'no', note: 'Out of scope for Enterprise Scheduling.' }))
+      ? CODES.map((code) => ({ facilityId: code, availability: 'transfer', note: lines(row.Answer).join(' ') || TRANSFER_NOTE }))
       : facilitiesFor(row),
     needsReview: row.Status === 'Needs review',
+    ...(outOfScope ? { outOfScope: true } : {}),
   };
 };
 
@@ -130,5 +208,5 @@ const markKnownProtocols = (exams) => {
 
 export const cardsToExams = ({ procedures, oosProcedures }) => {
   const { rows } = buildBotPayload({ dbProcedures: procedures, oosProcedures });
-  return markKnownProtocols(markProtocols(rows.map(toRecord))).sort((a, b) => a.name.localeCompare(b.name));
+  return markKnownProtocols(markProtocols(rows.map(rowToExam))).sort((a, b) => a.name.localeCompare(b.name));
 };

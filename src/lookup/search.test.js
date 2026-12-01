@@ -103,6 +103,17 @@ test('facility filter keeps offered/limited exams and reports the rest', () => {
   assert.deepEqual(ids('ct lower extremity', { facilityId: 'LKS' }), ['ct-lower-extremity']);
 });
 
+test('"transfer" (entity schedules it) stays listed for that facility; "no" is hidden', () => {
+  const exam = (id, availability) => ({
+    id, kind: 'exam', name: id, category: 'CT', aliases: [id], orderables: [], scheduling: [], clinicalReview: [],
+    facilities: [{ facilityId: 'THD', availability, note: '' }],
+  });
+  const exams = [exam('bagel transfer', 'transfer'), exam('bagel no', 'no')];
+  const r = searchExams(exams, { query: 'bagel', facilityId: 'THD' });
+  assert.deepEqual(r.results.map((m) => m.exam.id), ['bagel transfer']);
+  assert.deepEqual(r.notOfferedAtFacility.map((m) => m.exam.id), ['bagel no']);
+});
+
 test('facility and category filters combine', () => {
   const r = searchExams(SAMPLE_EXAMS, { facilityId: 'CHI', category: 'Vascular Ultrasound' });
   assert.deepEqual(r.results, []);
