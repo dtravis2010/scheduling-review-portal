@@ -6,8 +6,8 @@ import { AvailabilityBadge } from './Availability';
 
 // `exams` lets the editing flow pass in the published set (sample data plus any
 // edits published in the preview). Retired exams are left out of lookups.
-const FACILITIES = getFacilities();
-const CATEGORIES = getCategories();
+const SAMPLE_FACILITIES = getFacilities();
+const SAMPLE_CATEGORIES = getCategories();
 
 const MATCH_LABEL = {
   alias: 'Common wording',
@@ -40,7 +40,15 @@ const ResultItem = ({ match, facilityId, selected, onSelect }) => {
   );
 };
 
-const FindExam = ({ reviewHref, exams: examsIn = getPublishedExams(), initialExamId = '', renderExamFooter }) => {
+const FindExam = ({
+  reviewHref,
+  exams: examsIn = getPublishedExams(),
+  facilities: FACILITIES = SAMPLE_FACILITIES,
+  categories: CATEGORIES = SAMPLE_CATEGORIES,
+  isSample = true,
+  initialExamId = '',
+  renderExamFooter,
+}) => {
   const exams = useMemo(() => examsIn.filter((e) => e.active !== false), [examsIn]);
   const [query, setQuery] = useState('');
   const [facilityId, setFacilityId] = useState('');
@@ -92,10 +100,12 @@ const FindExam = ({ reviewHref, exams: examsIn = getPublishedExams(), initialExa
         </a>
       </header>
 
-      <p className="sample-banner" role="note">
-        <strong>Sample data.</strong> Every exam, facility and instruction here is made up for
-        this preview. Do not use it for real scheduling.
-      </p>
+      {isSample && (
+        <p className="sample-banner" role="note">
+          <strong>Sample data.</strong> Every exam, facility and instruction here is made up for
+          this preview. Do not use it for real scheduling.
+        </p>
+      )}
 
       <form className="lookup-controls" role="search" aria-label="Find an exam" onSubmit={(e) => e.preventDefault()}>
         <div className="field field--search">

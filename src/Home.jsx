@@ -20,6 +20,11 @@ import './editing/editing.css';
 // drops the import. Moving it into a variable from another module stops that.
 const ReviewTools =
   import.meta.env.VITE_DATA_MODE === 'live' ? lazy(() => import('./App.jsx')) : null;
+// Live builds search the real exam cards (read-only). Supervisor sign-in and
+// drafts (src/editing) stay preview-only until they have a real backend, so the
+// live site edits through the existing Edit / Review tools.
+const LiveLookup =
+  import.meta.env.VITE_DATA_MODE === 'live' ? lazy(() => import('./lookup/LiveLookup.jsx')) : null;
 
 const REVIEW_HASH = '#review';
 
@@ -101,7 +106,31 @@ const Routes = () => {
   return <Lookup initialExamId={examMatch ? decodeURIComponent(examMatch[1]) : ''} />;
 };
 
-const Home = () => (
+const LiveRoutes = () => {
+  const hash = useHashRoute();
+  if (hash === REVIEW_HASH) {
+    return (
+      <>
+        <div className="lookup-page lookup-page--bar">
+          <BackLink />
+        </div>
+        <Suspense fallback={<p className="lookup-page">Loading edit and review tools…</p>}>
+          <ReviewTools />
+        </Suspense>
+      </>
+    );
+  }
+  const examMatch = /^#find\/(.+)$/.exec(hash);
+  return (
+    <Suspense fallback={<p className="lookup-page">Loading exam guidance…</p>}>
+      <LiveLookup reviewHref={REVIEW_HASH} initialExamId={examMatch ? decodeURIComponent(examMatch[1]) : ''} />
+    </Suspense>
+  );
+};
+
+const Home = () => (LiveLookup ? <LiveRoutes /> : <SampleHome />);
+
+const SampleHome = () => (
   <EditingProvider>
     <AccountBar />
     <Routes />

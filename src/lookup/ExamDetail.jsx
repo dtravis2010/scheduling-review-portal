@@ -133,7 +133,9 @@ const ExamDetail = ({ exam, exams, facilities, facilityId, onOpenExam, footer = 
         </div>
       </details>
 
-      <p className="muted reviewed">Guidance last reviewed {formatDate(exam.lastReviewed)}.</p>
+      {exam.lastReviewed && (
+        <p className="muted reviewed">Guidance last reviewed {formatDate(exam.lastReviewed)}.</p>
+      )}
       {footer}
     </article>
   );

@@ -51,7 +51,8 @@ src/
 ## Data modes
 
 - Default build is **sample**: fictional data only, Firebase not bundled (guarded by `src/sampleBuild.test.js`).
-- `VITE_DATA_MODE=live` adds the Edit / Review tools, which read/write production Firestore.
+- `VITE_DATA_MODE=live` (what `deploy.yml` builds): Find an exam reads the real cards from Firestore `procedures` + `oosProcedures`, read-only, via `src/lookup/liveExams.js` (reuses `botExport.js`), and adds the Edit / Review tools, which read/write production Firestore. Supervisor sign-in/drafts (`src/editing`) are not shown in live builds yet.
+- `src/botExport.js` ("Export for bot") feeds the Power Automate flow "Load THR Scheduling Knowledge (upload JSON)". Don't change its output shape without checking that flow.
 - Keep the `import.meta.env.VITE_DATA_MODE === 'live'` check inline in `Home.jsx`; moving it into a shared variable stops Vite from dropping Firebase.
 
 ## Supervisor editing (`src/editing/`)

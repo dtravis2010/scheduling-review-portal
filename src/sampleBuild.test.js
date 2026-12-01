@@ -29,7 +29,15 @@ test('sample build contains no Firebase code or config', () => {
   for (const marker of FIREBASE_MARKERS) assert.ok(!code.includes(marker), `found ${marker}`);
 });
 
-test('live build still includes the Edit / Review tools', () => {
+test('live build reads real cards and keeps the Edit / Review tools and bot export', () => {
   const code = build({ VITE_DATA_MODE: 'live' });
   assert.ok(code.includes('scheduling-review.firebaseapp.com'));
+  assert.ok(code.includes('Export for bot'), 'Export for bot button missing');
+  assert.ok(code.includes('Load THR Scheduling Knowledge (upload JSON)'));
+  assert.ok(code.includes('oosProcedures'));
+});
+
+test('deploy workflow builds the live site', () => {
+  const wf = readFileSync(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8');
+  assert.match(wf, /VITE_DATA_MODE: live/);
 });

@@ -10,7 +10,7 @@ review guidance and facility availability.
 | Build | Command | What it includes |
 | --- | --- | --- |
 | Sample (default) | `npm run build` | Find an exam on fictional sample data (`src/lookup/sampleExams.js`). No Firebase code is bundled, so it cannot read or write the live database. Edit / Review shows an "off in this preview" notice. |
-| Live | `VITE_DATA_MODE=live npm run build` | Same homepage, plus the existing Edit / Review tools (`src/App.jsx`) behind the **Edit / Review tools** link. These read and write live Firestore. |
+| Live (deployed) | `VITE_DATA_MODE=live npm run build` | Find an exam on the real exam cards (read-only), plus the existing Edit / Review tools (`src/App.jsx`, including Export for bot) behind the **Edit / Review tools** link. Those tools read and write live Firestore. |
 
 ## Search rules
 
