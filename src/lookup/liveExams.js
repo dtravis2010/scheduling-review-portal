@@ -5,6 +5,7 @@
 // the THR Scheduling Knowledge list always read a card the same way. It only
 // reads data; nothing here writes to Firestore or changes the bot export.
 import { buildBotPayload, CODES } from '../botExport.js';
+import { spellOut } from './search.js';
 
 export const LIVE_FACILITIES = CODES.map((code) => ({ id: code, name: code }));
 
@@ -46,10 +47,11 @@ const facilitiesFor = (row) => {
   });
 };
 
-// Card names use order-style abbreviations; add the spelled-out wording too so
-// "ct lower extremity" finds "CT EXT LOWER".
-const WORDS = { EXT: 'EXTREMITY', US: 'ULTRASOUND', DOP: 'DOPPLER', ABD: 'ABDOMEN', JNT: 'JOINT', TISS: 'TISSUE', CON: 'CONTRAST' };
-const expandWords = (name) => name.split(/\s+/).map((w) => WORDS[w] || w).join(' ');
+// Card names use order-style abbreviations. Search already treats "EXT" and
+// "extremity" (and the rest of search.js SYNONYM_GROUPS) as the same word; the
+// spelled-out wording is added as a search-wording chip so supervisors can read
+// it ("CT EXT LOWER" -> "ct extremity lower").
+const expandWords = (name) => name.split(/\s+/).map(spellOut).join(' ');
 
 const toRecord = (row) => {
   const outOfScope = row.RecordType === 'Out of scope';
