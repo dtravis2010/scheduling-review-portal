@@ -1112,17 +1112,26 @@ export default function App() {
           >
             + New Procedure
           </button>
-          <button className="btn" onClick={exportCommentsToCSV} title="Export reviewer comments + finished status as CSV" style={{ background: 'rgba(255,255,255,0.08)', color: 'var(--text-primary)' }}>
-            Comments CSV
-          </button>
-          <button className="btn btn-primary" onClick={exportPowerAutomateJSON} title="Download all current procedures as a Power Automate update JSON">
-            ↓ Export Power Automate JSON
-          </button>
+          {/* These two export the Scheduling or Clinical Review cards of the tab you're on,
+              so they only make sense on those two tabs. */}
+          {(activePage === 'SCH' || activePage === 'CR') && (<>
+            <button className="btn" onClick={exportCommentsToCSV} title="Export reviewer comments + finished status as CSV" style={{ background: 'rgba(255,255,255,0.08)', color: 'var(--text-primary)' }}>
+              Comments CSV
+            </button>
+            <button className="btn btn-primary" onClick={exportPowerAutomateJSON} title="Download all current procedures as a Power Automate update JSON">
+              ↓ Export Power Automate JSON
+            </button>
+          </>)}
           <button className="btn" onClick={exportForBot} title="Download every card + the OOS list as rows for the THR Scheduling Knowledge list (what the THR Connect bot reads)" style={{ background: 'rgba(96,165,250,0.18)', border: '1px solid rgba(96,165,250,0.4)', color: '#bfdbfe', fontWeight: 600 }}>
             ↓ Export for bot
           </button>
         </div>
       </div>
+
+      <p className="live-data-note" role="note">
+        <strong>These tools change the live guidance.</strong> Saving a card, ticking Done, or changing an
+        out-of-scope entry updates what every supervisor sees right away. There is no undo here; check before saving.
+      </p>
 
       {connectionError && (
         <div className="error-banner" role="alert">
