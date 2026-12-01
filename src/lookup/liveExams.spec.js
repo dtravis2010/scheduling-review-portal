@@ -3,9 +3,11 @@
 // protocol, MRI BRAIN) plus one out-of-scope entry.
 import { describe, expect, test } from 'vitest';
 import fixture from './test/liveCards.fixture.json';
-import { cardsToExams, LIVE_FACILITIES } from './liveExams';
+import {
+  cardsToExams, categoriesFor, FACILITY_NAMES, isLimitingNote, LIVE_CATEGORIES, LIVE_FACILITIES, rowToExam, TRANSFER_NOTE,
+} from './liveExams';
 import { searchExams } from './search';
-import { buildBotPayload } from '../botExport';
+import { buildBotPayload, CODES, mapCode } from '../botExport';
 
 const exams = cardsToExams(fixture);
 const byName = (name) => exams.find((e) => e.name === name);
@@ -75,7 +77,7 @@ describe('real cards in Find an exam', () => {
 
   test('facility availability comes from the card entity matrix', () => {
     const mako = byName('CT EXT LOWER MAKO BOLLINGER');
-    const offered = mako.facilities.filter((f) => f.availability !== 'no').map((f) => f.facilityId);
+    const offered = mako.facilities.filter((f) => ['yes', 'limited'].includes(f.availability)).map((f) => f.facilityId);
     expect(offered.length).toBeGreaterThan(0);
     expect(offered.length).toBeLessThan(LIVE_FACILITIES.length);
     const where = offered[0];
@@ -88,7 +90,7 @@ describe('real cards in Find an exam', () => {
     const ct = byName('CT EXT LOWER');
     expect(ct.scheduling.length).toBeGreaterThan(0);
     expect(ct.clinicalReview.length).toBeGreaterThan(0);
-    expect(byName('ANAL ULTRASOUND').facilities.every((f) => f.availability === 'no')).toBe(true);
+    expect(byName('ANAL ULTRASOUND').facilities.every((f) => f.availability === 'transfer')).toBe(true);
   });
 
   test('building the lookup leaves the bot export unchanged', () => {
@@ -123,5 +125,126 @@ describe('known special protocols', () => {
     expect(q('ct spine')).not.toContain('CT SPINE MAZOR');
     expect(q('ct spine thoracic')).not.toContain('CT SPINE MAZOR');
     expect(q('mazor')).toEqual(['CT SPINE MAZOR']);
+  });
+});
+
+// Small made-up bot-export rows (the shape buildBotPayload returns).
+const row = (over = {}) => ({
+  Title: 'CT TEST', RowKey: 'EXAM-CT-TEST', RecordType: 'Exam', Modality: 'CT', Aliases: 'CT TEST',
+  OfferedAt: [], EntityExceptions: '', SchedulingInstructions: '', ClinicalReviewNotes: '', Status: 'Active',
+  ...over,
+});
+const at = (exam, code) => exam.facilities.find((f) => f.facilityId === code);
+
+describe('facility exceptions', () => {
+  test('a "NOT OFFERED -> referral" line keeps the referral, with no stray ">"', () => {
+    const exam = rowToExam(row({
+      OfferedAt: ['THP'],
+      EntityExceptions: 'THPPIC: NOT OFFERED -> Not offered at this location- schedule at THP',
+    }));
+    expect(at(exam, 'THPPIC')).toEqual({
+      facilityId: 'THPPIC', availability: 'no', note: 'Not offered at this location- schedule at THP',
+    });
+  });
+
+  test('"ENTITY SCHEDULES" is a transfer, not "not offered"', () => {
+    const exam = rowToExam(row({
+      OfferedAt: ['THA'],
+      EntityExceptions: [
+        'THD: ENTITY SCHEDULES -> transfer to entity schedulers',
+        'THK: ENTITY SCHEDULES - Structural heart clinic -> transfer to entity schedulers',
+      ].join('\n'),
+    }));
+    expect(at(exam, 'THD')).toEqual({ facilityId: 'THD', availability: 'transfer', note: TRANSFER_NOTE });
+    expect(at(exam, 'THK')).toEqual({ facilityId: 'THK', availability: 'transfer', note: `${TRANSFER_NOTE} Structural heart clinic` });
+    // Listed (not hidden) when that facility is picked: the supervisor needs the page to transfer.
+    expect(searchExams([exam], { query: 'ct test', facilityId: 'THD' }).results).toHaveLength(1);
+    expect(searchExams([exam], { query: 'ct test', facilityId: 'THB' }).notOfferedAtFacility).toHaveLength(1);
+  });
+
+  test('a restriction is Limited; an informational note on an offered facility stays Offered', () => {
+    const exam = rowToExam(row({
+      OfferedAt: ['THSW', 'THK', 'THC', 'THF', 'THA'],
+      EntityExceptions: [
+        'THSW: RESTRICTED - THSW does not image patients under 16 years of age.',
+        'THK: RESTRICTED - **There are No Age Limits at THK**',
+        'THC: RESTRICTED - Does not have a combo VT. Schedule 2 appts',
+        'THF: RESTRICTED - Does not perform CT WWO, only W or WO',
+      ].join('\n'),
+    }));
+    expect(at(exam, 'THSW').availability).toBe('limited');
+    expect(at(exam, 'THK')).toEqual({ facilityId: 'THK', availability: 'yes', note: 'There are No Age Limits at THK' });
+    expect(at(exam, 'THC').availability).toBe('yes');
+    expect(at(exam, 'THF').availability).toBe('limited');
+    expect(at(exam, 'THA')).toEqual({ facilityId: 'THA', availability: 'yes', note: '' });
+    expect(at(exam, 'THB')).toEqual({ facilityId: 'THB', availability: 'no', note: '' });
+  });
+
+  test('isLimitingNote', () => {
+    expect(isLimitingNote('Texas Rehab patients- are OOS for ES. Transfer the call to Centralized Scheduling.')).toBe(true);
+    expect(isLimitingNote('Schedule between 8AM and 2PM.')).toBe(true);
+    expect(isLimitingNote('Schedule as CT Chest with "High Res" in Rad Notes.')).toBe(false);
+    expect(isLimitingNote('There are No Age Limits at THK')).toBe(false);
+  });
+
+  test('out-of-scope records are a transfer everywhere and are marked', () => {
+    const answer = 'Out of scope for Enterprise Scheduling. CT TEST is scheduled by the entity — transfer to the entity schedulers.';
+    const exam = rowToExam(row({ RecordType: 'Out of scope', RowKey: 'OOS-CT-TEST', Answer: answer }));
+    expect(exam.outOfScope).toBe(true);
+    expect(exam.facilities.every((f) => f.availability === 'transfer' && f.note === answer)).toBe(true);
+    expect(rowToExam(row()).outOfScope).toBeUndefined();
+  });
+
+  test('the fixture out-of-scope card is a transfer at every facility, and listed under any facility', () => {
+    const anal = byName('ANAL ULTRASOUND');
+    expect(anal.outOfScope).toBe(true);
+    expect(anal.facilities.every((f) => f.availability === 'transfer')).toBe(true);
+    const r = searchExams(exams, { query: 'anal ultrasound', facilityId: 'THD' });
+    expect(r.results.map((m) => m.exam.name)).toEqual(['ANAL ULTRASOUND']);
+    expect(r.notOfferedAtFacility).toEqual([]);
+  });
+});
+
+describe('guidance formatting', () => {
+  test('drops ** markers and empty "CPT No" / "CPT N/A", keeps the wording', () => {
+    const exam = rowToExam(row({
+      SchedulingInstructions: [
+        '**Choose the VT with AMH in it, not MCR**',
+        'Visit types:',
+        '- CT TEST WO (123) CPT N/A',
+        '- Fluoro Up to 1 Hour (CPT # 76000) CPT No — If a Nephrostogram is ordered, transfer',
+        '- Sitz Marker (CPT#74250) CPT No Contrast. Pt will swallow a capsule',
+      ].join('\n'),
+    }));
+    expect(exam.scheduling).toEqual([
+      'Choose the VT with AMH in it, not MCR',
+      'Visit types:',
+      'CT TEST WO (123)',
+      'Fluoro Up to 1 Hour (CPT # 76000) — If a Nephrostogram is ordered, transfer',
+      'Sitz Marker (CPT#74250) CPT No Contrast. Pt will swallow a capsule',
+    ]);
+  });
+});
+
+describe('facility names and exam types', () => {
+  test('facilities show the name from botExport.js with the code; unknown names show the code', () => {
+    const byId = Object.fromEntries(LIVE_FACILITIES.map((f) => [f.id, f.name]));
+    expect(byId.THAMH).toBe('Arlington Memorial (THAMH)');
+    expect(byId.THP).toBe('Presby Plano (THP)');
+    expect(byId.THB).toBe('THB');
+    expect(LIVE_FACILITIES.map((f) => f.id)).toEqual(CODES);
+  });
+
+  test('every facility name is a place name botExport.js maps to that code', () => {
+    for (const [code, name] of Object.entries(FACILITY_NAMES)) {
+      expect(mapCode(name), name).toBe(code);
+    }
+  });
+
+  test('categoriesFor lists only exam types that have exams, in menu order', () => {
+    expect(categoriesFor(exams)).toEqual(['CT', 'MRI', 'US General']);
+    expect(categoriesFor([])).toEqual([]);
+    expect(categoriesFor([{ category: 'Zeta' }, { category: 'CT' }])).toEqual(['CT', 'Zeta']);
+    expect(LIVE_CATEGORIES).toContain('X-ray');
   });
 });

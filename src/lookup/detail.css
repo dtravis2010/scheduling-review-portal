@@ -73,6 +73,33 @@
   color: #fef3c7;
 }
 
+/* "Transfer": the entity schedules the exam, so the call is transferred.
+   Blue, to read as an action rather than a "no". */
+.avail--transfer {
+  background: rgba(56, 189, 248, 0.15);
+  color: #7dd3fc;
+}
+
+.callout--transfer {
+  border-left-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.12);
+  color: #e0f2fe;
+}
+
+/* Section labels inside a guidance list ("Visit types", "Epic orderables"). */
+.guidance-section + .guidance-section {
+  margin-top: 0.6rem;
+}
+
+.guidance-subhead {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin: 0 0 0.3rem;
+}
+
 /* Availability summary: headline, then the exceptions. */
 .avail-summary {
   border: 1px solid var(--border);
@@ -89,6 +116,10 @@
 
 .avail-summary--no {
   border-left-color: #ef4444;
+}
+
+.avail-summary--transfer {
+  border-left-color: #38bdf8;
 }
 
 .avail-summary-headline {
@@ -181,6 +212,8 @@
   .facility-details summary,
   .callout,
   .callout--review,
+  .callout--transfer,
+  .guidance-subhead,
   .avail,
   .pill,
   .link-button {

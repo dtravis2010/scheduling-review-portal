@@ -39,26 +39,26 @@ describe('availability summary', () => {
   });
 
   it('puts the exceptions first, grouped by note', () => {
-    const transfer = 'Entity schedules this exam; transfer to the entity schedulers.';
+    const referral = 'Schedule at THP.';
     show(
       liveExam({}, {
-        THK: { availability: 'no', note: transfer },
-        THD: { availability: 'no', note: transfer },
+        THK: { availability: 'no', note: referral },
+        THD: { availability: 'no', note: referral },
         THF: { availability: 'limited', note: 'Weekdays only.' },
       }),
     );
     const region = within(where());
     expect(region.getByText('Offered at 18 of 20 facilities.')).toBeInTheDocument();
     const items = region.getAllByRole('listitem').map((li) => li.textContent);
-    expect(items[0]).toContain('Limited at THF: Weekdays only.');
-    expect(items[1]).toMatch(/Not offered at TH[DK], TH[DK]: Entity schedules/);
+    expect(items[0]).toContain('Limited at Frisco (THF): Weekdays only.');
+    expect(items[1]).toContain('Not offered at Presby Dallas (THD), Kaufman (THK): Schedule at THP.');
   });
 
   it('names the few places a rare exam is offered', () => {
     const avail = Object.fromEntries(codes.slice(2).map((c) => [c, { availability: 'no' }]));
     show(liveExam({}, avail));
     const region = within(where());
-    expect(region.getByText(`Offered at only 2 of 20 facilities: ${codes[0]}, ${codes[1]}.`)).toBeInTheDocument();
+    expect(region.getByText(`Offered at only 2 of 20 facilities: ${LIVE_FACILITIES[0].name}, ${LIVE_FACILITIES[1].name}.`)).toBeInTheDocument();
     expect(region.getByText('Not offered at the other 18')).toBeInTheDocument();
   });
 
@@ -71,12 +71,50 @@ describe('availability summary', () => {
     expect(screen.getByText(`Every facility (${SAMPLE_FACILITIES.length})`).closest('details')).toHaveAttribute('open');
   });
 
-  it('shows out-of-scope cards as not offered anywhere, with the reason once', () => {
+  it('shows out-of-scope cards as "transfer the call", never "not offered"', () => {
     const exams = cardsToExams(fixture);
     show(exams.find((e) => e.name === 'ANAL ULTRASOUND'), { exams });
+    expect(screen.getByRole('note')).toHaveTextContent('We don’t schedule this exam. Transfer to the entity schedulers.');
     const region = within(where());
-    expect(region.getByText('Not offered at any of the 20 facilities.')).toBeInTheDocument();
+    expect(region.getByText('We don’t schedule this exam. Transfer the call to the entity schedulers.')).toBeInTheDocument();
     expect(region.getByText('All facilities')).toBeInTheDocument();
+    expect(region.queryByText(/Not offered/)).toBeNull();
+    expect(screen.getAllByText('Transfer').length).toBeGreaterThan(0);
+  });
+
+  it('lists "entity schedules" facilities as a transfer, apart from not offered', () => {
+    const transfer = 'Transfer the call to the entity schedulers.';
+    show(
+      liveExam({}, {
+        THK: { availability: 'transfer', note: transfer },
+        THD: { availability: 'transfer', note: transfer },
+        THB: { availability: 'no', note: '' },
+      }),
+      { facilityId: 'THD' },
+    );
+    const region = within(where());
+    expect(region.getByText('Offered at 17 of 20 facilities.')).toBeInTheDocument();
+    const items = region.getAllByRole('listitem').map((li) => li.textContent);
+    expect(items[0]).toMatch(/Transfer Entity schedules at Presby Dallas \(THD\), Kaufman \(THK\): Transfer the call/);
+    expect(items[1]).toContain('Not offered at THB.');
+    expect(screen.getByText(/at Presby Dallas \(THD\)/, { selector: 'p' })).toHaveTextContent('Transfer at Presby Dallas (THD). Transfer the call');
+  });
+
+  it('shows an informational note on an offered facility as Offered', () => {
+    show(liveExam({}, { THK: { availability: 'yes', note: 'There are No Age Limits at THK' } }), { facilityId: 'THK' });
+    expect(within(where()).getByText('Offered at all 20 facilities.')).toBeInTheDocument();
+    expect(screen.getByText(/at Kaufman \(THK\)/, { selector: 'p' })).toHaveTextContent('Offered at Kaufman (THK). There are No Age Limits at THK');
+  });
+});
+
+describe('guidance formatting', () => {
+  it('shows card section labels as sub-headings, not bullets', () => {
+    show(liveExam({ scheduling: ['Book a 30-minute slot.', 'Visit types:', 'CT TEST WO (123)'], clinicalReview: ['Epic orderables:', 'CT TEST'] }));
+    expect(screen.getByRole('heading', { level: 4, name: 'Visit types' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 4, name: 'Epic orderables' })).toBeInTheDocument();
+    const bullets = screen.getAllByRole('listitem').map((li) => li.textContent);
+    expect(bullets).toContain('CT TEST WO (123)');
+    expect(bullets).not.toContain('Visit types:');
   });
 });
 
@@ -127,11 +165,11 @@ describe('Copy guidance', () => {
     const text = writeText.mock.calls[0][0];
     expect(text).toContain('CT TEST');
     expect(text).toContain('needing review');
-    expect(text).toContain('At THK: Not offered. Send to THA.');
+    expect(text).toContain('At Kaufman (THK): Not offered. Send to THA.');
     expect(text).toContain('Scheduling\n- Book a 30-minute slot.');
     expect(text).toContain('Clinical review\n- No contrast.');
     expect(text).toContain('Offered at 19 of 20 facilities.');
-    expect(text).toContain('- Not offered at THK: Send to THA.');
+    expect(text).toContain('- Not offered at Kaufman (THK): Send to THA.');
   });
 
   it('fails gracefully without a clipboard', async () => {

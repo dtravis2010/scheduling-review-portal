@@ -332,8 +332,10 @@ export const availabilityAt = (exam, facilityId) =>
     note: '',
   };
 
+// 'transfer' (the entity schedules it) stays in the list for that facility:
+// the supervisor still needs the exam's page to know to transfer the call.
 const isOffered = (exam, facilityId) =>
-  ['yes', 'limited'].includes(availabilityAt(exam, facilityId).availability);
+  ['yes', 'limited', 'transfer'].includes(availabilityAt(exam, facilityId).availability);
 
 // Returns { results, notOfferedAtFacility }.
 //   results: [{ exam, score, matchedOn, matchedText, typo }], best first

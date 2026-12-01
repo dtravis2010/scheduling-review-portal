@@ -3,9 +3,22 @@ import { availabilityAt, protocolsFor } from './search';
 import { AvailabilityBadge, AvailabilitySummary } from './Availability';
 import './detail.css';
 
-const STATUS_TEXT = { yes: 'Offered', limited: 'Limited', no: 'Not offered', unknown: 'Not listed' };
-const GROUP_ORDER = ['limited', 'no', 'unknown'];
-const GROUP_LABEL = { limited: 'Limited at', no: 'Not offered at', unknown: 'Not listed for' };
+const STATUS_TEXT = {
+  yes: 'Offered',
+  limited: 'Limited',
+  transfer: 'Entity schedules it (transfer the call)',
+  no: 'Not offered',
+  unknown: 'Not listed',
+};
+const GROUP_ORDER = ['limited', 'transfer', 'no', 'unknown'];
+const GROUP_LABEL = { limited: 'Limited at', transfer: 'Entity schedules at', no: 'Not offered at', unknown: 'Not listed for' };
+
+// Shown on out-of-scope exams (the entities schedule them themselves).
+const OUT_OF_SCOPE_TEXT = 'We don’t schedule this exam. Transfer to the entity schedulers.';
+
+// Card section labels (written by the bot export) shown as small sub-headings
+// in the guidance lists instead of as bullets.
+const SECTION_LABEL = /^(?:Visit types|Shared entity notes|Epic orderables|Pertinent tip sheets):$/i;
 
 // Show the full facility table open only when it is short.
 const OPEN_TABLE_MAX = 6;
@@ -18,6 +31,7 @@ const summarizeAvailability = (exam, facilities) => {
   const total = rows.length;
   const yes = rows.filter((r) => r.availability === 'yes');
   const offered = rows.filter((r) => r.availability === 'yes' || r.availability === 'limited').length;
+  const transfer = rows.filter((r) => r.availability === 'transfer').length;
 
   const byKey = new Map();
   for (const r of rows) {
@@ -46,24 +60,41 @@ const summarizeAvailability = (exam, facilities) => {
   if (total === 0) headline = 'No facilities listed.';
   else if (yes.length === total) headline = `Offered at all ${total} facilities.`;
   else if (offered === total) headline = `Offered at all ${total} facilities, with limits at some.`;
-  else if (offered === 0) headline = `Not offered at any of the ${total} facilities.`;
+  else if (offered === 0 && transfer === total) {
+    headline = 'We don’t schedule this exam. Transfer the call to the entity schedulers.';
+  } else if (offered === 0 && transfer > 0) {
+    headline = `We don’t schedule this exam. Transfer the call where the entity schedules it (${transfer} of ${total} facilities).`;
+  } else if (offered === 0) headline = `Not offered at any of the ${total} facilities.`;
   else if (few) {
     headline = yes.length
       ? `Offered at only ${offered} of ${total} facilities: ${yes.map((r) => r.name).join(', ')}.`
       : `Offered at only ${offered} of ${total} facilities.`;
   } else headline = `Offered at ${offered} of ${total} facilities.`;
 
-  return { total, offered, headline, groups };
+  return { total, offered, transfer, headline, groups };
+};
+
+// Guidance lines split at the card's section labels:
+//   [{ heading: 'Visit types' | null, items: [...] }]
+const sectionsOf = (items) => {
+  const sections = [{ heading: null, items: [] }];
+  for (const item of items) {
+    if (SECTION_LABEL.test(item)) sections.push({ heading: item.slice(0, -1), items: [] });
+    else sections[sections.length - 1].items.push(item);
+  }
+  return sections.filter((s) => s.heading || s.items.length);
 };
 
 const formatDate = (iso) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 
-const bullets = (items) => (items.length ? items.map((i) => `- ${i}`) : ['- No guidance recorded.']);
+const bullets = (items) =>
+  items.length ? items.map((i) => (SECTION_LABEL.test(i) ? i : `- ${i}`)) : ['- No guidance recorded.'];
 
 // Plain text for "Copy guidance": what a supervisor would paste into a message.
 const guidanceText = ({ exam, parent, protocols, summary, facilityName, selectedAvailability }) => {
   const out = [exam.name];
+  if (exam.outOfScope) out.push(OUT_OF_SCOPE_TEXT);
   if (exam.needsReview) out.push('NOTE: This guidance is marked as needing review. Double-check before booking.');
   if (parent) out.push(`Special protocol, ordered as ${parent.name}. It has its own rules; check availability before booking.`);
   if (protocols.length) out.push(`Has a special protocol with different rules: ${protocols.map((p) => p.name).join(', ')}.`);
@@ -115,11 +146,18 @@ const GuidanceList = ({ title, items }) => (
   <section className="guidance-block">
     <h3>{title}</h3>
     {items.length ? (
-      <ul>
-        {items.map((item) => (
-          <li key={item}>{item}</li>
-        ))}
-      </ul>
+      sectionsOf(items).map((s, i) => (
+        <div key={`${s.heading}|${i}`} className="guidance-section">
+          {s.heading && <h4 className="guidance-subhead">{s.heading}</h4>}
+          {s.items.length > 0 && (
+            <ul>
+              {s.items.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ))
     ) : (
       <p className="muted">No guidance recorded.</p>
     )}
@@ -193,6 +231,14 @@ const ExamDetail = ({ exam, exams, facilities, facilityId, onOpenExam, footer = 
           <AvailabilityBadge availability={selectedAvailability.availability} /> at {facilityName}
           {selectedAvailability.note && <span>. {selectedAvailability.note}</span>}
         </p>
+      )}
+
+      {exam.outOfScope && (
+        <div className="callout callout--transfer" role="note">
+          <p>
+            <strong>{OUT_OF_SCOPE_TEXT}</strong>
+          </p>
+        </div>
       )}
 
       {parent && (
