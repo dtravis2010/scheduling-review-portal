@@ -26,7 +26,11 @@ jobs:
         run: npm ci
 
       - name: Build
+        # live = Find an exam reads the real exam cards (read-only) and the
+        # Edit / Review tools (with Export for bot) stay available.
         run: npm run build
+        env:
+          VITE_DATA_MODE: live
 
       - name: Deploy to gh-pages branch
         uses: peaceiris/actions-gh-pages@v4

@@ -1,0 +1,102 @@
+// liveExams.js — turns the portal's real exam cards (Firestore `procedures`
+// SCH/CR pairs + `oosProcedures`) into the records Find an exam searches.
+//
+// It reuses the "Export for bot" conversion (botExport.js), so the lookup and
+// the THR Scheduling Knowledge list always read a card the same way. It only
+// reads data; nothing here writes to Firestore or changes the bot export.
+import { buildBotPayload, CODES } from '../botExport.js';
+
+export const LIVE_FACILITIES = CODES.map((code) => ({ id: code, name: code }));
+
+export const LIVE_CATEGORIES = [
+  'CT', 'CTA', 'MRI', 'MRA', 'US General', 'US Vascular', 'Mammo/Breast', 'NM', 'PET',
+  'Fluoro/GI', 'X-ray', 'DEXA', 'IR', 'Cardiac', 'Other',
+];
+
+const lines = (text) => [...new Set(String(text || '').split('\n').map((l) => l.trim().replace(/^-\s+/, '')).filter(Boolean))];
+
+// "THF: RESTRICTED - detail", "THD: ENTITY SCHEDULES - detail -> transfer…",
+// "THK: NOT OFFERED -> referral" (grammar from botExport.js).
+const parseException = (line) => {
+  const m = /^([A-Z]+):\s*(RESTRICTED|ENTITY SCHEDULES|NOT OFFERED)\s*(?:-\s*(.*?))?\s*(?:->\s*(.*))?$/.exec(line);
+  if (!m) return null;
+  const [, code, verb, detail = '', referral = ''] = m;
+  if (verb === 'RESTRICTED') return { code, availability: 'limited', note: detail };
+  if (verb === 'ENTITY SCHEDULES') {
+    return { code, availability: 'no', note: ['Entity schedules this exam; transfer to the entity schedulers.', detail].filter(Boolean).join(' ') };
+  }
+  return { code, availability: 'no', note: referral || detail };
+};
+
+const facilitiesFor = (row) => {
+  const offered = new Set(row.OfferedAt || []);
+  const exceptions = new Map();
+  for (const l of lines(row.EntityExceptions)) {
+    const e = parseException(l);
+    if (e) exceptions.set(e.code, e);
+  }
+  return CODES.map((code) => {
+    const e = exceptions.get(code);
+    if (offered.has(code)) {
+      return e?.availability === 'limited'
+        ? { facilityId: code, availability: 'limited', note: e.note }
+        : { facilityId: code, availability: 'yes', note: '' };
+    }
+    return { facilityId: code, availability: 'no', note: e?.note || '' };
+  });
+};
+
+// Card names use order-style abbreviations; add the spelled-out wording too so
+// "ct lower extremity" finds "CT EXT LOWER".
+const WORDS = { EXT: 'EXTREMITY', US: 'ULTRASOUND', DOP: 'DOPPLER', ABD: 'ABDOMEN', JNT: 'JOINT', TISS: 'TISSUE', CON: 'CONTRAST' };
+const expandWords = (name) => name.split(/\s+/).map((w) => WORDS[w] || w).join(' ');
+
+const toRecord = (row) => {
+  const outOfScope = row.RecordType === 'Out of scope';
+  // Aliases from the bot row are the card's own name plus its visit-type and Epic
+  // orderable names. The name variants are search wording; the rest are order names.
+  const names = (row.Aliases || '').split('|').map((s) => s.trim()).filter(Boolean);
+  const title = row.Title;
+  const orderables = names.filter((n) => n !== title);
+  return {
+    id: String(row.RowKey).toLowerCase(),
+    kind: 'exam',
+    name: title,
+    category: row.Modality || 'Other',
+    aliases: [...new Set([title, expandWords(title)].map((n) => n.toLowerCase()))],
+    orderables,
+    scheduling: outOfScope ? lines(row.Answer) : lines(row.SchedulingInstructions),
+    clinicalReview: outOfScope ? [] : lines(row.ClinicalReviewNotes),
+    facilities: outOfScope
+      ? CODES.map((code) => ({ facilityId: code, availability: 'no', note: 'Out of scope for Enterprise Scheduling.' }))
+      : facilitiesFor(row),
+    needsReview: row.Status === 'Needs review',
+  };
+};
+
+// A card is a special protocol of another card (for example CT EXT LOWER MAKO
+// BOLLINGER under CT EXT LOWER) when its name starts with the other card's name
+// and every order name it lists is also one of that card's order names. Marking
+// it as a protocol keeps the shared order names from pulling it up in search.
+const markProtocols = (exams) => {
+  for (const exam of exams) {
+    if (!exam.orderables.length) continue;
+    let parent = null;
+    for (const other of exams) {
+      if (other === exam || !other.orderables.length) continue;
+      if (!exam.name.startsWith(`${other.name} `)) continue;
+      if (!exam.orderables.every((o) => other.orderables.includes(o))) continue;
+      if (!parent || other.name.length > parent.name.length) parent = other;
+    }
+    if (parent) {
+      exam.kind = 'protocol';
+      exam.parentId = parent.id;
+    }
+  }
+  return exams;
+};
+
+export const cardsToExams = ({ procedures, oosProcedures }) => {
+  const { rows } = buildBotPayload({ dbProcedures: procedures, oosProcedures });
+  return markProtocols(rows.map(toRecord)).sort((a, b) => a.name.localeCompare(b.name));
+};
