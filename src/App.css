@@ -182,3 +182,14 @@
     border-right-color: var(--border);
   }
 }
+
+/* Plain warning that the Edit / Review tools write to the live data. */
+.live-data-note {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  background: rgba(250, 204, 21, 0.12);
+  color: #fde68a;
+  line-height: 1.45;
+}
