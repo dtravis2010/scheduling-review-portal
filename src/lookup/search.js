@@ -2,31 +2,38 @@
 // can be unit-tested with `node --test`.
 //
 // Ranking (higher wins): exam name, then alias (protocol matching wording),
-// then orderable (transcription name), then the same three with a typo. A
-// query matches a field when every word typed appears in that one field.
+// then orderable (transcription name); then the same three found through a
+// body part or shorthand (CONCEPTS); then the same three with a typo. A query
+// matches a field when every word typed appears in that one field.
 //
-// How two words are compared (wordMatches / wordsMatch):
+// How a typed word is compared with a field word:
 //   - Order-style abbreviations and everyday wording mean the same thing, both
 //     in what is typed and in the exam's own fields: "abd" = "abdomen",
 //     "us" = "ultrasound" = "sono", "ext" = "extremity", "wo" = "without",
-//     "con" = "contrast", "mr" = "mri", "lt" = "left" (see SYNONYMS).
+//     "con" = "contrast", "mr" = "mri", "lt" = "left" (see SYNONYM_GROUPS).
 //   - Plurals match the single word ("knees" finds "knee").
 //   - Words of 3+ letters also match the start of a longer word ("extrem"
-//     finds "extremity"). Shorter ones ("p", "ct", "us") must match a whole
-//     word, so a stray letter can't hit an unrelated exam or protocol.
-//   - One typo is forgiven in words of 5+ letters ("extremty"), and one missing
-//     letter in 4-letter words ("lowr"). A typo match ranks below every
-//     correctly spelled match.
+//     finds "extremity"). Shorter ones ("p", "pe", "ct", "us") must match a
+//     whole word, so a stray letter can't hit an unrelated exam or protocol.
+//   - Body parts and shorthand find the card wording they belong to: "knee"
+//     finds a field with "lower extremity", "head" finds "brain", "ap" finds
+//     "abdomen pelvis", "pe" finds "cta chest" (see CONCEPTS).
+//   - One typo is forgiven in words of 5+ letters ("extremty", or a misspelled
+//     card word like "IMPEDENCE" found by "impedance"), and one missing
+//     letter in 4-letter words ("lowr", "mamo"). Typo matches rank below
+//     every correctly spelled match.
 //   - Filler words ("scan", "exam", "study", "test", "imaging") and order
 //     modifiers ("w", "wo", "contrast", "left", "rt", "bilateral") may be left
 //     unmatched as long as the other words match.
 //
 // Protocol safety rule: a special protocol (kind 'protocol') is only found when
 // the query contains at least one word that belongs to the protocol and NOT to
-// its parent exam. That word must be spelled right (no typo match) and can't be
-// a filler word; abbreviations count as the parent's word too. So "CT lower
-// extremity", "ct ext lower", "CT knee" or "ct lowr extremity" never surface
-// MAKO, but "MAKO" does. Protocol orderables are never searched.
+// its parent exam. That word must be spelled right and match the protocol's
+// own wording directly (not by typo or body part), and can't be a filler or
+// modifier word. A word that matches the parent in ANY way (abbreviation, body
+// part, typo) is the parent's. So "CT lower extremity", "ct ext lower", "CT
+// knee", "ct ankle" or "ct lowr extremity" never surface MAKO or another
+// protocol, but "MAKO" does. Protocol orderables are never searched.
 
 const STOP_WORDS = new Set(['and', 'or', 'of', 'the', 'a', 'an', 'with', 'for']);
 
@@ -38,32 +45,63 @@ const FILLER_WORDS = new Set(['scan', 'scans', 'exam', 'exams', 'study', 'studie
 // spelled-out form (used by liveExams.js to show readable wording).
 const SYNONYM_GROUPS = [
   ['abdomen', 'abd', 'abdominal', 'abdo'],
-  ['ultrasound', 'us', 'sono', 'sonogram', 'sonography', 'ultrasonography', 'ultrasounds'],
+  ['ultrasound', 'us', 'sono', 'sonogram', 'sonography', 'ultrasonography'],
   ['extremity', 'ext', 'extremities', 'extrem'],
-  ['mammogram', 'mammo', 'mammography', 'mammograms', 'mamm'],
-  ['xray', 'xr', 'radiograph', 'radiographs', 'xrays'],
+  ['mammogram', 'mammo', 'mammography', 'mamm'],
+  ['xray', 'xr', 'radiograph'],
   ['without', 'wo'],
   ['contrast', 'con', 'cont', 'contr'],
   ['mri', 'mr'],
   ['left', 'lt'],
   ['right', 'rt'],
-  ['bilateral', 'bilat', 'both'],
-  ['doppler', 'dop', 'dopp'],
+  ['bilateral', 'bilat', 'bil', 'both'],
+  ['unilateral', 'uni'],
+  ['doppler', 'dop', 'dopp', 'doplr', 'dolpr'],
   ['joint', 'jnt'],
   ['tissue', 'tiss'],
-  ['pelvis', 'pelvic', 'pel'],
-  ['lower', 'lwr'],
-  ['upper', 'upr'],
+  ['pelvis', 'pelvic', 'pel', 'pelv', 'plv'],
+  ['lower', 'low', 'lw', 'lwr'],
+  ['upper', 'up', 'upr'],
   ['complete', 'comp', 'compl'],
   ['limited', 'ltd'],
   ['nuclear', 'nm'],
   ['fluoroscopy', 'fl', 'fluoro'],
+  ['venous', 'vein', 'veins'],
+  ['arterial', 'art', 'artery', 'arteries'],
+  ['vascular', 'vasc'],
+  ['screening', 'scrn', 'screen'],
+  ['diagnostic', 'diag'],
+  ['pregnancy', 'preg', 'pregnant'],
+  ['function', 'funct', 'functional'],
+  ['chest', 'thorax'],
+  ['kidney', 'renal'],
 ];
 
 const CANONICAL = new Map(SYNONYM_GROUPS.flatMap((group) => group.map((w) => [w, group[0]])));
+const GROUP_OF = new Map(SYNONYM_GROUPS.map((group) => [group[0], group]));
 
 // The spelled-out form of an abbreviation ("abd" -> "abdomen"), or the word itself.
 export const spellOut = (word) => CANONICAL.get(String(word).toLowerCase()) || word;
+
+const LOWER_EXT = [['lower', 'extremity']];
+const UPPER_EXT = [['upper', 'extremity']];
+
+// A typed body part or shorthand also finds a field that has ALL the words of
+// one of its alternatives (compared by spelled-out form). Used for typed words
+// only, and ranked below a direct word match.
+const CONCEPTS = new Map([
+  ...['knee', 'hip', 'ankle', 'foot', 'feet', 'leg', 'thigh', 'femur', 'tibia', 'fibula', 'calf', 'toe', 'heel']
+    .map((w) => [w, LOWER_EXT]),
+  ...['shoulder', 'elbow', 'wrist', 'hand', 'arm', 'forearm', 'finger', 'humerus', 'thumb']
+    .map((w) => [w, UPPER_EXT]),
+  ['head', [['brain']]],
+  ['brain', [['head']]],
+  ['ap', [['abdomen', 'pelvis']]],
+  ['cap', [['chest', 'abdomen', 'pelvis']]],
+  ['pe', [['cta', 'chest']]],
+  ['dvt', [['venous', 'doppler'], ['venous', 'ultrasound']]],
+  ['cac', [['calcium', 'score']]],
+]);
 
 // Multi-word phrases written as one idea, rewritten before splitting into words.
 const PHRASES = [
@@ -74,6 +112,13 @@ const PHRASES = [
   [/\bmagnetic resonance( imaging)?\b/g, ' mri '],
   [/\bcomputed tomography\b/g, ' ct '],
   [/\bcat scan\b/g, ' ct '],
+  [/\bct[\s-]?angio(gram|graphy)?\b/g, ' cta '],
+  [/\bmri?[\s-]?angio(gram|graphy)?\b/g, ' mra '],
+  [/\bpet[\s/-]?ct\b/g, ' pet ct '],
+  [/\bpulmonary embol(ism|us|i)\b/g, ' pe '],
+  [/\bl[\s-]?spine\b/g, ' lumbar spine '],
+  [/\bc[\s-]?spine\b/g, ' cervical spine '],
+  [/\bt[\s-]?spine\b/g, ' thoracic spine '],
 ];
 
 export const tokenize = (text) => {
@@ -121,51 +166,51 @@ const withinOneEdit = (a, b) => {
   return la < lb ? a.slice(i) === b.slice(i + 1) : a.slice(i + 1) === b.slice(i);
 };
 
-// One typo in a 5+ letter word; a 4-letter word may only be missing a letter.
+// One typo in a 5+ letter word; a 4-letter word may only miss one letter.
 const typoMatch = (q, f) => {
   if (q.length >= 5) return f.length >= 4 && withinOneEdit(q, f);
   if (q.length === 4) return f.length === 5 && withinOneEdit(q, f);
   return false;
 };
 
-// A field's words, each with its spellings. Memoized: the same field text is
-// compared on every keystroke.
+// A field: its words (each with its spellings), every spelling as one set (for
+// CONCEPTS), and per word the spellings a typo is checked against (including
+// the rest of its synonym group, so "mamo" finds "MAMMOGRAM" via "mammo").
+// Memoized: the same field text is compared on every keystroke.
 const fieldCache = new Map();
-const fieldForms = (text) => {
+const fieldInfo = (text) => {
   const key = String(text || '');
-  let forms = fieldCache.get(key);
-  if (!forms) {
+  let info = fieldCache.get(key);
+  if (!info) {
     if (fieldCache.size > 20000) fieldCache.clear();
-    forms = tokenize(key).map(formsOf);
-    fieldCache.set(key, forms);
+    const words = tokenize(key).map(formsOf);
+    info = {
+      words,
+      all: new Set(words.flat()),
+      typo: words.map((forms) => [...new Set(forms.flatMap((f) => GROUP_OF.get(f) || [f]))]),
+    };
+    fieldCache.set(key, info);
   }
-  return forms;
+  return info;
 };
 
-// 'exact' when the query word matches a field word (abbreviations, plurals and
-// prefixes included), 'typo' when it only matches with one typo, else null.
-const wordsMatch = (queryWord, fieldWordForms) => {
+const QUALITY = { exact: 3, concept: 2, typo: 1 };
+
+// 'exact' | 'concept' | 'typo' | null for one typed word against one field.
+const wordInField = (queryWord, info) => {
   const qForms = formsOf(queryWord);
-  if (qForms.some((q) => fieldWordForms.some((f) => prefixMatch(q, f)))) return 'exact';
-  if (fieldWordForms.some((f) => typoMatch(queryWord, f))) return 'typo';
+  if (info.words.some((forms) => qForms.some((q) => forms.some((f) => prefixMatch(q, f))))) return 'exact';
+  const alternatives = CONCEPTS.get(singular(queryWord)) || CONCEPTS.get(queryWord);
+  if (alternatives?.some((words) => words.every((w) => info.all.has(w)))) return 'concept';
+  const typed = [queryWord, singular(queryWord)];
+  if (info.typo.some((forms) => forms.some((f) => typed.some((q) => typoMatch(q, f))))) return 'typo';
   return null;
-};
-
-const wordInField = (queryWord, forms) => {
-  let best = null;
-  for (const f of forms) {
-    const m = wordsMatch(queryWord, f);
-    if (m === 'exact') return 'exact';
-    if (m) best = m;
-  }
-  return best;
 };
 
 // Order modifiers (contrast and side) are also optional, so "ct leg w/o
 // contrast" finds CT Lower Extremity by its "ct leg" wording. They still count
-// when they do match (they rank orderables with that wording) but never make a
-// protocol distinctive.
-const MODIFIER_KEYS = new Set(['w', 'without', 'contrast', 'left', 'right', 'bilateral']);
+// when they do match but never make a protocol distinctive.
+const MODIFIER_KEYS = new Set(['w', 'without', 'contrast', 'left', 'right', 'bilateral', 'unilateral']);
 
 const isFiller = (w) => FILLER_WORDS.has(w) || MODIFIER_KEYS.has(keyOf(w));
 
@@ -175,14 +220,14 @@ const requiredWords = (queryWords) => {
   return real.length ? real : queryWords;
 };
 
-// 'exact' | 'typo' | null for the whole query against one field.
+// The weakest word match for the whole query against one field, or null.
 const fieldMatch = (queryWords, fieldText) => {
-  const forms = fieldForms(fieldText);
+  const info = fieldInfo(fieldText);
   let quality = 'exact';
   for (const q of requiredWords(queryWords)) {
-    const m = wordInField(q, forms);
+    const m = wordInField(q, info);
     if (!m) return null;
-    if (m === 'typo') quality = 'typo';
+    if (QUALITY[m] < QUALITY[quality]) quality = m;
   }
   return quality;
 };
@@ -193,6 +238,7 @@ const sameWords = (queryWords, fieldText) => {
   return keys(queryWords) === keys(tokenize(fieldText));
 };
 
+// Whole words only: "ct p" does not "start" CT PELVIS.
 const startsWithWords = (queryWords, fieldText) => {
   const q = queryWords.map(keyOf);
   const f = tokenize(fieldText).map(keyOf);
@@ -205,7 +251,11 @@ const SCORE = {
   name: 80,
   aliasExact: 70,
   alias: 60,
+  // Found through a body part or shorthand ("ct knee" -> CT EXT LOWER).
+  nameConcept: 55,
+  aliasConcept: 50,
   orderable: 40,
+  orderableConcept: 35,
   // Typo matches always rank below correctly spelled ones.
   nameTypo: 30,
   aliasTypo: 25,
@@ -216,6 +266,7 @@ const scoreName = (queryWords, name) => {
   const m = fieldMatch(queryWords, name);
   if (!m) return 0;
   if (m === 'typo') return SCORE.nameTypo;
+  if (m === 'concept') return SCORE.nameConcept;
   if (sameWords(queryWords, name)) return SCORE.nameExact;
   if (startsWithWords(queryWords, name)) return SCORE.nameStart;
   return SCORE.name;
@@ -225,23 +276,27 @@ const scoreAlias = (queryWords, alias) => {
   const m = fieldMatch(queryWords, alias);
   if (!m) return 0;
   if (m === 'typo') return SCORE.aliasTypo;
+  if (m === 'concept') return SCORE.aliasConcept;
   return sameWords(queryWords, alias) ? SCORE.aliasExact : SCORE.alias;
 };
 
-// Words that identify a protocol apart from its parent exam.
-const parentForms = (parent) =>
-  parent ? [parent.name, ...parent.aliases, ...parent.orderables].flatMap(fieldForms) : [];
+const scoreOrderable = (queryWords, orderable) => {
+  const m = fieldMatch(queryWords, orderable);
+  if (!m) return 0;
+  return { exact: SCORE.orderable, concept: SCORE.orderableConcept, typo: SCORE.orderableTypo }[m];
+};
 
 // A query word is distinctive when it matches the protocol's own wording
-// (spelled right) and nothing of the parent's, not even with a typo.
+// directly (spelled right) and nothing of the parent's in any way.
 const hasDistinctiveWord = (queryWords, exam, byId) => {
-  const parentVocab = parentForms(byId.get(exam.parentId));
-  const ownVocab = [exam.name, ...exam.aliases].flatMap(fieldForms);
+  const parent = byId.get(exam.parentId);
+  const parentFields = parent ? [parent.name, ...parent.aliases, ...parent.orderables].map(fieldInfo) : [];
+  const ownFields = [exam.name, ...exam.aliases].map(fieldInfo);
   return queryWords.some(
     (q) =>
       !isFiller(q) &&
-      ownVocab.some((f) => wordsMatch(q, f) === 'exact') &&
-      !parentVocab.some((f) => wordsMatch(q, f)),
+      ownFields.some((info) => wordInField(q, info) === 'exact') &&
+      !parentFields.some((info) => wordInField(q, info)),
   );
 };
 
@@ -262,8 +317,7 @@ export const matchExam = (exam, queryWords, byId) => {
   for (const alias of exam.aliases) consider(scoreAlias(queryWords, alias), 'alias', alias);
   if (!isProtocol) {
     for (const o of exam.orderables) {
-      const m = fieldMatch(queryWords, o);
-      if (m) consider(m === 'typo' ? SCORE.orderableTypo : SCORE.orderable, 'orderable', o);
+      consider(scoreOrderable(queryWords, o), 'orderable', o);
     }
   }
   return best;

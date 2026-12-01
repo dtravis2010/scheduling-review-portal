@@ -61,6 +61,12 @@ describe('real cards in Find an exam', () => {
     expect(top('anal us')).toBe('ANAL ULTRASOUND');
     expect(top('anal sono')).toBe('ANAL ULTRASOUND');
     expect(top('mako bolinger')).toBe('CT EXT LOWER MAKO BOLLINGER');
+    // Body parts find the region card; never the MAKO protocol.
+    for (const q of ['ct knee', 'ct hip', 'ct ankle', 'ct foot', 'knees', 'ct knee wo con lt']) {
+      expect(names(q), q).toEqual(['CT EXT LOWER']);
+    }
+    expect(names('mri head')).toEqual(['MRI BRAIN']);
+    expect(top('mri brian')).toBe('MRI BRAIN');
   });
 
   test('spelled-out card wording is shown as a search chip', () => {
