@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { collection, getDocs } from 'firebase/firestore';
 import { db } from '../firebase';
 import FindExam from './FindExam';
-import { cardsToExams, LIVE_FACILITIES, LIVE_CATEGORIES } from './liveExams';
+import { cardsToExams, LIVE_FACILITIES, categoriesFor } from './liveExams';
 import { readExamCache, writeExamCache, isFresh } from './examCache';
 
 // After this long without data, say so and offer Try again.
@@ -136,9 +136,8 @@ const DataStatus = ({ savedAt, status, onRefresh }) => {
 const LiveLookup = ({ reviewHref, initialExamId, navKey = initialExamId }) => {
   const { data, status, refresh } = useLiveExams();
   const exams = data?.exams;
-  // Only exam types that have exams. Swap for categoriesFor(exams) from
-  // liveExams.js once it lands.
-  const categories = useMemo(() => LIVE_CATEGORIES.filter((c) => exams?.some((e) => e.category === c)), [exams]);
+  // Only exam types that have exams.
+  const categories = useMemo(() => categoriesFor(exams || []), [exams]);
 
   if (!exams && status === 'failed') {
     return (

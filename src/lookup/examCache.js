@@ -6,6 +6,8 @@
 // access is guarded and anything that doesn't look like a saved exam list is
 // ignored. Bump the version in the key when the record shape changes in a way
 // older saved lists can't be shown with.
+// Bump the version whenever cardsToExams() changes what it returns, so browsers
+// don't keep showing records converted the old way for up to 30 minutes.
 export const CACHE_KEY = 'findExam.liveExams.v1';
 
 // A saved list younger than this is used as is, with no Firestore reads.
