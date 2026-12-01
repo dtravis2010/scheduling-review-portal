@@ -50,9 +50,10 @@ const MD_LINK = /\[([^\]]+)\]\([^)]*\)/g;
 export const cleanText = (value) => {
   if (value === null || value === undefined) return '';
   let s = String(value).replace(ZERO_WIDTH, '').replace(/\r\n?/g, '\n').replace(BLOCK_TAG, '\n');
-  const tmp = document.createElement('div');
-  tmp.innerHTML = s;
-  s = (tmp.textContent || '').replace(ZERO_WIDTH, '').replace(/\u00A0/g, ' ').replace(MD_LINK, '$1');
+  // DOMParser builds an inert document: unlike innerHTML on a live element it
+  // never fetches the cards' <img> sources or runs inline handlers. Same text.
+  const parsed = new DOMParser().parseFromString(s, 'text/html');
+  s = (parsed.body?.textContent || '').replace(ZERO_WIDTH, '').replace(/\u00A0/g, ' ').replace(MD_LINK, '$1');
   const out = [];
   for (const raw of s.split('\n')) {
     const ln = raw.replace(/[ \t\f\v]+/g, ' ').trim();

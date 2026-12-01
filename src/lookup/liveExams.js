@@ -98,7 +98,37 @@ const markProtocols = (exams) => {
   return exams;
 };
 
+// Special protocols the rule above can't see, because their order names differ
+// from the routine card's or there is no single routine card (CT SPINE MAZOR).
+// Card name -> the routine cards it is ordered under (first one is the main one).
+// Entries whose cards don't exist are ignored. Add new device/navigation
+// protocols here so routine wording ("ct shoulder") never opens them.
+export const KNOWN_PROTOCOLS = {
+  'CT HEAD BRAIN LAB': ['CT HEAD'],
+  'CT EXT UPPER BLUEPRINT SHOULDER': ['CT EXT UPPER'],
+  'CT CHEST ION SUPER D BRONCH NAV': ['CT CHEST'],
+  'CT SPINE MAZOR': ['CT SPINE LUMBAR', 'CT SPINE THORACIC', 'CT SPINE CERVICAL'],
+  'CT CHEST ZEPHYR VALVE': ['CT CHEST'],
+  'CT EXT LOWER MAKO BOLLINGER': ['CT EXT LOWER'],
+  'CT EXT LOWER PROPHECY ANKLE': ['CT EXT LOWER'],
+  'MRI BRAIN DTI': ['MRI BRAIN'],
+  'MRI BRAIN NEURO SPECIAL': ['MRI BRAIN'],
+};
+
+const markKnownProtocols = (exams) => {
+  const byName = new Map(exams.map((e) => [e.name.toUpperCase(), e]));
+  for (const [name, parentNames] of Object.entries(KNOWN_PROTOCOLS)) {
+    const exam = byName.get(name);
+    const parents = parentNames.map((n) => byName.get(n)).filter((p) => p && p !== exam);
+    if (!exam || !parents.length) continue;
+    exam.kind = 'protocol';
+    exam.parentId = parents[0].id;
+    if (parents.length > 1) exam.alsoUnder = parents.slice(1).map((p) => p.id);
+  }
+  return exams;
+};
+
 export const cardsToExams = ({ procedures, oosProcedures }) => {
   const { rows } = buildBotPayload({ dbProcedures: procedures, oosProcedures });
-  return markProtocols(rows.map(toRecord)).sort((a, b) => a.name.localeCompare(b.name));
+  return markKnownProtocols(markProtocols(rows.map(toRecord))).sort((a, b) => a.name.localeCompare(b.name));
 };

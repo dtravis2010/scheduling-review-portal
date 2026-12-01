@@ -289,8 +289,10 @@ const scoreOrderable = (queryWords, orderable) => {
 // A query word is distinctive when it matches the protocol's own wording
 // directly (spelled right) and nothing of the parent's in any way.
 const hasDistinctiveWord = (queryWords, exam, byId) => {
-  const parent = byId.get(exam.parentId);
-  const parentFields = parent ? [parent.name, ...parent.aliases, ...parent.orderables].map(fieldInfo) : [];
+  // `alsoUnder` lists other routine exams the protocol can be ordered under
+  // (CT SPINE MAZOR under each CT SPINE card); their wording is generic too.
+  const parents = [exam.parentId, ...(exam.alsoUnder || [])].map((id) => byId.get(id)).filter(Boolean);
+  const parentFields = parents.flatMap((p) => [p.name, ...p.aliases, ...p.orderables]).map(fieldInfo);
   const ownFields = [exam.name, ...exam.aliases].map(fieldInfo);
   return queryWords.some(
     (q) =>
@@ -369,7 +371,7 @@ export const searchExams = (exams, { query = '', facilityId = '', category = '' 
 // Special protocols that live under this exam (shown on the parent's page so
 // supervisors know a separate set of rules exists).
 export const protocolsFor = (exams, examId) =>
-  exams.filter((e) => e.kind === 'protocol' && e.parentId === examId);
+  exams.filter((e) => e.kind === 'protocol' && (e.parentId === examId || e.alsoUnder?.includes(examId)));
 
 // Which exam the guidance panel shows. An exam the user picked (from the list,
 // or from a parent/protocol link) is looked up by id across ALL exams, so it
