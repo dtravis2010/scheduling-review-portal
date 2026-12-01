@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { searchExams, availabilityAt, pickSelectedExam } from './search';
+import { searchExams, availabilityAt, tokenize } from './search';
 import { getPublishedExams, getFacilities, getCategories } from './examSource';
 import ExamDetail from './ExamDetail';
 import { AvailabilityBadge } from './Availability';
@@ -53,6 +53,33 @@ const setExamUrl = (id) => {
   }
 };
 
+const PAGE_TITLE = 'Find an exam';
+
+// How long the result count waits for typing to pause before it is announced.
+const ANNOUNCE_DELAY_MS = 500;
+
+// The guidance pane shows the exam the person picked; otherwise the top result.
+// A special protocol is only shown on its own when its routine exam isn't in the
+// results too, so a routine search never lands on a protocol's rules.
+const pickShownExam = (exams, selectedId, visible) => {
+  const picked = selectedId && exams.find((e) => e.id === selectedId);
+  if (picked) return picked;
+  const top = visible[0]?.exam;
+  if (top?.kind !== 'protocol') return top || null;
+  const parentIds = [top.parentId, ...(top.alsoUnder || [])].filter(Boolean);
+  return visible.find((m) => parentIds.includes(m.exam.id))?.exam || top;
+};
+
+// Waits for `value` to stay the same for `delay` ms.
+const useSettled = (value, delay) => {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(value), delay);
+    return () => clearTimeout(t);
+  }, [value, delay]);
+  return settled;
+};
+
 const isNarrow = () => window.matchMedia?.('(max-width: 860px)').matches ?? false;
 
 const isTypingTarget = (el) =>
@@ -93,14 +120,20 @@ const FindExam = ({
   isSample = true,
   initialExamId = '',
   renderExamFooter,
+  dataStatus,
 }) => {
   const exams = useMemo(() => examsIn.filter((e) => e.active !== false), [examsIn]);
+  // A #find/<id> link to an exam that isn't in the list (old, mistyped or
+  // retired) shows the list with a note instead of opening some other exam.
+  const linkMissed = !!initialExamId && !exams.some((e) => e.id === initialExamId);
   const [query, setQuery] = useState('');
   const [facilityId, setFacilityIdState] = useState(() => readStoredFacility(FACILITIES));
   const [category, setCategory] = useState('');
   const [selectedId, setSelectedIdState] = useState(initialExamId);
   const [showHidden, setShowHidden] = useState(false);
-  const [mobileView, setMobileView] = useState(initialExamId ? 'detail' : 'list');
+  const [mobileView, setMobileView] = useState(initialExamId && !linkMissed ? 'detail' : 'list');
+  // Where focus goes after the next render ('search' or 'selected').
+  const focusAfter = useRef(null);
   const detailRef = useRef(null);
   const resultsRef = useRef(null);
   const searchRef = useRef(null);
@@ -113,8 +146,18 @@ const FindExam = ({
 
   const visible = showHidden ? [...results, ...notOfferedAtFacility] : results;
   // Changing the search or filters clears selectedId (top result shows again).
-  const selected = pickSelectedExam(exams, selectedId, visible);
+  const showMissedNote = linkMissed && selectedId === initialExamId;
+  const selected = showMissedNote ? null : pickShownExam(exams, selectedId, visible);
+  const picked = selectedId && selected?.id === selectedId ? selected : null;
   const facilityName = FACILITIES.find((f) => f.id === facilityId)?.name;
+  // "%", "/" or "the" have nothing to search on, so they show every exam.
+  const hasSearchWords = tokenize(query).length > 0;
+
+  // The browser tab names the exam that's open.
+  useEffect(() => {
+    document.title = picked ? `${picked.name} – ${PAGE_TITLE}` : PAGE_TITLE;
+  }, [picked]);
+  useEffect(() => () => { document.title = PAGE_TITLE; }, []);
 
   const setSelectedId = (id) => {
     setSelectedIdState(id);
@@ -150,12 +193,23 @@ const FindExam = ({
   const backToResults = () => {
     setMobileView('list');
     // Land back on the exam that was open, so the place in the list is kept.
-    requestAnimationFrame(() => {
-      const item = resultsRef.current?.querySelector('.result-item.is-selected');
-      if (item) item.focus();
-      else focusSearch();
-    });
+    focusAfter.current = 'selected';
   };
+
+  // After the render that shows the list again (or clears the search), move
+  // focus where it was asked for, now that the element is on screen.
+  useEffect(() => {
+    const want = focusAfter.current;
+    if (!want) return;
+    focusAfter.current = null;
+    const item = want === 'selected' && resultsRef.current?.querySelector('.result-item.is-selected');
+    if (item) {
+      item.focus();
+      item.scrollIntoView?.({ block: 'nearest' });
+    } else {
+      searchRef.current?.focus();
+    }
+  });
 
   const clearQuery = () => {
     setQuery('');
@@ -168,6 +222,8 @@ const FindExam = ({
     setCategory('');
     setShowHidden(false);
     setSelectedId('');
+    // The Clear search link disappears, so put focus back in the search box.
+    focusAfter.current = 'search';
   };
 
   // "/" jumps to the search box from anywhere on the page (not while typing).
@@ -220,16 +276,22 @@ const FindExam = ({
 
   const hasFilters = query || facilityId || category;
   const countText =
-    results.length === 1 ? '1 exam' : `${results.length} exams`;
-  const trimmedQuery = query.trim();
+    results.length === 1 ? '1 exam'
+      : !hasSearchWords && !facilityId && !category ? `All ${results.length} exams`
+      : `${results.length} exams`;
+  const countLine = `${countText}${facilityName ? ` offered at ${facilityName}` : ''}`;
+  // Screen readers hear the count once typing pauses, not on every key.
+  const announcedCount = useSettled(countLine, ANNOUNCE_DELAY_MS);
+  const trimmedQuery = hasSearchWords ? query.trim() : '';
   const noMatches = results.length === 0 && notOfferedAtFacility.length === 0;
 
   return (
-    <div className={`lookup-page find-page find-page--${mobileView}`}>
+    <main className={`lookup-page find-page find-page--${mobileView}`}>
       <header className="lookup-header">
         <div>
           <h1>Find an exam</h1>
           <p className="lookup-subtitle">Scheduling and clinical review guidance, by exam and facility.</p>
+          {dataStatus}
         </div>
         <a className="secondary-link" href={reviewHref}>
           Edit / Review tools
@@ -268,7 +330,7 @@ const FindExam = ({
               aria-keyshortcuts="/"
               autoComplete="off"
               enterKeyHint="search"
-              autoFocus={!initialExamId}
+              autoFocus={!initialExamId || linkMissed}
             />
           </div>
         </div>
@@ -325,9 +387,11 @@ const FindExam = ({
         </div>
       </form>
 
-      <p id={ids.count} className="result-count" aria-live="polite">
-        {countText}
-        {facilityName ? ` offered at ${facilityName}` : ''}
+      <p className="visually-hidden" aria-live="polite" aria-atomic="true">
+        {announcedCount}
+      </p>
+      <p id={ids.count} className="result-count">
+        {countLine}
         {hasFilters && (
           <>
             {' · '}
@@ -340,6 +404,11 @@ const FindExam = ({
 
       <div className={`lookup-layout lookup-layout--${mobileView}`}>
         <section className="results-pane" aria-label="Results" ref={resultsRef}>
+          {showMissedNote && (
+            <p className="link-missed" role="note">
+              That exam link didn’t match an exam. Search for it below.
+            </p>
+          )}
           {visible.length > 0 && (
             <ul className="result-list" onKeyDown={onListKeyDown}>
               {visible.map((m) => (
@@ -429,7 +498,7 @@ const FindExam = ({
           )}
         </section>
       </div>
-    </div>
+    </main>
   );
 };
 

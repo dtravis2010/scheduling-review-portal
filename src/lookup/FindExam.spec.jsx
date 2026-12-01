@@ -113,4 +113,83 @@ describe('Find an exam', () => {
     expect(screen.getByLabelText('Exam type')).toHaveValue('');
     expect(results().getByRole('button', { name: /^MRI Knee/ })).toBeInTheDocument();
   });
+
+  it('a link to an unknown exam shows the list with a note, not some other exam', () => {
+    show({ initialExamId: 'no-such-exam' });
+    expect(screen.getByText('That exam link didn’t match an exam. Search for it below.')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
+    expect(results().getAllByRole('button').length).toBeGreaterThan(1);
+    expect(searchBox()).toHaveFocus();
+  });
+
+  it('shows the routine exam, not its special protocol, when nothing is picked', () => {
+    const all = getPublishedExams();
+    const mako = all.find((e) => e.id === 'ct-mako');
+    // Rename the parent so the protocol sorts first.
+    const parent = { ...all.find((e) => e.id === 'ct-lower-extremity'), name: 'CT Zz Lower Extremity' };
+    show({ exams: [mako, parent] });
+    expect(screen.getByRole('heading', { level: 2, name: 'CT Zz Lower Extremity' })).toBeInTheDocument();
+    cleanup();
+
+    // A protocol on its own is fine to show.
+    show({ exams: [mako] });
+    expect(screen.getByRole('heading', { level: 2, name: 'CT MAKO Knee/Hip Protocol' })).toBeInTheDocument();
+  });
+
+  it('names the open exam in the browser tab', async () => {
+    const user = userEvent.setup();
+    const view = show();
+    expect(document.title).toBe('Find an exam');
+    await user.click(results().getByRole('button', { name: /^MRI Knee/ }));
+    expect(document.title).toBe('MRI Knee – Find an exam');
+    view.unmount();
+    expect(document.title).toBe('Find an exam');
+  });
+
+  it('announces the result count once typing pauses', async () => {
+    const user = userEvent.setup();
+    show();
+    const live = document.querySelector('[aria-live="polite"]');
+    const before = live.textContent;
+    await user.type(searchBox(), 'knee');
+    expect(live.textContent).toBe(before);
+    await waitFor(() => expect(live.textContent).not.toBe(before), { timeout: 2000 });
+    expect(live.textContent).toMatch(/^\d+ exams?$/);
+  });
+
+  it('Clear search puts focus back in the search box', async () => {
+    const user = userEvent.setup();
+    show();
+    await user.type(searchBox(), 'knee');
+    await user.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(searchBox()).toHaveValue('');
+    expect(searchBox()).toHaveFocus();
+  });
+
+  it('Back to results returns focus to the exam that was open', async () => {
+    const user = userEvent.setup();
+    show();
+    await user.type(searchBox(), 'mri');
+    const items = results().getAllByRole('button');
+    await user.click(items[1]);
+    await user.click(screen.getByRole('button', { name: '← Back to results' }));
+    expect(items[1]).toHaveFocus();
+  });
+
+  it('symbols and filler words alone show every exam, plainly', async () => {
+    const user = userEvent.setup();
+    show();
+    const total = getPublishedExams().filter((e) => e.active !== false).length;
+    for (const q of ['%', '/', 'the']) {
+      await user.clear(searchBox());
+      await user.type(searchBox(), q);
+      expect(document.querySelector('.result-count')).toHaveTextContent(`All ${total} exams`);
+      expect(results().queryByText(/No exams match/)).toBeNull();
+    }
+  });
+
+  it('wraps the page in a main landmark', () => {
+    show();
+    expect(screen.getByRole('main')).toBeInTheDocument();
+  });
 });

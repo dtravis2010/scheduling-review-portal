@@ -638,3 +638,42 @@
   padding: 0.6rem 0.9rem;
   font-size: 0.9rem;
 }
+
+/* Live builds: when the exam list was last read, and a way to read it again. */
+.live-data-status {
+  margin-top: 0.5rem;
+  font-size: 0.85rem;
+}
+
+.live-data-status .live-warning {
+  margin-bottom: 0.5rem;
+}
+
+.live-updated {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  color: var(--text-muted);
+}
+
+.live-updated .link-button {
+  min-height: 2rem;
+}
+
+.link-button:disabled {
+  color: var(--text-muted);
+  text-decoration: none;
+  cursor: default;
+}
+
+/* A #find/<id> link that matched no exam. */
+.link-missed {
+  background: rgba(234, 179, 8, 0.12);
+  border: 1px solid rgba(234, 179, 8, 0.45);
+  color: #fde68a;
+  border-radius: 0.5rem;
+  padding: 0.6rem 0.9rem;
+  font-size: 0.9rem;
+  margin-bottom: 0.75rem;
+}
