@@ -266,3 +266,116 @@ test('spellOut gives the spelled-out form of an abbreviation', () => {
   assert.equal(spellOut('abd'), 'abdomen');
   assert.equal(spellOut('BRAIN'), 'BRAIN');
 });
+
+// --- Real-style card names (order-style wording, as live QA found them) -----
+// Small synthetic records shaped like liveExams.js output. Names follow the
+// real cards; orderables and guidance are made up.
+
+const card = (name, extra = {}) => ({
+  id: name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+  kind: 'exam',
+  name,
+  category: 'Other',
+  aliases: [name.toLowerCase()],
+  orderables: [],
+  facilities: [],
+  ...extra,
+});
+
+const CARDS = [
+  card('CT EXT LOWER', { orderables: ['CT EXT LOWER WO CON LT', 'CT EXT LOWER WO CON RT'] }),
+  card('CT EXT LOWER MAKO BOLLINGER', { kind: 'protocol', parentId: 'ct-ext-lower', orderables: ['CT EXT LOWER WO CON LT'] }),
+  card('CT EXT LOWER PROPHECY ANKLE', { kind: 'protocol', parentId: 'ct-ext-lower', orderables: ['CT EXT LOWER WO CON RT'] }),
+  card('CT EXT UPPER'),
+  card('CT HEAD'),
+  card('CT PELVIS'),
+  card('CT ABDOMEN & PELVIS'),
+  card('CT CHEST ABDOMEN & PELVIS'),
+  card('CT SPINE LUMBAR'),
+  card('CT HEART CALCIUM SCORE'),
+  card('CT VIRTUAL COLONOSCOPY'),
+  card('CTA CHEST'),
+  card('CTA PELVIS'),
+  card('MRI BRAIN'),
+  card('MRI EXT LOWER JNT'),
+  card('MRI EXT UPPER JNT'),
+  card('MRA HEAD'),
+  card('MAMMOGRAM - SCREENING'),
+  card('US ABDOMEN COMPLETE'),
+  card('US DOP VEIN EXT'),
+  card('XR CHEST'),
+  card('NM PET CT SKULL TO THIGH'),
+  card('FL MECKLES SCAN'),
+  card('US THORANCENTESIS'),
+  card('ESOPHAGEAL IMPEDENCE'),
+];
+
+const cardNames = (query) => searchExams(CARDS, { query }).results.map((r) => r.exam.name);
+const topCard = (query) => cardNames(query)[0];
+
+test('real cards: body parts find the EXT LOWER / EXT UPPER / BRAIN card', () => {
+  assert.equal(topCard('ct knee'), 'CT EXT LOWER');
+  assert.equal(topCard('ct hip'), 'CT EXT LOWER');
+  assert.equal(topCard('mri knee'), 'MRI EXT LOWER JNT');
+  assert.equal(topCard('mri shoulder'), 'MRI EXT UPPER JNT');
+  assert.equal(topCard('ct wrist'), 'CT EXT UPPER');
+  assert.equal(topCard('mri head'), 'MRI BRAIN');
+  assert.equal(topCard('ct brain'), 'CT HEAD');
+  assert.deepEqual(cardNames('knee'), ['CT EXT LOWER', 'MRI EXT LOWER JNT']);
+  // A real word in the name still outranks a body-part match.
+  assert.equal(topCard('head'), 'CT HEAD');
+});
+
+test('HARD RULE (real cards): body parts never make a protocol distinctive', () => {
+  // "ankle" is in the PROPHECY name, but it is also CT EXT LOWER wording.
+  assert.deepEqual(cardNames('ct ankle'), ['CT EXT LOWER']);
+  assert.deepEqual(cardNames('ankle'), ['CT EXT LOWER', 'MRI EXT LOWER JNT']);
+  for (const q of ['ct knee', 'ct hip', 'ct leg', 'ct lower extremity', 'ct ext lower', 'CT EXT LOWER WO CON LT', 'ct lowr extremity', 'ct a/p', 'ct ankles', 'ct ankle wo contrast left']) {
+    const found = cardNames(q);
+    assert.ok(!found.some((n) => /MAKO|PROPHECY/.test(n)), `${q} must not match a protocol: ${found}`);
+  }
+  assert.equal(topCard('prophecy'), 'CT EXT LOWER PROPHECY ANKLE');
+  assert.equal(topCard('ct prophecy ankle'), 'CT EXT LOWER PROPHECY ANKLE');
+  assert.equal(topCard('mako'), 'CT EXT LOWER MAKO BOLLINGER');
+  assert.ok(!cardNames('prophesy').includes('CT EXT LOWER PROPHECY ANKLE'), 'a misspelled protocol word is not enough');
+});
+
+test('real cards: short words match whole words only (a/p, pe)', () => {
+  assert.equal(topCard('ct a/p'), 'CT ABDOMEN & PELVIS');
+  assert.ok(!cardNames('ct a/p').includes('CT PELVIS'));
+  assert.equal(topCard('ct ap'), 'CT ABDOMEN & PELVIS');
+  assert.ok(!cardNames('ct ap').includes('CT PELVIS'));
+  assert.equal(topCard('cap'), 'CT CHEST ABDOMEN & PELVIS');
+  assert.equal(topCard('ct c/a/p'), 'CT CHEST ABDOMEN & PELVIS');
+  assert.deepEqual(cardNames('cta pe'), ['CTA CHEST']);
+  assert.deepEqual(cardNames('ct p'), [], 'a single letter never matches the start of a word');
+});
+
+test('real cards: shorthand finds the card', () => {
+  const cases = {
+    'ct l spine': 'CT SPINE LUMBAR',
+    'pe study': 'CTA CHEST',
+    'dvt': 'US DOP VEIN EXT',
+    'venous doppler': 'US DOP VEIN EXT',
+    'cac': 'CT HEART CALCIUM SCORE',
+    'calcium score': 'CT HEART CALCIUM SCORE',
+    'x-ray chest': 'XR CHEST',
+    'chest xray': 'XR CHEST',
+    'abdominal ultrasound': 'US ABDOMEN COMPLETE',
+    'pet ct': 'NM PET CT SKULL TO THIGH',
+    'pet/ct': 'NM PET CT SKULL TO THIGH',
+    'ct angio chest': 'CTA CHEST',
+    'mammogram screening': 'MAMMOGRAM - SCREENING',
+  };
+  for (const [q, name] of Object.entries(cases)) assert.equal(topCard(q), name, q);
+});
+
+test('real cards: typos both ways (query or card misspelled)', () => {
+  assert.equal(topCard('mri brian'), 'MRI BRAIN');
+  assert.equal(topCard('mamo'), 'MAMMOGRAM - SCREENING');
+  assert.equal(topCard('colonscopy'), 'CT VIRTUAL COLONOSCOPY');
+  // Card names with a misspelling are found by the correct spelling.
+  assert.equal(topCard('meckels'), 'FL MECKLES SCAN');
+  assert.equal(topCard('thoracentesis'), 'US THORANCENTESIS');
+  assert.equal(topCard('esophageal impedance'), 'ESOPHAGEAL IMPEDENCE');
+});
