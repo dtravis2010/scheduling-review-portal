@@ -16,6 +16,7 @@ import {
   STANDARD_COVID_BULLETS
 } from './standardCallouts';
 import { buildBotPayload, downloadJson } from './botExport';
+import { applyPerforms, changedPerforms } from './performsSync';
 
 // Site reads ONLY from Firestore — legacy bundled JSON loading was removed so old layouts
 // can't leak into the UI. Use "+ Upload JSON Batch" to seed Firestore.
@@ -249,6 +250,9 @@ const ProcedureCard = React.memo(({ group, page, reviewData, onUpdateReview, onS
   const [editorState, setEditorState] = useState(null);
   const [editorSaved, setEditorSaved] = useState(false);
   const [editorError, setEditorError] = useState('');
+  // The entity Performs answers as last saved, to see which ones this edit changed.
+  const savedMatrix = React.useRef([]);
+  const [syncNote, setSyncNote] = useState('');
 
   const item = page === 'SCH' ? group.schItem : group.crItem;
   const dbKey = `${group.baseName}_${page}`.replace(/\//g, '-');
@@ -292,6 +296,8 @@ const ProcedureCard = React.memo(({ group, page, reviewData, onUpdateReview, onS
       // Pre-fill procedure name from baseName if parser missed it
       if (!parsed.procedureName) parsed.procedureName = group.baseName;
       setEditorState(parsed);
+      savedMatrix.current = parsed.entityMatrix || [];
+      setSyncNote('');
       setEditorError('');
       setEditMode(true);
     } catch (e) {
@@ -312,6 +318,30 @@ const ProcedureCard = React.memo(({ group, page, reviewData, onUpdateReview, onS
       const newHTML = page === 'SCH' ? buildCardHTML(editorState, entityLinks) : buildCRCardHTML(editorState, entityLinks);
       const fieldName = page === 'SCH' ? 'Scheduling_x0020_Instructions' : 'Clinical_x0020_Review_x0020_Notes';
       await onSaveProcedureContent(item.Procedure, fieldName, newHTML);
+
+      // One shared Performs answer per entity: entities whose YES / NO / OOS
+      // changed in this edit get the same answer on the sibling card (SCH <->
+      // CR). Notes stay with their own card; untouched entities are left alone.
+      const changes = editorState.outOfScope ? new Map() : changedPerforms(savedMatrix.current, editorState.entityMatrix || []);
+      const siblingForSync = page === 'SCH' ? group.crItem : group.schItem;
+      if (changes.size && siblingForSync) {
+        const sibIsSch = page !== 'SCH';
+        const sibHTML = sibIsSch
+          ? (siblingForSync.Scheduling_x0020_Instructions || '')
+          : (siblingForSync.Clinical_x0020_Review_x0020_Notes || siblingForSync.Scheduling_x0020_Instructions || '');
+        const sibParsed = sibIsSch ? parseCard(sibHTML) : parseCRCard(sibHTML);
+        const { matrix, updated } = applyPerforms(sibParsed.entityMatrix || [], changes);
+        if (updated.length) {
+          const sibData = { ...sibParsed, procedureName: sibParsed.procedureName || group.baseName, entityMatrix: matrix };
+          await onSaveProcedureContent(
+            siblingForSync.Procedure,
+            sibIsSch ? 'Scheduling_x0020_Instructions' : 'Clinical_x0020_Review_x0020_Notes',
+            sibIsSch ? buildCardHTML(sibData, entityLinks) : buildCRCardHTML(sibData, entityLinks),
+          );
+          setSyncNote(`Also updated on the ${sibIsSch ? 'Scheduling' : 'Clinical Review'} card: ${updated.join(', ')}.`);
+        }
+      }
+      savedMatrix.current = editorState.entityMatrix || [];
 
       // Auto-couple OOS state to the sibling card. When OOS is checked on either
       // SCH or CR, the other side should also display as OOS so the procedure
@@ -476,6 +506,10 @@ const ProcedureCard = React.memo(({ group, page, reviewData, onUpdateReview, onS
               {editorError}
             </div>
           )}
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', margin: '0 0 0.75rem' }}>
+            Changing an entity&rsquo;s YES / NO / OOS here also changes it on the {page === 'SCH' ? 'Clinical Review' : 'Scheduling'} card when you save. Notes stay on this card.
+          </p>
+          {syncNote && <p role="status" style={{ color: '#86efac', fontSize: '0.85rem', margin: '0 0 0.75rem' }}>{syncNote}</p>}
           <EditorPanel value={editorState} onChange={setEditorState} kind={page} tipSheetsBank={tipSheetsBank} />
           <details style={{ marginBottom: '1rem' }}>
             <summary style={{ cursor: 'pointer', color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '0.5rem' }}>Live preview (click to expand)</summary>
