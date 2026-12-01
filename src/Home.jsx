@@ -28,14 +28,28 @@ const LiveLookup =
 
 const REVIEW_HASH = '#review';
 
+// `nav` counts real hash navigations. Find an exam rewrites the address to
+// #find/<id> with history.replaceState (no hashchange), so the stored hash can
+// lag behind the address bar; keying the lookup on `nav` makes any followed
+// #find link open, even one whose hash matches the stale stored value.
 const useHashRoute = () => {
-  const [hash, setHash] = useState(() => window.location.hash);
+  const [route, setRoute] = useState(() => ({ hash: window.location.hash, nav: 0 }));
   useEffect(() => {
-    const onChange = () => setHash(window.location.hash);
+    const onChange = () => setRoute((r) => ({ hash: window.location.hash, nav: r.nav + 1 }));
     window.addEventListener('hashchange', onChange);
     return () => window.removeEventListener('hashchange', onChange);
   }, []);
-  return hash;
+  return route;
+};
+
+const parseFindHash = (hash) => {
+  const m = /^#find\/(.+)$/.exec(hash);
+  if (!m) return '';
+  try {
+    return decodeURIComponent(m[1]);
+  } catch {
+    return m[1];
+  }
 };
 
 const BackLink = () => (
@@ -61,12 +75,12 @@ const ReviewToolsOff = () => (
 
 const renderExamFooter = (exam) => <ExamFooter exam={exam} />;
 
-const Lookup = ({ initialExamId }) => {
+const Lookup = ({ initialExamId, navKey }) => {
   const { exams } = useEditing();
   // Until the published set loads, show the sample data the lookup ships with.
   return (
     <FindExam
-      key={initialExamId}
+      key={navKey}
       reviewHref={REVIEW_HASH}
       exams={exams || undefined}
       initialExamId={initialExamId}
@@ -76,7 +90,7 @@ const Lookup = ({ initialExamId }) => {
 };
 
 const Routes = () => {
-  const hash = useHashRoute();
+  const { hash, nav } = useHashRoute();
 
   if (parseEditingHash(hash)) {
     return (
@@ -102,12 +116,11 @@ const Routes = () => {
     );
   }
 
-  const examMatch = /^#find\/(.+)$/.exec(hash);
-  return <Lookup initialExamId={examMatch ? decodeURIComponent(examMatch[1]) : ''} />;
+  return <Lookup initialExamId={parseFindHash(hash)} navKey={nav} />;
 };
 
 const LiveRoutes = () => {
-  const hash = useHashRoute();
+  const { hash, nav } = useHashRoute();
   if (hash === REVIEW_HASH) {
     return (
       <>
@@ -120,10 +133,9 @@ const LiveRoutes = () => {
       </>
     );
   }
-  const examMatch = /^#find\/(.+)$/.exec(hash);
   return (
-    <Suspense fallback={<p className="lookup-page">Loading exam guidance…</p>}>
-      <LiveLookup reviewHref={REVIEW_HASH} initialExamId={examMatch ? decodeURIComponent(examMatch[1]) : ''} />
+    <Suspense fallback={<p className="lookup-page" role="status">Loading exam guidance…</p>}>
+      <LiveLookup reviewHref={REVIEW_HASH} initialExamId={parseFindHash(hash)} navKey={nav} />
     </Suspense>
   );
 };
