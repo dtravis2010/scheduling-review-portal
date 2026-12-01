@@ -157,6 +157,11 @@
   color: #bfdbfe;
 }
 
+/* A long exam name in a sentence wraps like text, not as a centred block. */
+.link-button {
+  text-align: left;
+}
+
 .lookup-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
