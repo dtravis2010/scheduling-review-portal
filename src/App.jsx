@@ -1008,7 +1008,9 @@ export default function App() {
     }
     downloadJson(payload, `Bot_Rows_${stats.exportDate}.json`);
     const skipped = stats.skipped.length ? `\n\nSkipped ${stats.skipped.length}:\n${stats.skipped.slice(0, 8).join('\n')}${stats.skipped.length > 8 ? '\n…' : ''}` : '';
-    alert(`Bot export ready: ${stats.exams} exams, ${stats.outOfScope} out-of-scope rows (${stats.needsReview} marked Needs review).\n\nUpload the file to the flow "Load THR Scheduling Knowledge (upload JSON)".${skipped}`);
+    const listed = (label, items) => (items?.length ? `\n\n${label} ${items.length}:\n${items.slice(0, 8).join('\n')}${items.length > 8 ? '\n…' : ''}` : '');
+    const extra = listed('Kept as separate rows (different cards that share a mapped name):', stats.separated) + listed('Combined (same name twice):', stats.merges);
+    alert(`Bot export ready: ${stats.exams} exams, ${stats.outOfScope} out-of-scope rows (${stats.needsReview} marked Needs review).\n\nUpload the file to the flow "Load THR Scheduling Knowledge (upload JSON)".${extra}${skipped}`);
   };
 
   // Export current procedures (filtered by active page = SCH or CR) as a Power Automate update JSON.

@@ -121,7 +121,7 @@ const matchKey = (title, aliasesLine1) => {
 const baseNameOf = (procedure) => String(procedure || '').replace(/\/+/g, '-').replace(/_(SCH|CR)$/, '');
 
 // ---------- Exam rows from the portal's SCH/CR card pairs ----------
-const buildExamRow = (base, schHtml, crHtml, exportDate, modalityId) => {
+const buildExamRow = (base, schHtml, crHtml, exportDate, modalityId, { useCanonical = true } = {}) => {
   const issues = [];
   const warnings = [];
   const parsed = parseCard(schHtml || '');
@@ -129,7 +129,7 @@ const buildExamRow = (base, schHtml, crHtml, exportDate, modalityId) => {
   try { cr = crHtml ? parseCRCard(crHtml) : null; } catch { cr = null; }
 
   const name = cleanText(parsed.procedureName || base).toUpperCase().replace(/\n.*/s, '').trim() || base.toUpperCase();
-  const canon = canonicalTitle(parsed.procedureName || base);
+  const canon = useCanonical ? canonicalTitle(parsed.procedureName || base) : null;
   const title = canon || name;
   const modality = refineModality(title, LIST_MODALITY[modalityId] || (MODALITY_CHOICES.has(parsed.modality) ? parsed.modality : ''));
 
@@ -271,15 +271,44 @@ export const buildBotPayload = ({ dbProcedures, oosProcedures }) => {
   const rows = [];
   const skipped = [];
   const merges = [];
+  const separated = [];
   const seenKeys = new Set();
+  const sourceOf = new Map(); // RowKey -> { base, g, ownName } so a row can be rebuilt
+  const ownNameOf = (base, g) => buildExamRow(base, g.sch, g.cr, exportDate, g.modalityId, { useCanonical: false }).row.Title;
   for (const [base, g] of groups) {
     if (!g.sch) { skipped.push(`${base}: no SCH card`); continue; }
     try {
-      const { row } = buildExamRow(base, g.sch, g.cr, exportDate, g.modalityId);
+      let { row } = buildExamRow(base, g.sch, g.cr, exportDate, g.modalityId);
       const existing = rows.find(r => r.RowKey === row.RowKey);
       if (existing) {
-        // Two portal cards map to one canonical title (e.g. CT IVP + CT UROGRAM): keep the
-        // first card's content, fold the second card's names into Aliases so lookups still hit.
+        // Two different portal cards map to one canonical title (e.g. MRA ABDOMEN and
+        // MRA ABDOMEN W RUNOFF). Folding them kept only one card's availability, so keep
+        // them as separate rows: the card whose own name is the title keeps it (else the
+        // first one), and the other is exported under its own card name.
+        const src = sourceOf.get(existing.RowKey);
+        const newOwn = ownNameOf(base, g);
+        if (newOwn === existing.Title && src && src.ownName !== existing.Title) {
+          const moved = buildExamRow(src.base, src.g.sch, src.g.cr, exportDate, src.g.modalityId, { useCanonical: false }).row;
+          if (!seenKeys.has(moved.RowKey)) {
+            rows[rows.indexOf(existing)] = moved;
+            seenKeys.add(moved.RowKey);
+            sourceOf.set(moved.RowKey, src);
+            sourceOf.set(row.RowKey, { base, g, ownName: newOwn });
+            rows.push(row);
+            separated.push(`${src.base} -> ${moved.Title}`);
+            continue;
+          }
+        } else {
+          const own = buildExamRow(base, g.sch, g.cr, exportDate, g.modalityId, { useCanonical: false }).row;
+          if (!seenKeys.has(own.RowKey)) {
+            seenKeys.add(own.RowKey);
+            sourceOf.set(own.RowKey, { base, g, ownName: newOwn });
+            rows.push(own);
+            separated.push(`${base} -> ${own.Title}`);
+            continue;
+          }
+        }
+        // Same name twice: keep the first card's content, fold the second card's names into Aliases.
         const merged = [...new Set([...existing.Aliases.split('|'), ...row.Aliases.split('|')].filter(Boolean))];
         existing.Aliases = merged.join('|');
         existing.MatchKey = matchKey(existing.Title, existing.Aliases);
@@ -288,6 +317,7 @@ export const buildBotPayload = ({ dbProcedures, oosProcedures }) => {
         continue;
       }
       seenKeys.add(row.RowKey);
+      sourceOf.set(row.RowKey, { base, g, ownName: ownNameOf(base, g) });
       rows.push(row);
     } catch (err) {
       skipped.push(`${base}: ${err?.message || err}`);
@@ -304,6 +334,7 @@ export const buildBotPayload = ({ dbProcedures, oosProcedures }) => {
     needsReview: rows.filter(r => r.Status === 'Needs review').length,
     skipped,
     merges,
+    separated,
     exportDate,
   };
   return { payload: toPayload(rows), rows, stats };
