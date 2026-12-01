@@ -199,9 +199,14 @@ const ExamDetail = ({ exam, exams, facilities, facilityId, onOpenExam, footer = 
         <div className="callout callout--protocol">
           <p>
             <strong>This is a special protocol, not a routine exam.</strong> It is ordered as{' '}
-            <button type="button" className="link-button" onClick={() => onOpenExam(parent.id)}>
-              {parent.name}
-            </button>
+            {[parent, ...(exam.alsoUnder || []).map((id) => exams.find((e) => e.id === id)).filter(Boolean)].map((p, i, all) => (
+              <span key={p.id}>
+                {i > 0 && (i === all.length - 1 ? ' or ' : ', ')}
+                <button type="button" className="link-button" onClick={() => onOpenExam(p.id)}>
+                  {p.name}
+                </button>
+              </span>
+            ))}
             , but it has its own rules and is offered at fewer facilities. Check availability below
             before booking.
           </p>

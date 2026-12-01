@@ -98,3 +98,30 @@ describe('real cards in Find an exam', () => {
     expect(after).toBe(before);
   });
 });
+
+// Builds extra cards from the MRI BRAIN / CT EXT LOWER pairs with the name
+// swapped in, so the parser reads them like real cards.
+const renamed = (from, to) =>
+  fixture.procedures
+    .filter((p) => p.Procedure.startsWith(`${from}_`))
+    .map((p) => JSON.parse(JSON.stringify(p).replaceAll(from, to)));
+
+describe('known special protocols', () => {
+  test('a listed protocol card is flagged under its routine card(s) and hidden from routine wording', () => {
+    const procedures = [
+      ...fixture.procedures,
+      ...renamed('CT EXT LOWER', 'CT SPINE LUMBAR'),
+      ...renamed('CT EXT LOWER', 'CT SPINE THORACIC'),
+      ...renamed('MRI BRAIN', 'CT SPINE MAZOR'),
+    ];
+    const ex = cardsToExams({ procedures, oosProcedures: {} });
+    const find = (n) => ex.find((e) => e.name === n);
+    const mazor = find('CT SPINE MAZOR');
+    expect(mazor.kind).toBe('protocol');
+    expect([mazor.parentId, ...mazor.alsoUnder]).toEqual([find('CT SPINE LUMBAR').id, find('CT SPINE THORACIC').id]);
+    const q = (query) => searchExams(ex, { query }).results.map((m) => m.exam.name);
+    expect(q('ct spine')).not.toContain('CT SPINE MAZOR');
+    expect(q('ct spine thoracic')).not.toContain('CT SPINE MAZOR');
+    expect(q('mazor')).toEqual(['CT SPINE MAZOR']);
+  });
+});
