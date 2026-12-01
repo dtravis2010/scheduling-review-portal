@@ -34,6 +34,39 @@ describe('real cards in Find an exam', () => {
     expect(names('mako')).toEqual(['CT EXT LOWER MAKO BOLLINGER']);
   });
 
+  test('HARD RULE: abbreviations, plurals, typos, filler and modifiers never find MAKO', () => {
+    for (const q of [
+      'ct knee', 'ct ext lower', 'ct lower extremity', 'CT EXT LOWER WO CON LT', 'CT EXT LOWER W/WO CON RT',
+      'ct lower extremities', 'ct extremities lower', 'ct lwr ext', 'ct lower extremity without contrast left',
+      'ct lower extremity w/o contrast bilat', 'ct lowr extremity', 'ct lower extremty', 'ct ext lowr',
+      'ct lower extremity scan', 'ct ext lower exam', 'ct a/p', 'ct contrast', 'ct left',
+    ]) {
+      expect(names(q), q).not.toContain('CT EXT LOWER MAKO BOLLINGER');
+    }
+    // A misspelled protocol word is not enough on its own.
+    expect(names('makko')).toEqual([]);
+    expect(names('bolinger')).toEqual([]);
+  });
+
+  test('order-style names are found with everyday wording', () => {
+    const top = (q) => names(q)[0];
+    expect(top('ct lower extremity')).toBe('CT EXT LOWER');
+    expect(top('ct extremities lower')).toBe('CT EXT LOWER');
+    expect(top('ct lower extremity without contrast left')).toBe('CT EXT LOWER');
+    expect(top('ct lowr extremity')).toBe('CT EXT LOWER');
+    expect(top('mri brain wo contrast')).toBe('MRI BRAIN');
+    expect(top('mr brain')).toBe('MRI BRAIN');
+    expect(top('magnetic resonance brain w/o')).toBe('MRI BRAIN');
+    expect(top('brain mri scan')).toBe('MRI BRAIN');
+    expect(top('anal us')).toBe('ANAL ULTRASOUND');
+    expect(top('anal sono')).toBe('ANAL ULTRASOUND');
+    expect(top('mako bolinger')).toBe('CT EXT LOWER MAKO BOLLINGER');
+  });
+
+  test('spelled-out card wording is shown as a search chip', () => {
+    expect(byName('CT EXT LOWER').aliases).toEqual(['ct ext lower', 'ct extremity lower']);
+  });
+
   test('facility availability comes from the card entity matrix', () => {
     const mako = byName('CT EXT LOWER MAKO BOLLINGER');
     const offered = mako.facilities.filter((f) => f.availability !== 'no').map((f) => f.facilityId);
