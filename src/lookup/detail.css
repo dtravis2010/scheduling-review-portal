@@ -241,3 +241,23 @@
     break-inside: avoid;
   }
 }
+
+/* The Clinical Review card's Performs answer differs from the Scheduling card's. */
+.cr-differs {
+  display: block;
+  margin-top: 0.25rem;
+  color: #fde68a;
+  font-size: 0.9em;
+}
+.cr-differs-summary {
+  margin: 0.75rem 0 0;
+  padding: 0.6rem 0.85rem;
+  border-left: 4px solid #facc15;
+  border-radius: 0.4rem;
+  background: rgba(250, 204, 21, 0.1);
+  color: #fde68a;
+  line-height: 1.45;
+}
+@media print {
+  .cr-differs, .cr-differs-summary { color: #000 !important; background: none !important; }
+}

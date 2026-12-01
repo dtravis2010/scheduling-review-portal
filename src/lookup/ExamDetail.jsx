@@ -26,6 +26,15 @@ const OPEN_TABLE_MAX = 6;
 // Where an exam is offered, exceptions first. Facilities that share the same
 // answer and note are grouped, so 18 "entity schedules" rows read as one line.
 //   { total, offered, headline, groups: [{ availability, label, names, note }] }
+// Shown where the Clinical Review card's Performs answer differs from the
+// Scheduling card's (which is what the page and the bot use).
+const CR_TEXT = { yes: 'Offered', no: 'Not offered', transfer: 'Transfer' };
+const CrDiffers = ({ availability }) => (
+  <span className="cr-differs">
+    {' '}Clinical Review card says {CR_TEXT[availability]}. Check before booking.
+  </span>
+);
+
 const summarizeAvailability = (exam, facilities) => {
   const rows = facilities.map((f) => ({ name: f.name, ...availabilityAt(exam, f.id) }));
   const total = rows.length;
@@ -230,6 +239,7 @@ const ExamDetail = ({ exam, exams, facilities, facilityId, onOpenExam, footer = 
         <p className={`facility-answer facility-answer--${selectedAvailability.availability}`}>
           <AvailabilityBadge availability={selectedAvailability.availability} /> at {facilityName}
           {selectedAvailability.note && <span>. {selectedAvailability.note}</span>}
+          {selectedAvailability.crAvailability && <CrDiffers availability={selectedAvailability.crAvailability} />}
         </p>
       )}
 
@@ -292,6 +302,16 @@ const ExamDetail = ({ exam, exams, facilities, facilityId, onOpenExam, footer = 
       <section className="guidance-block" aria-labelledby={`where-${exam.id}`}>
         <h3 id={`where-${exam.id}`}>Where it’s offered</h3>
         <AvailabilitySummary summary={summary} />
+        {(() => {
+          const differ = facilities.filter((f) => availabilityAt(exam, f.id).crAvailability);
+          return differ.length > 0 ? (
+            <p className="cr-differs-summary">
+              <strong>The Scheduling and Clinical Review cards disagree</strong> on whether{' '}
+              {differ.length === 1 ? 'this facility does' : `these ${differ.length} facilities do`} this exam:{' '}
+              {differ.map((f) => f.name).join(', ')}. This page shows the Scheduling card&rsquo;s answer. Check before booking.
+            </p>
+          ) : null;
+        })()}
         <details
           key={exam.id}
           className="facility-details"
@@ -316,7 +336,10 @@ const ExamDetail = ({ exam, exams, facilities, facilityId, onOpenExam, footer = 
                     <td>
                       <AvailabilityBadge availability={a.availability} />
                     </td>
-                    <td>{a.note}</td>
+                    <td>
+                      {a.note}
+                      {a.crAvailability && <CrDiffers availability={a.crAvailability} />}
+                    </td>
                   </tr>
                 );
               })}

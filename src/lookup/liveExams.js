@@ -4,7 +4,8 @@
 // It reuses the "Export for bot" conversion (botExport.js), so the lookup and
 // the THR Scheduling Knowledge list always read a card the same way. It only
 // reads data; nothing here writes to Firestore or changes the bot export.
-import { buildBotPayload, CODES } from '../botExport.js';
+import { buildBotPayload, CODES, mapCode } from '../botExport.js';
+import { parseCRCard } from '../cardParser.js';
 import { spellOut } from './search.js';
 
 // Facility names, taken only from the place names botExport.js already uses to
@@ -71,23 +72,6 @@ const lines = (text) => [
   ...new Set(String(text || '').split('\n').map((l) => tidy(l.trim().replace(/^-\s+/, ''))).filter(Boolean)),
 ];
 
-// The export writes every note on an offered facility as RESTRICTED. The
-// lookup only calls it "Limited" when the note limits who or what can be
-// booked there ("does not image patients under 16", "only W or WO", "Texas
-// Rehab patients are OOS"). Notes that say how to book it ("Schedule as CT
-// Chest", "There are No Age Limits at THK", "Does not have a combo VT") stay
-// "Offered", with the note shown.
-const LIMIT_WORDS = /\b(?:does not|doesn['’]t|do not|don['’]t|not (?:offered|performed|done|available)|cannot|can['’]t|unable|only|under \d+|over \d+|OOS|out of scope|transfer|refer|referred|restrict\w*|exclud\w*|except|between \d+\s*(?:am|pm))\b/i;
-const NOT_A_LIMIT = [
-  /\bno age limits?\b/gi, // the opposite of a limit
-  /\bdoes not have (?:an? |the )?combo VTs?\b/gi, // book two visits instead: a booking tip
-];
-export const isLimitingNote = (note) => {
-  let text = String(note || '');
-  for (const re of NOT_A_LIMIT) text = text.replace(re, '');
-  return LIMIT_WORDS.test(text);
-};
-
 // "THF: RESTRICTED - detail", "THD: ENTITY SCHEDULES - detail -> transfer…",
 // "THK: NOT OFFERED -> referral" (grammar from botExport.js). The detail part
 // starts with "-" but never "->", so a referral after "->" is kept whole.
@@ -95,7 +79,8 @@ const parseException = (line) => {
   const m = /^([A-Z]+):\s*(RESTRICTED|ENTITY SCHEDULES|NOT OFFERED)(?:\s*-(?!>)\s*(.*?))?(?:\s*->\s*(.*?))?\s*$/.exec(line);
   if (!m) return null;
   const [, code, verb, detail = '', referral = ''] = m;
-  if (verb === 'RESTRICTED') return { code, availability: 'limited', note: tidy(detail) };
+  // RESTRICTED is how the export writes "Performs: YES" with a note.
+  if (verb === 'RESTRICTED') return { code, availability: 'yes', note: tidy(detail) };
   // Entity schedules it: the action is to transfer the call, not "not offered".
   if (verb === 'ENTITY SCHEDULES') {
     return { code, availability: 'transfer', note: [TRANSFER_NOTE, tidy(detail)].filter(Boolean).join(' ') };
@@ -112,10 +97,8 @@ const facilitiesFor = (row) => {
   }
   return CODES.map((code) => {
     const e = exceptions.get(code);
-    if (offered.has(code)) {
-      const note = e?.availability === 'limited' ? e.note : '';
-      return { facilityId: code, availability: note && isLimitingNote(note) ? 'limited' : 'yes', note };
-    }
+    // The card's own "Performs" answer: YES is Offered (with its note, if any).
+    if (offered.has(code)) return { facilityId: code, availability: 'yes', note: e?.availability === 'yes' ? e.note : '' };
     if (e?.availability === 'transfer') return { facilityId: code, availability: 'transfer', note: e.note };
     return { facilityId: code, availability: 'no', note: e?.note || '' };
   });
@@ -206,7 +189,48 @@ const markKnownProtocols = (exams) => {
   return exams;
 };
 
+// Each exam has a Scheduling card and a Clinical Review card, and both carry a
+// Performs YES / NO / OOS per entity. Lookups (and the bot export) use the
+// Scheduling card's answer; where the Clinical Review card says something
+// different, the facility gets `crAvailability` so the page can flag it.
+const PERFORMS = { YES: 'yes', NO: 'no', OOS: 'transfer' };
+const crAnswers = (procedures) => {
+  const byBase = new Map();
+  for (const p of procedures || []) {
+    const m = /^(.*)_CR$/.exec(p?.Procedure || '');
+    if (!m) continue;
+    try {
+      const cr = parseCRCard(p.Clinical_x0020_Review_x0020_Notes || p.Scheduling_x0020_Instructions || '');
+      const answers = new Map();
+      for (const r of cr.entityMatrix || []) {
+        const code = mapCode(r.entity);
+        if (code && PERFORMS[r.performs]) answers.set(code, PERFORMS[r.performs]);
+      }
+      byBase.set(m[1], answers);
+    } catch {
+      // A CR card that can't be read just isn't compared.
+    }
+  }
+  return byBase;
+};
+
+export const flagDisagreements = (exams, rows, procedures) => {
+  const answers = crAnswers(procedures);
+  rows.forEach((row, i) => {
+    const exam = exams[i];
+    const base = /^Portal cards (.+)_SCH \//.exec(row.SourceDocument || '')?.[1];
+    const cr = base && answers.get(base);
+    if (!cr || exam.outOfScope) return;
+    for (const f of exam.facilities) {
+      const crAvailability = cr.get(f.facilityId);
+      if (crAvailability && crAvailability !== f.availability) f.crAvailability = crAvailability;
+    }
+  });
+  return exams;
+};
+
 export const cardsToExams = ({ procedures, oosProcedures }) => {
   const { rows } = buildBotPayload({ dbProcedures: procedures, oosProcedures });
-  return markKnownProtocols(markProtocols(rows.map(rowToExam))).sort((a, b) => a.name.localeCompare(b.name));
+  const exams = flagDisagreements(rows.map(rowToExam), rows, procedures);
+  return markKnownProtocols(markProtocols(exams)).sort((a, b) => a.name.localeCompare(b.name));
 };

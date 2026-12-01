@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'vitest';
 import fixture from './test/liveCards.fixture.json';
 import {
-  cardsToExams, categoriesFor, FACILITY_NAMES, isLimitingNote, LIVE_CATEGORIES, LIVE_FACILITIES, rowToExam, TRANSFER_NOTE,
+  cardsToExams, categoriesFor, FACILITY_NAMES, LIVE_CATEGORIES, LIVE_FACILITIES, rowToExam, TRANSFER_NOTE,
 } from './liveExams';
 import { searchExams } from './search';
 import { buildBotPayload, CODES, mapCode } from '../botExport';
@@ -162,29 +162,18 @@ describe('facility exceptions', () => {
     expect(searchExams([exam], { query: 'ct test', facilityId: 'THB' }).notOfferedAtFacility).toHaveLength(1);
   });
 
-  test('a restriction is Limited; an informational note on an offered facility stays Offered', () => {
+  test("the card's Performs YES is Offered, with its note shown; no guessing from note wording", () => {
     const exam = rowToExam(row({
-      OfferedAt: ['THSW', 'THK', 'THC', 'THF', 'THA'],
+      OfferedAt: ['THSW', 'THK', 'THA'],
       EntityExceptions: [
         'THSW: RESTRICTED - THSW does not image patients under 16 years of age.',
         'THK: RESTRICTED - **There are No Age Limits at THK**',
-        'THC: RESTRICTED - Does not have a combo VT. Schedule 2 appts',
-        'THF: RESTRICTED - Does not perform CT WWO, only W or WO',
       ].join('\n'),
     }));
-    expect(at(exam, 'THSW').availability).toBe('limited');
+    expect(at(exam, 'THSW')).toEqual({ facilityId: 'THSW', availability: 'yes', note: 'THSW does not image patients under 16 years of age.' });
     expect(at(exam, 'THK')).toEqual({ facilityId: 'THK', availability: 'yes', note: 'There are No Age Limits at THK' });
-    expect(at(exam, 'THC').availability).toBe('yes');
-    expect(at(exam, 'THF').availability).toBe('limited');
     expect(at(exam, 'THA')).toEqual({ facilityId: 'THA', availability: 'yes', note: '' });
     expect(at(exam, 'THB')).toEqual({ facilityId: 'THB', availability: 'no', note: '' });
-  });
-
-  test('isLimitingNote', () => {
-    expect(isLimitingNote('Texas Rehab patients- are OOS for ES. Transfer the call to Centralized Scheduling.')).toBe(true);
-    expect(isLimitingNote('Schedule between 8AM and 2PM.')).toBe(true);
-    expect(isLimitingNote('Schedule as CT Chest with "High Res" in Rad Notes.')).toBe(false);
-    expect(isLimitingNote('There are No Age Limits at THK')).toBe(false);
   });
 
   test('out-of-scope records are a transfer everywhere and are marked', () => {
@@ -246,5 +235,24 @@ describe('facility names and exam types', () => {
     expect(categoriesFor([])).toEqual([]);
     expect(categoriesFor([{ category: 'Zeta' }, { category: 'CT' }])).toEqual(['CT', 'Zeta']);
     expect(LIVE_CATEGORIES).toContain('X-ray');
+  });
+});
+
+describe('Scheduling vs Clinical Review Performs answers', () => {
+  // Turn THA to NO on the CT EXT LOWER Clinical Review card only.
+  const crNo = (html) => html.replace(/(>THA<\/a><\/td><td[^>]*>[\s\S]*?<strong>)YES(<\/strong>)/, '$1NO$2');
+  test('a facility where the CR card says something different is flagged; the SCH answer is shown', () => {
+    const procedures = fixture.procedures.map((p) => (p.Procedure === 'CT EXT LOWER_CR'
+      ? { ...p, Clinical_x0020_Review_x0020_Notes: crNo(p.Clinical_x0020_Review_x0020_Notes || ''), Scheduling_x0020_Instructions: crNo(p.Scheduling_x0020_Instructions || '') }
+      : p));
+    const ext = cardsToExams({ procedures, oosProcedures: {} }).find((e) => e.name === 'CT EXT LOWER');
+    const tha = ext.facilities.find((f) => f.facilityId === 'THA');
+    expect(tha.availability).toBe('yes');
+    expect(tha.crAvailability).toBe('no');
+  });
+
+  test('cards that agree carry no flag', () => {
+    const ext = cardsToExams(fixture).find((e) => e.name === 'CT EXT LOWER');
+    expect(ext.facilities.filter((f) => f.crAvailability)).toEqual([]);
   });
 });
