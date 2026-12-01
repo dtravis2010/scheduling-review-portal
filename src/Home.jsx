@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import FindExam from './lookup/FindExam';
+import ErrorBoundary from './ErrorBoundary';
 import './lookup/lookup.css';
 import { EditingProvider } from './editing/EditingContext';
 import { useEditing } from './editing/context';
@@ -45,6 +46,8 @@ const useHashRoute = () => {
 const parseFindHash = (hash) => {
   const m = /^#find\/(.+)$/.exec(hash);
   if (!m) return '';
+  // A badly encoded link (#find/%E0%A4%A) must not crash the page: use it as
+  // typed, which matches no exam, so the list shows with a note.
   try {
     return decodeURIComponent(m[1]);
   } catch {
@@ -109,9 +112,13 @@ const Routes = () => {
           <BackLink />
           <EditingHub />
         </div>
-        <Suspense fallback={<p className="lookup-page">Loading edit and review tools…</p>}>
-          <ReviewTools />
-        </Suspense>
+        <ErrorBoundary key="review">
+          <Suspense fallback={<p className="lookup-page" role="status">Loading edit and review tools…</p>}>
+            <main>
+              <ReviewTools />
+            </main>
+          </Suspense>
+        </ErrorBoundary>
       </>
     );
   }
@@ -127,16 +134,22 @@ const LiveRoutes = () => {
         <div className="lookup-page lookup-page--bar">
           <BackLink />
         </div>
-        <Suspense fallback={<p className="lookup-page">Loading edit and review tools…</p>}>
-          <ReviewTools />
-        </Suspense>
+        <ErrorBoundary key="review">
+          <Suspense fallback={<p className="lookup-page" role="status">Loading edit and review tools…</p>}>
+            <main>
+              <ReviewTools />
+            </main>
+          </Suspense>
+        </ErrorBoundary>
       </>
     );
   }
   return (
-    <Suspense fallback={<p className="lookup-page" role="status">Loading exam guidance…</p>}>
-      <LiveLookup reviewHref={REVIEW_HASH} initialExamId={parseFindHash(hash)} navKey={nav} />
-    </Suspense>
+    <ErrorBoundary key="find">
+      <Suspense fallback={<p className="lookup-page" role="status">Loading exam guidance…</p>}>
+        <LiveLookup reviewHref={REVIEW_HASH} initialExamId={parseFindHash(hash)} navKey={nav} />
+      </Suspense>
+    </ErrorBoundary>
   );
 };
 
