@@ -1,7 +1,7 @@
 // Run with `npm test` (Node's built-in test runner, no extra packages).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { searchExams, protocolsFor, tokenize, pickSelectedExam } from './search.js';
+import { searchExams, protocolsFor, tokenize, pickSelectedExam, spellOut } from './search.js';
 import { SAMPLE_EXAMS, FACILITIES, CATEGORIES } from './sampleExams.js';
 
 const ids = (query, opts = {}) =>
@@ -103,6 +103,17 @@ test('facility filter keeps offered/limited exams and reports the rest', () => {
   assert.deepEqual(ids('ct lower extremity', { facilityId: 'LKS' }), ['ct-lower-extremity']);
 });
 
+test('"transfer" (entity schedules it) stays listed for that facility; "no" is hidden', () => {
+  const exam = (id, availability) => ({
+    id, kind: 'exam', name: id, category: 'CT', aliases: [id], orderables: [], scheduling: [], clinicalReview: [],
+    facilities: [{ facilityId: 'THD', availability, note: '' }],
+  });
+  const exams = [exam('bagel transfer', 'transfer'), exam('bagel no', 'no')];
+  const r = searchExams(exams, { query: 'bagel', facilityId: 'THD' });
+  assert.deepEqual(r.results.map((m) => m.exam.id), ['bagel transfer']);
+  assert.deepEqual(r.notOfferedAtFacility.map((m) => m.exam.id), ['bagel no']);
+});
+
 test('facility and category filters combine', () => {
   const r = searchExams(SAMPLE_EXAMS, { facilityId: 'CHI', category: 'Vascular Ultrasound' });
   assert.deepEqual(r.results, []);
@@ -146,4 +157,236 @@ test('regression: opening a protocol link after a search opens that protocol', (
   // Nothing picked: top result.
   assert.equal(pickSelectedExam(SAMPLE_EXAMS, '', results).id, results[0].exam.id);
   assert.equal(pickSelectedExam(SAMPLE_EXAMS, '', []), null);
+});
+
+// --- Wording normalization, typos and filler words --------------------------
+
+const neverMako = [
+  'ct knee', 'ct lower extremity', 'ct ext lower', 'CT EXT LOWER WO CON LT', 'ct lwr ext',
+  'ct lower extremities', 'ct knees', 'ct lower extremity wo contrast left', 'ct lower extremity scan',
+  'ct lowr extremity', 'ct lower extremty', 'ct lower extremity w/o contrast bilat', 'ct a/p',
+  'ct c/a/p', 'ct hip exam', 'ct leg w/o contrast', 'extremty', 'lower extremity study',
+  'knees', 'ct contrast', 'ct left', 'ct bilateral', 'ct lower extremity test',
+];
+
+test('HARD RULE: abbreviations, plurals, typos and filler never surface MAKO', () => {
+  for (const q of neverMako) {
+    assert.ok(!ids(q).includes('ct-mako'), `${q} must not match MAKO`);
+  }
+  assert.deepEqual(ids('ct a/p'), ['ct-abdomen-pelvis']);
+});
+
+test('HARD RULE: a misspelled protocol word does not make a protocol distinctive', () => {
+  // "makko" is one typo away from "mako", but only a correctly spelled word
+  // that belongs to the protocol (not its parent) can surface it.
+  assert.ok(!ids('makko').includes('ct-mako'));
+  assert.ok(!ids('ct makko knee').includes('ct-mako'));
+  assert.ok(!ids('siezure').includes('mri-brain-seizure'));
+  // Once a real distinctive word is there, other words may carry a typo.
+  assert.equal(ids('mako kneee')[0], 'ct-mako');
+});
+
+test('HARD RULE: generic MRI Brain wording never surfaces the seizure protocol', () => {
+  for (const q of ['mr brain', 'brain mri scan', 'mri brain without contrast', 'magnetic resonance brain w/o', 'mri brian', 'mri brain exam']) {
+    const found = ids(q);
+    assert.equal(found[0], 'mri-brain', `${q} should find MRI Brain first`);
+    assert.ok(!found.includes('mri-brain-seizure'), `${q} must not match the seizure protocol`);
+  }
+});
+
+test('order-style abbreviations and everyday wording mean the same thing', () => {
+  const cases = {
+    'us abd': 'us-abdomen-complete',
+    'sono abdomen': 'us-abdomen-complete',
+    'abdominal ultrasound': 'us-abdomen-complete',
+    'ultrasound abd': 'us-abdomen-complete',
+    'ct abd pel': 'ct-abdomen-pelvis',
+    'ct abdomen pelvis': 'ct-abdomen-pelvis',
+    'ct a/p': 'ct-abdomen-pelvis',
+    'ct lower ext': 'ct-lower-extremity',
+    'ct lwr extremity': 'ct-lower-extremity',
+    'ct upper ext': 'ct-upper-extremity',
+    'mr brain': 'mri-brain',
+    'magnetic resonance brain': 'mri-brain',
+    'mr lumbar spine': 'mri-lumbar-spine',
+    'mammography': 'mammo-screening',
+    'mammo screening': 'mammo-screening',
+    'cat scan head': 'ct-head',
+    'nm bone': 'nm-bone-scan',
+    'ct leg w/o contrast': 'ct-lower-extremity',
+    'mri knee left': 'mri-knee',
+    'mri knee lt': 'mri-knee',
+    'venous doppler lower ext bilat': 'us-venous-lower-extremity',
+    'venous dop lower extremity': 'us-venous-lower-extremity',
+  };
+  for (const [q, id] of Object.entries(cases)) assert.equal(ids(q)[0], id, q);
+});
+
+test('abbreviation matches count as exact (rank as high as the spelled-out name)', () => {
+  const r = searchExams(SAMPLE_EXAMS, { query: 'ct lower ext' }).results[0];
+  assert.equal(r.exam.id, 'ct-lower-extremity');
+  assert.equal(r.matchedOn, 'name');
+  assert.equal(r.typo, false);
+});
+
+test('plurals match the single word', () => {
+  assert.deepEqual(ids('knees').slice(0, 2).sort(), ['ct-lower-extremity', 'mri-knee']);
+  assert.equal(ids('mri knees')[0], 'mri-knee');
+  assert.equal(ids('bone scans')[0], 'nm-bone-scan');
+  assert.equal(ids('mammograms')[0], 'mammo-screening');
+  // Words ending in -is / -us are not plurals.
+  assert.equal(ids('pelvis')[0], 'ct-abdomen-pelvis');
+  assert.equal(ids('venous')[0], 'us-venous-lower-extremity');
+});
+
+test('filler words and order modifiers do not cause zero results', () => {
+  assert.equal(ids('ct head scan')[0], 'ct-head');
+  assert.equal(ids('brain mri exam')[0], 'mri-brain');
+  assert.equal(ids('barium swallow test')[0], 'fluoro-esophagram');
+  assert.equal(ids('mri brain without contrast')[0], 'mri-brain');
+  // Filler alone, or with an unknown word, still finds nothing.
+  assert.deepEqual(ids('pet scan'), []);
+  assert.deepEqual(ids('scan'), ['nm-bone-scan'], 'a filler word typed alone must match literally');
+  assert.deepEqual(ids('xray'), []);
+});
+
+test('one typo in a long word is forgiven, ranked below correct spellings', () => {
+  assert.equal(ids('mamogram')[0], 'mammo-screening');
+  assert.equal(ids('ultrasund abdomen')[0], 'us-abdomen-complete');
+  assert.equal(ids('brian mri')[0], 'mri-brain');
+  assert.equal(ids('esophogram')[0], 'fluoro-esophagram');
+  assert.equal(ids('ct lowr extremity')[0], 'ct-lower-extremity', 'a 4-letter word may miss one letter');
+  const typo = searchExams(SAMPLE_EXAMS, { query: 'extremty' }).results;
+  assert.ok(typo.length > 0 && typo.every((m) => m.typo && m.score < 40), 'typo matches rank below any exact match');
+  // Short words get no typo tolerance; prefixes still work.
+  assert.deepEqual(ids('ct hed'), []);
+  assert.deepEqual(ids('pet'), []);
+  assert.equal(ids('kne mri')[0], 'mri-knee');
+});
+
+test('tokenize rewrites common multi-word and slash forms', () => {
+  assert.deepEqual(tokenize('CT A/P'), ['ct', 'abdomen', 'pelvis']);
+  assert.deepEqual(tokenize('ct c/a/p'), ['ct', 'chest', 'abdomen', 'pelvis']);
+  assert.deepEqual(tokenize('X-ray chest'), ['xray', 'chest']);
+  assert.deepEqual(tokenize('x ray chest'), ['xray', 'chest']);
+  assert.deepEqual(tokenize('Magnetic Resonance Imaging brain'), ['mri', 'brain']);
+});
+
+test('spellOut gives the spelled-out form of an abbreviation', () => {
+  assert.equal(spellOut('EXT'), 'extremity');
+  assert.equal(spellOut('abd'), 'abdomen');
+  assert.equal(spellOut('BRAIN'), 'BRAIN');
+});
+
+// --- Real-style card names (order-style wording, as live QA found them) -----
+// Small synthetic records shaped like liveExams.js output. Names follow the
+// real cards; orderables and guidance are made up.
+
+const card = (name, extra = {}) => ({
+  id: name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+  kind: 'exam',
+  name,
+  category: 'Other',
+  aliases: [name.toLowerCase()],
+  orderables: [],
+  facilities: [],
+  ...extra,
+});
+
+const CARDS = [
+  card('CT EXT LOWER', { orderables: ['CT EXT LOWER WO CON LT', 'CT EXT LOWER WO CON RT'] }),
+  card('CT EXT LOWER MAKO BOLLINGER', { kind: 'protocol', parentId: 'ct-ext-lower', orderables: ['CT EXT LOWER WO CON LT'] }),
+  card('CT EXT LOWER PROPHECY ANKLE', { kind: 'protocol', parentId: 'ct-ext-lower', orderables: ['CT EXT LOWER WO CON RT'] }),
+  card('CT EXT UPPER'),
+  card('CT HEAD'),
+  card('CT PELVIS'),
+  card('CT ABDOMEN & PELVIS'),
+  card('CT CHEST ABDOMEN & PELVIS'),
+  card('CT SPINE LUMBAR'),
+  card('CT HEART CALCIUM SCORE'),
+  card('CT VIRTUAL COLONOSCOPY'),
+  card('CTA CHEST'),
+  card('CTA PELVIS'),
+  card('MRI BRAIN'),
+  card('MRI EXT LOWER JNT'),
+  card('MRI EXT UPPER JNT'),
+  card('MRA HEAD'),
+  card('MAMMOGRAM - SCREENING'),
+  card('US ABDOMEN COMPLETE'),
+  card('US DOP VEIN EXT'),
+  card('XR CHEST'),
+  card('NM PET CT SKULL TO THIGH'),
+  card('FL MECKLES SCAN'),
+  card('US THORANCENTESIS'),
+  card('ESOPHAGEAL IMPEDENCE'),
+];
+
+const cardNames = (query) => searchExams(CARDS, { query }).results.map((r) => r.exam.name);
+const topCard = (query) => cardNames(query)[0];
+
+test('real cards: body parts find the EXT LOWER / EXT UPPER / BRAIN card', () => {
+  assert.equal(topCard('ct knee'), 'CT EXT LOWER');
+  assert.equal(topCard('ct hip'), 'CT EXT LOWER');
+  assert.equal(topCard('mri knee'), 'MRI EXT LOWER JNT');
+  assert.equal(topCard('mri shoulder'), 'MRI EXT UPPER JNT');
+  assert.equal(topCard('ct wrist'), 'CT EXT UPPER');
+  assert.equal(topCard('mri head'), 'MRI BRAIN');
+  assert.equal(topCard('ct brain'), 'CT HEAD');
+  assert.deepEqual(cardNames('knee'), ['CT EXT LOWER', 'MRI EXT LOWER JNT']);
+  // A real word in the name still outranks a body-part match.
+  assert.equal(topCard('head'), 'CT HEAD');
+});
+
+test('HARD RULE (real cards): body parts never make a protocol distinctive', () => {
+  // "ankle" is in the PROPHECY name, but it is also CT EXT LOWER wording.
+  assert.deepEqual(cardNames('ct ankle'), ['CT EXT LOWER']);
+  assert.deepEqual(cardNames('ankle'), ['CT EXT LOWER', 'MRI EXT LOWER JNT']);
+  for (const q of ['ct knee', 'ct hip', 'ct leg', 'ct lower extremity', 'ct ext lower', 'CT EXT LOWER WO CON LT', 'ct lowr extremity', 'ct a/p', 'ct ankles', 'ct ankle wo contrast left']) {
+    const found = cardNames(q);
+    assert.ok(!found.some((n) => /MAKO|PROPHECY/.test(n)), `${q} must not match a protocol: ${found}`);
+  }
+  assert.equal(topCard('prophecy'), 'CT EXT LOWER PROPHECY ANKLE');
+  assert.equal(topCard('ct prophecy ankle'), 'CT EXT LOWER PROPHECY ANKLE');
+  assert.equal(topCard('mako'), 'CT EXT LOWER MAKO BOLLINGER');
+  assert.ok(!cardNames('prophesy').includes('CT EXT LOWER PROPHECY ANKLE'), 'a misspelled protocol word is not enough');
+});
+
+test('real cards: short words match whole words only (a/p, pe)', () => {
+  assert.equal(topCard('ct a/p'), 'CT ABDOMEN & PELVIS');
+  assert.ok(!cardNames('ct a/p').includes('CT PELVIS'));
+  assert.equal(topCard('ct ap'), 'CT ABDOMEN & PELVIS');
+  assert.ok(!cardNames('ct ap').includes('CT PELVIS'));
+  assert.equal(topCard('cap'), 'CT CHEST ABDOMEN & PELVIS');
+  assert.equal(topCard('ct c/a/p'), 'CT CHEST ABDOMEN & PELVIS');
+  assert.deepEqual(cardNames('cta pe'), ['CTA CHEST']);
+  assert.deepEqual(cardNames('ct p'), [], 'a single letter never matches the start of a word');
+});
+
+test('real cards: shorthand finds the card', () => {
+  const cases = {
+    'ct l spine': 'CT SPINE LUMBAR',
+    'pe study': 'CTA CHEST',
+    'dvt': 'US DOP VEIN EXT',
+    'venous doppler': 'US DOP VEIN EXT',
+    'cac': 'CT HEART CALCIUM SCORE',
+    'calcium score': 'CT HEART CALCIUM SCORE',
+    'x-ray chest': 'XR CHEST',
+    'chest xray': 'XR CHEST',
+    'abdominal ultrasound': 'US ABDOMEN COMPLETE',
+    'pet ct': 'NM PET CT SKULL TO THIGH',
+    'pet/ct': 'NM PET CT SKULL TO THIGH',
+    'ct angio chest': 'CTA CHEST',
+    'mammogram screening': 'MAMMOGRAM - SCREENING',
+  };
+  for (const [q, name] of Object.entries(cases)) assert.equal(topCard(q), name, q);
+});
+
+test('real cards: typos both ways (query or card misspelled)', () => {
+  assert.equal(topCard('mri brian'), 'MRI BRAIN');
+  assert.equal(topCard('mamo'), 'MAMMOGRAM - SCREENING');
+  assert.equal(topCard('colonscopy'), 'CT VIRTUAL COLONOSCOPY');
+  // Card names with a misspelling are found by the correct spelling.
+  assert.equal(topCard('meckels'), 'FL MECKLES SCAN');
+  assert.equal(topCard('thoracentesis'), 'US THORANCENTESIS');
+  assert.equal(topCard('esophageal impedance'), 'ESOPHAGEAL IMPEDENCE');
 });

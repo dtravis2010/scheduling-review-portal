@@ -15,6 +15,7 @@ import {
   STANDARD_SPECIAL_NEEDS_BULLETS
 } from './standardCallouts';
 import { buildBotPayload, downloadJson } from './botExport';
+import { applyPerforms, changedPerforms } from './performsSync';
 import { cardHash, portalCardHtml } from './publish/canonical';
 import { buildChangesExport, cardPublishStatus, formatManifest } from './publish/changes';
 import PublishBadges from './publish/PublishBadges';
@@ -253,6 +254,9 @@ const ProcedureCard = React.memo(({ group, page, reviewData, onUpdateReview, onS
   const [editorState, setEditorState] = useState(null);
   const [editorSaved, setEditorSaved] = useState(false);
   const [editorError, setEditorError] = useState('');
+  // The entity Performs answers as last saved, to see which ones this edit changed.
+  const savedMatrix = React.useRef([]);
+  const [syncNote, setSyncNote] = useState('');
 
   const item = page === 'SCH' ? group.schItem : group.crItem;
   const dbKey = `${group.baseName}_${page}`.replace(/\//g, '-');
@@ -296,6 +300,8 @@ const ProcedureCard = React.memo(({ group, page, reviewData, onUpdateReview, onS
       // Pre-fill procedure name from baseName if parser missed it
       if (!parsed.procedureName) parsed.procedureName = group.baseName;
       setEditorState(parsed);
+      savedMatrix.current = parsed.entityMatrix || [];
+      setSyncNote('');
       setEditorError('');
       setEditMode(true);
     } catch (e) {
@@ -316,6 +322,30 @@ const ProcedureCard = React.memo(({ group, page, reviewData, onUpdateReview, onS
       const newHTML = page === 'SCH' ? buildCardHTML(editorState, entityLinks) : buildCRCardHTML(editorState, entityLinks);
       const fieldName = page === 'SCH' ? 'Scheduling_x0020_Instructions' : 'Clinical_x0020_Review_x0020_Notes';
       await onSaveProcedureContent(item.Procedure, fieldName, newHTML);
+
+      // One shared Performs answer per entity: entities whose YES / NO / OOS
+      // changed in this edit get the same answer on the sibling card (SCH <->
+      // CR). Notes stay with their own card; untouched entities are left alone.
+      const changes = editorState.outOfScope ? new Map() : changedPerforms(savedMatrix.current, editorState.entityMatrix || []);
+      const siblingForSync = page === 'SCH' ? group.crItem : group.schItem;
+      if (changes.size && siblingForSync) {
+        const sibIsSch = page !== 'SCH';
+        const sibHTML = sibIsSch
+          ? (siblingForSync.Scheduling_x0020_Instructions || '')
+          : (siblingForSync.Clinical_x0020_Review_x0020_Notes || siblingForSync.Scheduling_x0020_Instructions || '');
+        const sibParsed = sibIsSch ? parseCard(sibHTML) : parseCRCard(sibHTML);
+        const { matrix, updated } = applyPerforms(sibParsed.entityMatrix || [], changes);
+        if (updated.length) {
+          const sibData = { ...sibParsed, procedureName: sibParsed.procedureName || group.baseName, entityMatrix: matrix };
+          await onSaveProcedureContent(
+            siblingForSync.Procedure,
+            sibIsSch ? 'Scheduling_x0020_Instructions' : 'Clinical_x0020_Review_x0020_Notes',
+            sibIsSch ? buildCardHTML(sibData, entityLinks) : buildCRCardHTML(sibData, entityLinks),
+          );
+          setSyncNote(`Also updated on the ${sibIsSch ? 'Scheduling' : 'Clinical Review'} card: ${updated.join(', ')}. That card needs approving again before it is published.`);
+        }
+      }
+      savedMatrix.current = editorState.entityMatrix || [];
 
       // Auto-couple OOS state to the sibling card. When OOS is checked on either
       // SCH or CR, the other side should also display as OOS so the procedure
@@ -488,6 +518,10 @@ const ProcedureCard = React.memo(({ group, page, reviewData, onUpdateReview, onS
               {editorError}
             </div>
           )}
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', margin: '0 0 0.75rem' }}>
+            Changing an entity&rsquo;s YES / NO / OOS here also changes it on the {page === 'SCH' ? 'Clinical Review' : 'Scheduling'} card when you save. Notes stay on this card.
+          </p>
+          {syncNote && <p role="status" style={{ color: '#86efac', fontSize: '0.85rem', margin: '0 0 0.75rem' }}>{syncNote}</p>}
           <EditorPanel value={editorState} onChange={setEditorState} kind={page} tipSheetsBank={tipSheetsBank} />
           <details style={{ marginBottom: '1rem' }}>
             <summary style={{ cursor: 'pointer', color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '0.5rem' }}>Live preview (click to expand)</summary>
@@ -1078,10 +1112,12 @@ export default function App() {
     }
     downloadJson(payload, `Bot_Rows_${changedOnly ? 'changes_' : ''}${stats.exportDate}.json`);
     const skipped = stats.skipped.length ? `\n\nSkipped ${stats.skipped.length}:\n${stats.skipped.slice(0, 8).join('\n')}${stats.skipped.length > 8 ? '\n…' : ''}` : '';
+    const listed = (label, items) => (items?.length ? `\n\n${label} ${items.length}:\n${items.slice(0, 8).join('\n')}${items.length > 8 ? '\n…' : ''}` : '');
+    const extra = listed('Kept as separate rows (different cards that share a mapped name):', stats.separated) + listed('Combined (same name twice):', stats.merges);
     const head = changedOnly
       ? `Bot export (changes only) ready: ${payload.length} row${payload.length === 1 ? '' : 's'}.${unchangedNote}`
       : `Bot export ready: ${stats.exams} exams, ${stats.outOfScope} out-of-scope rows (${stats.needsReview} marked Needs review).`;
-    alert(`${head}\n\nUpload the file to the flow "Load THR Scheduling Knowledge (upload JSON)", then record what landed with scripts/verifyBotPublished.mjs.${skipped}`);
+    alert(`${head}\n\nUpload the file to the flow "Load THR Scheduling Knowledge (upload JSON)", then record what landed with scripts/verifyBotPublished.mjs.${extra}${skipped}`);
   };
 
   const downloadPrettyJson = (obj, fileName) => {
@@ -1233,15 +1269,19 @@ export default function App() {
           >
             + New Procedure
           </button>
-          <button className="btn" onClick={exportCommentsToCSV} title="Export reviewer comments + finished status as CSV" style={{ background: 'rgba(255,255,255,0.08)', color: 'var(--text-primary)' }}>
-            Comments CSV
-          </button>
-          <button className="btn btn-primary" onClick={exportChangesJSON} title="Download only the cards on this tab that are approved AND changed since the last publish (with ContentHash), for the Power Automate flow">
-            ↓ Export changes
-          </button>
-          <button className="btn" onClick={exportPowerAutomateJSON} title="Emergency only: download EVERY card on this tab; the flow rewrites all of them" style={{ background: 'rgba(255,255,255,0.08)', color: 'var(--text-primary)' }}>
-            Export all (full)
-          </button>
+          {/* These export the Scheduling or Clinical Review cards of the tab you're on,
+              so they only make sense on those two tabs. */}
+          {(activePage === 'SCH' || activePage === 'CR') && (<>
+            <button className="btn" onClick={exportCommentsToCSV} title="Export reviewer comments + finished status as CSV" style={{ background: 'rgba(255,255,255,0.08)', color: 'var(--text-primary)' }}>
+              Comments CSV
+            </button>
+            <button className="btn btn-primary" onClick={exportChangesJSON} title="Download only the cards on this tab that are approved AND changed since the last publish (with ContentHash), for the Power Automate flow">
+              ↓ Export changes
+            </button>
+            <button className="btn" onClick={exportPowerAutomateJSON} title="Emergency only: download EVERY card on this tab; the flow rewrites all of them" style={{ background: 'rgba(255,255,255,0.08)', color: 'var(--text-primary)' }}>
+              Export all (full)
+            </button>
+          </>)}
           <button className="btn" onClick={() => exportForBot(false)} title="Download every card + the OOS list as rows for the THR Scheduling Knowledge list (what the THR Connect bot reads)" style={{ background: 'rgba(96,165,250,0.18)', border: '1px solid rgba(96,165,250,0.4)', color: '#bfdbfe', fontWeight: 600 }}>
             ↓ Export for bot
           </button>
@@ -1250,6 +1290,11 @@ export default function App() {
           </button>
         </div>
       </div>
+
+      <p className="live-data-note" role="note">
+        <strong>These tools change the live guidance.</strong> Saving a card, ticking Done, or changing an
+        out-of-scope entry updates what every supervisor sees right away. There is no undo here; check before saving.
+      </p>
 
       {connectionError && (
         <div className="error-banner" role="alert">

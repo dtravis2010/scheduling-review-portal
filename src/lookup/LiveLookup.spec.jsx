@@ -1,0 +1,169 @@
+// Live Find an exam: the saved exam list keeps Firestore reads low. Firestore is
+// mocked here; nothing in these tests reaches the real database.
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import fixture from './test/liveCards.fixture.json';
+import { cardsToExams } from './liveExams';
+import { CACHE_KEY, FRESH_MS, readExamCache, writeExamCache } from './examCache';
+
+vi.mock('../firebase', () => ({ db: { mock: true } }));
+vi.mock('firebase/firestore', () => ({
+  collection: vi.fn((db, name) => name),
+  getDocs: vi.fn(),
+  onSnapshot: vi.fn(),
+}));
+
+const { getDocs, onSnapshot } = await import('firebase/firestore');
+const { default: LiveLookup } = await import('./LiveLookup');
+
+const snap = (entries) => ({
+  empty: entries.length === 0,
+  docs: entries.map(([id, data]) => ({ id, data: () => data })),
+  forEach(fn) { this.docs.forEach(fn); },
+});
+
+const serveFixture = () =>
+  getDocs.mockImplementation(async (name) =>
+    name === 'procedures'
+      ? snap(fixture.procedures.map((p, i) => [`p${i}`, p]))
+      : snap(Object.entries(fixture.oosProcedures)),
+  );
+
+// A saved list that differs from the fixture, so it's clear which one shows.
+const savedExams = () =>
+  cardsToExams(fixture).map((e) => (e.name === 'MRI BRAIN' ? { ...e, name: 'MRI BRAIN (saved copy)' } : e));
+const save = (ageMs) => writeExamCache(savedExams(), Date.now() - ageMs);
+
+const show = () => render(<LiveLookup reviewHref="#review" initialExamId="" />);
+const callsFor = (name) => getDocs.mock.calls.filter(([n]) => n === name).length;
+
+beforeEach(() => {
+  localStorage.clear();
+  window.history.replaceState(null, '', '/#find');
+  getDocs.mockReset();
+  onSnapshot.mockReset();
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+describe('live exam list cache', () => {
+  it('a fresh saved list is shown with no Firestore reads', async () => {
+    save(5 * 60 * 1000);
+    show();
+    expect(await screen.findByText('MRI BRAIN (saved copy)')).toBeInTheDocument();
+    expect(screen.getByText(/^Updated/)).toBeInTheDocument();
+    expect(getDocs).not.toHaveBeenCalled();
+    expect(onSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('a stale saved list shows at once, then one read per collection replaces it', async () => {
+    save(FRESH_MS + 60 * 1000);
+    serveFixture();
+    show();
+    expect(screen.getByText('MRI BRAIN (saved copy)')).toBeInTheDocument();
+    expect(await screen.findByText('MRI BRAIN')).toBeInTheDocument();
+    expect(callsFor('procedures')).toBe(1);
+    expect(callsFor('oosProcedures')).toBe(1);
+    expect(onSnapshot).not.toHaveBeenCalled();
+    // The new list is saved for the next visit.
+    expect(readExamCache().exams.some((e) => e.name === 'MRI BRAIN')).toBe(true);
+  });
+
+  it('with nothing saved, reads once and saves what it got', async () => {
+    serveFixture();
+    show();
+    expect(screen.getByText('Loading exam guidance…')).toBeInTheDocument();
+    expect(await screen.findByText('MRI BRAIN')).toBeInTheDocument();
+    expect(getDocs).toHaveBeenCalledTimes(2);
+    expect(readExamCache()).not.toBeNull();
+  });
+
+  it('when the read fails, keeps the saved list and says so', async () => {
+    save(FRESH_MS * 3);
+    getDocs.mockRejectedValue(new Error('resource-exhausted'));
+    show();
+    expect(screen.getByText('MRI BRAIN (saved copy)')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('couldn’t check for updates');
+    // The saved list is not thrown away.
+    expect(readExamCache().exams.some((e) => e.name === 'MRI BRAIN (saved copy)')).toBe(true);
+  });
+
+  it('when the read hangs over 10 s, keeps the saved list and offers Try again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    save(FRESH_MS * 3);
+    getDocs.mockReturnValue(new Promise(() => {}));
+    show();
+    await act(() => vi.advanceTimersByTimeAsync(11000));
+    expect(screen.getByText('MRI BRAIN (saved copy)')).toBeInTheDocument();
+    expect(screen.getByText(/taking longer than usual/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+
+  it('with nothing saved and a failed read, shows the error and Try again', async () => {
+    const user = userEvent.setup();
+    getDocs.mockRejectedValue(new Error('offline'));
+    show();
+    expect(await screen.findByText('We couldn’t load the exam guidance')).toBeInTheDocument();
+    serveFixture();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('MRI BRAIN')).toBeInTheDocument();
+  });
+
+  it('an empty result is treated as a failure, not as "no exams"', async () => {
+    save(FRESH_MS * 3);
+    getDocs.mockResolvedValue(snap([]));
+    show();
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.getByText('MRI BRAIN (saved copy)')).toBeInTheDocument();
+  });
+
+  it('Check for updates reads again even when the saved list is fresh', async () => {
+    const user = userEvent.setup();
+    save(60 * 1000);
+    serveFixture();
+    show();
+    expect(getDocs).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Check for updates' }));
+    expect(await screen.findByText('MRI BRAIN')).toBeInTheDocument();
+    expect(getDocs).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores a corrupt or wrong-shaped saved list', async () => {
+    for (const bad of ['{not json', '{"exams":"x","savedAt":1}', '{"exams":[{"nope":1}],"savedAt":1}', '{"exams":[]}']) {
+      localStorage.setItem(CACHE_KEY, bad);
+      expect(readExamCache()).toBeNull();
+    }
+    localStorage.setItem(CACHE_KEY, '{not json');
+    serveFixture();
+    show();
+    expect(await screen.findByText('MRI BRAIN')).toBeInTheDocument();
+    expect(getDocs).toHaveBeenCalledTimes(2);
+  });
+
+  it('still works when storage is full or blocked', async () => {
+    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError');
+    });
+    const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    serveFixture();
+    show();
+    expect(await screen.findByText('MRI BRAIN')).toBeInTheDocument();
+    set.mockRestore();
+    get.mockRestore();
+  });
+
+  it('lists only exam types that have exams', async () => {
+    save(60 * 1000);
+    show();
+    const options = [...screen.getByLabelText('Exam type').options].map((o) => o.value).filter(Boolean);
+    const present = new Set(savedExams().map((e) => e.category));
+    expect(options.length).toBeGreaterThan(0);
+    expect(options.every((c) => present.has(c))).toBe(true);
+    await waitFor(() => expect(getDocs).not.toHaveBeenCalled());
+  });
+});
