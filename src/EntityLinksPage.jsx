@@ -15,7 +15,7 @@
 //   • Wraps each entity abbreviation in <a href="..."> when a URL exists for
 //     the card kind (SCH/CR).
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useId } from 'react';
 import { doc, setDoc, collection, getDocs } from 'firebase/firestore';
 import { db } from './firebase';
 import { auditedSet, auditedDelete, logEvent, logBulk } from './audit';
@@ -23,6 +23,9 @@ import { parseCard, parseCRCard, DEFAULT_ENTITIES } from './cardParser';
 import { buildCardHTML, buildCRCardHTML } from './cardBuilder';
 
 const ENTITY_CODE_RE = /^[A-Z][A-Z0-9]{1,9}$/;
+
+// Read by screen readers, not shown.
+const srOnly = { position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0 };
 
 export default function EntityLinksPage({ entityLinks }) {
   // Canonical list = sorted keys of entityLinks. If the collection is empty
@@ -70,6 +73,7 @@ export default function EntityLinksPage({ entityLinks }) {
   const [newEntityCode, setNewEntityCode] = useState('');
   const [addError, setAddError] = useState('');
   const [adding, setAdding] = useState(false);
+  const newEntityInputId = useId();
 
   const dirty = useMemo(() => {
     const d = {};
@@ -175,7 +179,7 @@ export default function EntityLinksPage({ entityLinks }) {
   //   4. Matrices end up sorted alphabetically.
   // Skips procedure-level OOS docs (their matrix doesn't render anyway).
   const regenerateAllCards = async () => {
-    if (!confirm('Rebuild HTML for ALL ~452 procedure docs using current entity list and URLs? This may take ~30–60 seconds.')) return;
+    if (!confirm('Rebuild EVERY Scheduling and Clinical Review card with the current entity list and links?\n\nAny card whose text changes loses its approval and will need to be approved again before "Export changes" includes it. This takes about a minute.\n\nOnly do this after changing entities or entity links.')) return;
     setRegenInProgress(true);
     setRegenStatus('Loading all procedures...');
     try {
@@ -218,16 +222,21 @@ export default function EntityLinksPage({ entityLinks }) {
 
   // ─── styles ────────────────────────────────────────────────────────────
   const containerStyle = {
-    padding: '24px 36px',
+    padding: '24px clamp(12px, 4vw, 36px)',
     color: 'var(--text-primary, #f1f5f9)',
     fontFamily: 'Segoe UI, Arial, sans-serif',
   };
   const headerStyle = { fontSize: '20px', fontWeight: 800, color: 'var(--text-primary, #f1f5f9)', marginBottom: '6px' };
   const subStyle = { fontSize: '13px', color: 'var(--text-muted, #94a3b8)', marginBottom: '20px', maxWidth: '720px', lineHeight: 1.5 };
+  // The wrapper scrolls sideways on narrow screens so the link boxes keep a
+  // usable width instead of shrinking to a few characters.
+  const tableWrapStyle = {
+    maxWidth: '1100px', overflowX: 'auto',
+    border: '1px solid rgba(255,255,255,0.08)', borderRadius: '8px',
+  };
   const tableStyle = {
-    width: '100%', maxWidth: '1100px', borderCollapse: 'collapse',
-    background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)',
-    borderRadius: '8px', overflow: 'hidden',
+    width: '100%', minWidth: '720px', borderCollapse: 'collapse',
+    background: 'rgba(255,255,255,0.04)',
   };
   const thStyle = {
     textAlign: 'left', padding: '10px 14px', background: 'rgba(0,51,102,0.4)',
@@ -236,7 +245,7 @@ export default function EntityLinksPage({ entityLinks }) {
   };
   const tdStyle = { padding: '8px 14px', fontSize: '13px', borderBottom: '1px solid rgba(255,255,255,0.06)', color: 'var(--text-primary, #f1f5f9)' };
   const inputStyle = {
-    width: '100%', padding: '6px 10px', fontSize: '12px',
+    width: '100%', minWidth: '180px', padding: '6px 10px', fontSize: '12px',
     background: 'rgba(0,0,0,0.25)', color: '#f1f5f9',
     border: '1px solid rgba(255,255,255,0.12)', borderRadius: '4px',
     fontFamily: 'Consolas, monospace',
@@ -259,33 +268,38 @@ export default function EntityLinksPage({ entityLinks }) {
         display: 'flex', gap: '10px', alignItems: 'center', marginBottom: '16px',
         padding: '12px', background: 'rgba(255,255,255,0.03)',
         border: '1px solid rgba(255,255,255,0.08)', borderRadius: '6px', maxWidth: '640px',
+        flexWrap: 'wrap',
       }}>
-        <span style={{ fontSize: '12px', color: 'var(--text-muted, #94a3b8)', textTransform: 'uppercase', letterSpacing: '1px' }}>Add entity</span>
+        <label htmlFor={newEntityInputId} style={{ fontSize: '12px', color: 'var(--text-muted, #94a3b8)', textTransform: 'uppercase', letterSpacing: '1px' }}>New entity code</label>
         <input
+          id={newEntityInputId}
           type="text"
-          placeholder="ENTITY CODE (e.g. THXX)"
+          aria-invalid={addError ? true : undefined}
+          aria-describedby={addError ? `${newEntityInputId}-err` : undefined}
+          placeholder="e.g. THXX"
           value={newEntityCode}
           onChange={(e) => setNewEntityCode(e.target.value.toUpperCase())}
           onKeyDown={(e) => { if (e.key === 'Enter') addEntity(); }}
-          style={{ ...inputStyle, width: '220px', textTransform: 'uppercase' }}
+          style={{ ...inputStyle, width: 'min(100%, 220px)', minWidth: 0, textTransform: 'uppercase' }}
         />
         <button
           onClick={addEntity}
           disabled={adding || !newEntityCode.trim()}
           style={btnStyle('#009543', adding || !newEntityCode.trim())}
         >
-          {adding ? 'Adding…' : '+ Add'}
+          {adding ? 'Adding…' : '+ Add entity'}
         </button>
-        {addError && <span style={{ color: '#fca5a5', fontSize: '12px' }}>{addError}</span>}
+        {addError && <span id={`${newEntityInputId}-err`} role="alert" style={{ color: '#fca5a5', fontSize: '12px' }}>{addError}</span>}
       </div>
 
+      <div style={tableWrapStyle}>
       <table style={tableStyle}>
         <thead>
           <tr>
             <th style={{ ...thStyle, width: '90px' }}>Entity</th>
-            <th style={thStyle}>SCH page URL</th>
-            <th style={thStyle}>CR page URL</th>
-            <th style={{ ...thStyle, width: '160px' }}></th>
+            <th style={thStyle}>Scheduling page link</th>
+            <th style={thStyle}>Clinical Review page link</th>
+            <th style={{ ...thStyle, width: '160px' }}><span style={srOnly}>Actions</span></th>
           </tr>
         </thead>
         <tbody>
@@ -296,6 +310,7 @@ export default function EntityLinksPage({ entityLinks }) {
                 <input
                   type="text"
                   style={inputStyle}
+                  aria-label={`${e} scheduling page link`}
                   placeholder="https://…"
                   value={draft[e]?.sch || ''}
                   onChange={(ev) => updateField(e, 'sch', ev.target.value)}
@@ -305,13 +320,17 @@ export default function EntityLinksPage({ entityLinks }) {
                 <input
                   type="text"
                   style={inputStyle}
+                  aria-label={`${e} clinical review page link`}
                   placeholder="https://…"
                   value={draft[e]?.cr || ''}
                   onChange={(ev) => updateField(e, 'cr', ev.target.value)}
                 />
               </td>
-              <td style={{ ...tdStyle, display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
+              <td style={tdStyle}>
+                <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
                 <button
+                  type="button"
+                  aria-label={savedRow === e ? `${e} links saved` : `Save ${e} links`}
                   onClick={() => saveRow(e)}
                   disabled={!dirty[e] || savingRow === e}
                   style={btnStyle(dirty[e] ? '#0077c8' : 'rgba(255,255,255,0.08)', !dirty[e] || savingRow === e)}
@@ -319,17 +338,21 @@ export default function EntityLinksPage({ entityLinks }) {
                   {savedRow === e ? 'Saved ✓' : savingRow === e ? 'Saving…' : 'Save'}
                 </button>
                 <button
+                  type="button"
+                  aria-label={`Delete ${e}`}
                   onClick={() => deleteEntity(e)}
                   style={btnStyle('rgba(220,38,38,0.7)', false)}
                   title={`Remove ${e} from the entity list`}
                 >
                   Delete
                 </button>
+                </div>
               </td>
             </tr>
           ))}
         </tbody>
       </table>
+      </div>
 
       <div style={{ marginTop: '20px', display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
         <button
@@ -337,7 +360,7 @@ export default function EntityLinksPage({ entityLinks }) {
           disabled={!Object.values(dirty).some(Boolean)}
           style={btnStyle('#009543', !Object.values(dirty).some(Boolean))}
         >
-          Save All Dirty Rows
+          Save all unsaved rows
         </button>
         <button
           onClick={regenerateAllCards}

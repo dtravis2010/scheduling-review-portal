@@ -5,6 +5,9 @@
   --text-muted: #94a3b8;
   --accent: #3b82f6;
   --accent-hover: #2563eb;
+  /* Primary button fill: white text on it passes 4.5:1 (#3b82f6 does not). */
+  --accent-strong: #2563eb;
+  --accent-strong-hover: #1d4ed8;
   --border: rgba(255, 255, 255, 0.1);
   --glass-bg: rgba(30, 41, 59, 0.7);
 }
@@ -68,6 +71,11 @@ h1, h2, h3, h4, h5, h6 {
 .search-bar:focus {
   outline: none;
   border-color: var(--accent);
+}
+
+.search-bar:focus-visible {
+  outline: 3px solid #93c5fd;
+  outline-offset: 2px;
 }
 
 .procedure-list {
@@ -173,6 +181,11 @@ textarea:focus {
   background-color: rgba(0, 0, 0, 0.3);
 }
 
+textarea:focus-visible {
+  outline: 3px solid #93c5fd;
+  outline-offset: 2px;
+}
+
 .button-group {
   display: flex;
   gap: 0.5rem;
@@ -196,18 +209,31 @@ textarea:focus {
 
 .btn:focus-visible,
 .tab:focus-visible,
-.search-clear:focus-visible {
-  outline: 2px solid var(--accent);
+.search-clear:focus-visible,
+.more-menu > summary:focus-visible,
+.filter-row input:focus-visible {
+  outline: 3px solid #93c5fd;
   outline-offset: 2px;
 }
 
 .btn-primary {
-  background-color: var(--accent);
+  background-color: var(--accent-strong);
   color: white;
 }
 
-.btn-primary:hover {
-  background-color: var(--accent-hover);
+.btn-primary:hover:not(:disabled) {
+  background-color: var(--accent-strong-hover);
+}
+
+/* Secondary actions in the Edit / Review header and banners */
+.btn-quiet {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: var(--text-main);
+}
+
+.btn-quiet:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
 }
 
 .btn-secondary {
@@ -219,20 +245,6 @@ textarea:focus {
 .btn-secondary:hover {
   background-color: rgba(255, 255, 255, 0.05);
   color: var(--text-main);
-}
-
-.saved-status {
-  font-size: 0.75rem;
-  color: #34d399;
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  opacity: 0;
-  transition: opacity 0.3s;
-}
-
-.saved-status.visible {
-  opacity: 1;
 }
 
 /* Animations */
@@ -270,8 +282,22 @@ textarea:focus {
 }
 
 .tab.active {
-  color: var(--accent);
-  border-bottom-color: var(--accent);
+  color: #bfdbfe;
+  border-bottom-color: #60a5fa;
+  background: rgba(59, 130, 246, 0.16);
+  border-radius: 0.375rem 0.375rem 0 0;
+}
+
+/* Main section tabs (Scheduling / Clinical Review / …): bigger and filled when open */
+.tabs-main .tab {
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+.tabs-main .tab.active {
+  background: rgba(59, 130, 246, 0.28);
+  color: #f8fafc;
+  border-bottom-width: 3px;
 }
 
 /* Utility to render HTML blocks from the JSON which are styled with light backgrounds */
@@ -351,6 +377,169 @@ textarea:focus {
 
 @keyframes spin {
   to { transform: rotate(360deg); }
+}
+
+/* ---- Edit / Review tools ---- */
+
+/* Plain warning that the Edit / Review tools write to the live data.
+   (Lives here because App.css is not imported.) */
+.live-data-note {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  background: rgba(250, 204, 21, 0.12);
+  color: #fde68a;
+  line-height: 1.45;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Header: grouped actions instead of one long row of look-alike buttons */
+.header-actions {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.header-group {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.more-menu {
+  position: relative;
+}
+
+.more-menu > summary {
+  list-style: none;
+  display: inline-block;
+}
+
+.more-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.more-menu > summary::after {
+  content: ' ▾';
+}
+
+.more-menu-list {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 0.35rem);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 15rem;
+  padding: 0.5rem;
+  background: var(--secondary-bg);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 0.5rem;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
+}
+
+.more-menu-list .btn {
+  text-align: left;
+}
+
+/* Result of the last upload / export, kept on the page */
+.notice-banner {
+  background: rgba(59, 130, 246, 0.12);
+  border: 1px solid rgba(96, 165, 250, 0.4);
+  color: #dbeafe;
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  margin-bottom: 1.5rem;
+  font-size: 0.9rem;
+}
+
+.notice-text {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.notice-text > div {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 22rem;
+  overflow-y: auto;
+}
+
+.filter-row {
+  display: flex;
+  gap: 1rem 1.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 1.5rem;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.filter-row label {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.filter-row select.search-bar {
+  margin-bottom: 0;
+  width: auto;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+}
+
+.filter-check {
+  cursor: pointer;
+}
+
+.tag-mismatch {
+  background: rgba(251, 191, 36, 0.18);
+  color: #fcd34d;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+}
+
+.mismatch-note {
+  margin: -0.25rem 0 1rem;
+  font-size: 0.875rem;
+  color: #fcd34d;
+}
+
+.approval-warning {
+  margin: 0 0 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.375rem;
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  background: rgba(250, 204, 21, 0.1);
+  color: #fde68a;
+  font-size: 0.875rem;
+}
+
+.save-state {
+  font-size: 0.8rem;
+  color: #34d399;
+}
+
+.comment-conflict {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 0.875rem;
+  color: #fde68a;
 }
 
 /* Small screens */

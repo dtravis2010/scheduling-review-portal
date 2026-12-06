@@ -4,7 +4,7 @@
 // It reuses the "Export for bot" conversion (botExport.js), so the lookup and
 // the THR Scheduling Knowledge list always read a card the same way. It only
 // reads data; nothing here writes to Firestore or changes the bot export.
-import { buildBotPayload, CODES, mapCode } from '../botExport.js';
+import { buildBotPayload, cleanText, CODES, mapCode } from '../botExport.js';
 import { parseCRCard } from '../cardParser.js';
 import { spellOut } from './search.js';
 
@@ -58,19 +58,80 @@ export const categoriesFor = (exams) => {
 export const TRANSFER_NOTE = 'Transfer the call to the entity schedulers.';
 
 // Display-only tidying of card text (the bot export is left as it is): literal
-// **bold** markers are dropped, and an empty "CPT No" / "CPT N/A" left where a
-// card had no CPT code is removed. The wording itself is not changed.
+// **bold** markers are dropped, an empty "CPT No" / "CPT N/A" left where a card
+// had no CPT code is removed, and HTML codes some cards hold as text ("&quot;")
+// are shown as the character. The wording itself is not changed.
 export const tidy = (text) =>
   String(text || '')
     .replace(/\*\*/g, '')
+    .replace(/&quot;/g, '"')
+    .replace(/&#(?:x27|39);/gi, "'")
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
     .replace(/\s*\bCPT\s*#?\s*(?:No|N\/?A|None)\b\.?\s*(?=$|[—–])/gi, ' ')
     .replace(/[ \t]+/g, ' ')
     .trim()
     .replace(/^[—–-]$/, '');
 
-const lines = (text) => [
-  ...new Set(String(text || '').split('\n').map((l) => tidy(l.trim().replace(/^-\s+/, ''))).filter(Boolean)),
-];
+// "- item", "* item", "• item" (and the "▎" quote bars some notes were pasted with).
+const BULLET = /^(?:[-–•]|\*(?!\*))\s*/;
+const LEAD = /^[\s\u258E\u2502]+/;
+const ENDS_SENTENCE = /[.!?:;]$/;
+
+// Card text -> display items, keeping the card's structure:
+//   - bullet and paragraph lines are items (bullet marks dropped);
+//   - a short line with no bullet and no end punctuation, not starting in lower
+//     case, followed by bullets, is a subheading and ends with ":" (the page
+//     shows "…:" items as headings);
+//   - a line wrapped onto the next one is joined back: a line right after a
+//     bullet that doesn't end a sentence, or one starting in lower case;
+//   - nothing is dropped as a repeat (a list can appear twice on purpose).
+export const structureText = (text) => {
+  const raw = String(text || '').replace(/\r\n?/g, '\n').split('\n').map((l) => l.replace(LEAD, '').trim());
+  const items = [];
+  let lastKind = null;
+  let blankBefore = true;
+  raw.forEach((line, i) => {
+    if (!line) {
+      blankBefore = true;
+      return;
+    }
+    const bullet = BULLET.test(line);
+    const body = tidy(bullet ? line.replace(BULLET, '') : line);
+    if (!body) return;
+    const last = items[items.length - 1];
+    const next = raw.slice(i + 1).find(Boolean);
+    const heading = !bullet && !!next && BULLET.test(next) && body.length <= 60 && !/[.!?;,]$/.test(body)
+      && !/^[a-z]/.test(body);
+    if (
+      !bullet && !heading && !body.endsWith(':') && !blankBefore && last && !ENDS_SENTENCE.test(last)
+      && (lastKind === 'bullet' || (lastKind === 'para' && /^[a-z(]/.test(body)))
+    ) {
+      items[items.length - 1] = `${last} ${body}`;
+      return;
+    }
+    blankBefore = false;
+    if (heading) {
+      items.push(body.endsWith(':') ? body : `${body}:`);
+      lastKind = 'heading';
+      return;
+    }
+    items.push(body);
+    lastKind = bullet ? 'bullet' : 'para';
+  });
+  return items;
+};
+
+// Links shown on the page must be web links.
+const webUrl = (url) => (/^https?:\/\//i.test(String(url || '').trim()) ? String(url).trim() : '');
+
+// A "[label](url)" link whose url isn't a web link keeps only its label.
+const safeLinks = (text) => String(text || '').replace(/\[([^\]]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)/g, (m, label, url) => (webUrl(url) ? m : label));
+
+// A note the card itself cuts off ("…Stealth, Bra...").
+export const isCutOff = (note) => /(?:\.\.\.|…)\s*$/.test(String(note || ''));
 
 // "THF: RESTRICTED - detail", "THD: ENTITY SCHEDULES - detail -> transfer…",
 // "THK: NOT OFFERED -> referral" (grammar from botExport.js). The detail part
@@ -110,14 +171,71 @@ const facilitiesFor = (row) => {
 // it ("CT EXT LOWER" -> "ct extremity lower").
 const expandWords = (name) => name.split(/\s+/).map(spellOut).join(' ');
 
-// One bot-export row -> one Find an exam record (exported for tests).
-export const rowToExam = (row) => {
+// The bot export's ClinicalReviewNotes text, split back into the card's notes,
+// Epic orderables and tip sheets (used when the CR card itself isn't at hand).
+const crSectionsFromText = (text) => {
+  const notes = [];
+  const epic = [];
+  const tips = [];
+  let into = notes;
+  for (const line of String(text || '').split('\n')) {
+    const t = line.trim();
+    if (/^Epic orderables:$/i.test(t)) into = epic;
+    else if (/^Pertinent tip sheets:$/i.test(t)) into = tips;
+    else into.push(line);
+  }
+  const listed = (arr) => arr.map((l) => tidy(l.trim().replace(BULLET, ''))).filter(Boolean);
+  return {
+    notes: notes.join('\n'),
+    epicOrderables: listed(epic).map((name) => ({ name, contrast: '', epicId: '' })),
+    tipSheets: listed(tips).map((title) => ({ title, url: '' })),
+  };
+};
+
+// The Clinical Review card's own sections: Standard CR Notes (or its
+// description when it has no notes, as the bot export does), Epic orderables
+// and tip sheets with their links.
+const crSectionsFromCard = (cr) => ({
+  notes: cleanText(cr.standardCRNotes || '') || cleanText(cr.description || '').replace(/^Description\s*\/\s*Overview\s*/i, ''),
+  epicOrderables: (cr.epicOrderables || [])
+    .map((o) => ({ name: tidy(cleanText(o.orderableName)), contrast: tidy(cleanText(o.contrast)), epicId: tidy(cleanText(o.epicId)) }))
+    .filter((o) => o.name || o.epicId),
+  tipSheets: (cr.tipSheets || [])
+    .map((t) => ({ title: tidy(cleanText(t.title)), url: webUrl(t.link) }))
+    .filter((t) => t.title),
+});
+
+// Text compared loosely: "[label](url)" as its label, letters and digits only.
+const loose = (text) => String(text || '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').toLowerCase().replace(/[^a-z0-9]+/g, '');
+
+// Adds what the cards say per facility beyond the Scheduling answer:
+//   crNote: the Clinical Review card's note for that facility ('' if none, or
+//     if the Scheduling note already says it);
+//   noteUrl: the facility page the card links to, when a note is cut off;
+//   crAvailability: the CR card's Performs answer, only where it differs.
+const addCardFacilityDetails = (facilities, card) =>
+  facilities.map((f) => {
+    const cr = card?.crMatrix?.get(f.facilityId);
+    const crNoteText = cr?.note || '';
+    const crNote = crNoteText && loose(f.note).includes(loose(crNoteText)) ? '' : crNoteText;
+    const cutOff = isCutOff(f.note) || isCutOff(crNote);
+    const noteUrl = cutOff ? card?.schLinks?.get(f.facilityId) || card?.crLinks?.get(f.facilityId) || '' : '';
+    const out = { ...f, crNote, noteUrl };
+    if (cr?.availability && cr.availability !== f.availability) out.crAvailability = cr.availability;
+    return out;
+  });
+
+// One bot-export row -> one Find an exam record (exported for tests). `card`
+// holds what was read from the exam's own cards (see readCards); without it
+// the record is built from the row's text alone.
+export const rowToExam = (row, card = null) => {
   const outOfScope = row.RecordType === 'Out of scope';
   // Aliases from the bot row are the card's own name plus its visit-type and Epic
   // orderable names. The name variants are search wording; the rest are order names.
   const names = (row.Aliases || '').split('|').map((s) => s.trim()).filter(Boolean);
   const title = row.Title;
   const orderables = names.filter((n) => n !== title);
+  const cr = card?.cr ? crSectionsFromCard(card.cr) : crSectionsFromText(row.ClinicalReviewNotes);
   return {
     id: String(row.RowKey).toLowerCase(),
     kind: 'exam',
@@ -125,13 +243,19 @@ export const rowToExam = (row) => {
     category: row.Modality || 'Other',
     aliases: [...new Set([title, expandWords(title)].map((n) => n.toLowerCase()))],
     orderables,
-    scheduling: outOfScope ? lines(row.Answer) : lines(row.SchedulingInstructions),
-    clinicalReview: outOfScope ? [] : lines(row.ClinicalReviewNotes),
+    scheduling: outOfScope ? structureText(row.Answer) : structureText(row.SchedulingInstructions),
+    // Only the card's clinical review notes; Epic orderables and tip sheets
+    // have their own fields, so an exam without notes shows none.
+    clinicalReview: outOfScope ? [] : structureText(cr.notes),
+    tipSheets: outOfScope ? [] : cr.tipSheets,
+    epicOrderables: outOfScope ? [] : cr.epicOrderables,
     // Out of scope: the entities schedule it themselves, so at every facility
     // the action is to transfer the call (not "not offered").
     facilities: outOfScope
-      ? CODES.map((code) => ({ facilityId: code, availability: 'transfer', note: lines(row.Answer).join(' ') || TRANSFER_NOTE }))
-      : facilitiesFor(row),
+      ? CODES.map((code) => ({
+        facilityId: code, availability: 'transfer', note: structureText(row.Answer).join(' ') || TRANSFER_NOTE, crNote: '', noteUrl: '',
+      }))
+      : addCardFacilityDetails(facilitiesFor(row), card),
     needsReview: row.Status === 'Needs review',
     ...(outOfScope ? { outOfScope: true } : {}),
   };
@@ -190,47 +314,78 @@ const markKnownProtocols = (exams) => {
 };
 
 // Each exam has a Scheduling card and a Clinical Review card, and both carry a
-// Performs YES / NO / OOS per entity. Lookups (and the bot export) use the
-// Scheduling card's answer; where the Clinical Review card says something
-// different, the facility gets `crAvailability` so the page can flag it.
+// Performs YES / NO / OOS and a note per entity. Lookups (and the bot export)
+// use the Scheduling card's answer; the Clinical Review card's note is shown
+// beside it, and where its answer differs the facility gets `crAvailability`.
 const PERFORMS = { YES: 'yes', NO: 'no', OOS: 'transfer' };
-const crAnswers = (procedures) => {
+
+// The entity matrix's facility links (the first column links each entity to its
+// SharePoint page). `hasTable` is false when the card has no matrix at all, in
+// which case the parser's all-YES default is not a real answer.
+const readEntityLinks = (html) => {
+  const links = new Map();
+  if (typeof DOMParser === 'undefined') return { links, hasTable: false };
+  const doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
+  const table = [...doc.querySelectorAll('table')].find((t) => {
+    const text = (t.textContent || '').toLowerCase();
+    return text.includes('entity') && text.includes('performs');
+  });
+  if (!table) return { links, hasTable: false };
+  [...table.querySelectorAll('tr')].slice(1).forEach((tr) => {
+    const td = tr.querySelector('td');
+    const code = td && mapCode((td.textContent || '').toUpperCase().replace(/[^A-Z0-9]/g, ''));
+    const url = webUrl(td?.querySelector('a[href]')?.getAttribute('href'));
+    if (code && url && !links.has(code)) links.set(code, url);
+  });
+  return { links, hasTable: true };
+};
+
+// Same grouping as botExport.js (baseNameOf): "/" in a card name becomes "-".
+const baseName = (procedure) => String(procedure || '').replace(/\/+/g, '-').replace(/_(SCH|CR)$/, '');
+
+// Per exam (by card base name): the parsed CR card, its per-entity answers and
+// notes, and each card's facility links.
+export const readCards = (procedures) => {
   const byBase = new Map();
   for (const p of procedures || []) {
-    const m = /^(.*)_CR$/.exec(p?.Procedure || '');
-    if (!m) continue;
+    const kind = /_(SCH|CR)$/.exec(p?.Procedure || '')?.[1];
+    if (!kind) continue;
+    const base = baseName(p.Procedure);
+    const card = byBase.get(base) || {};
+    byBase.set(base, card);
     try {
-      const cr = parseCRCard(p.Clinical_x0020_Review_x0020_Notes || p.Scheduling_x0020_Instructions || '');
-      const answers = new Map();
-      for (const r of cr.entityMatrix || []) {
-        const code = mapCode(r.entity);
-        if (code && PERFORMS[r.performs]) answers.set(code, PERFORMS[r.performs]);
+      if (kind === 'SCH') {
+        card.schLinks = readEntityLinks(p.Scheduling_x0020_Instructions).links;
+        continue;
       }
-      byBase.set(m[1], answers);
+      const html = p.Clinical_x0020_Review_x0020_Notes || p.Scheduling_x0020_Instructions || '';
+      const cr = parseCRCard(html);
+      const { links, hasTable } = readEntityLinks(html);
+      const crMatrix = new Map();
+      if (hasTable || cr.outOfScope) {
+        for (const r of cr.entityMatrix || []) {
+          const code = mapCode(r.entity);
+          if (!code || crMatrix.has(code)) continue;
+          crMatrix.set(code, { availability: PERFORMS[r.performs] || '', note: safeLinks(tidy(r.notes)) });
+        }
+      }
+      Object.assign(card, { cr, crMatrix, crLinks: links });
     } catch {
-      // A CR card that can't be read just isn't compared.
+      // A card that can't be read just adds nothing; the bot row still shows.
     }
   }
   return byBase;
 };
 
-export const flagDisagreements = (exams, rows, procedures) => {
-  const answers = crAnswers(procedures);
-  rows.forEach((row, i) => {
-    const exam = exams[i];
-    const base = /^Portal cards (.+)_SCH \//.exec(row.SourceDocument || '')?.[1];
-    const cr = base && answers.get(base);
-    if (!cr || exam.outOfScope) return;
-    for (const f of exam.facilities) {
-      const crAvailability = cr.get(f.facilityId);
-      if (crAvailability && crAvailability !== f.availability) f.crAvailability = crAvailability;
-    }
-  });
-  return exams;
-};
+// "Portal cards CT HEAD_SCH / CT HEAD_CR (exported …)[; also …]" -> "CT HEAD".
+const baseOfRow = (row) => /^Portal cards (.+?)_SCH \/ \1_CR\b/.exec(row.SourceDocument || '')?.[1] || '';
 
 export const cardsToExams = ({ procedures, oosProcedures }) => {
-  const { rows } = buildBotPayload({ dbProcedures: procedures, oosProcedures });
-  const exams = flagDisagreements(rows.map(rowToExam), rows, procedures);
+  const { rows, stats } = buildBotPayload({ dbProcedures: procedures, oosProcedures });
+  if (stats?.skipped?.length && typeof console !== 'undefined') {
+    console.warn(`Find an exam: ${stats.skipped.length} card(s) can't be shown:`, stats.skipped);
+  }
+  const cards = readCards(procedures);
+  const exams = rows.map((row) => rowToExam(row, row.RecordType === 'Exam' ? cards.get(baseOfRow(row)) : null));
   return markKnownProtocols(markProtocols(exams)).sort((a, b) => a.name.localeCompare(b.name));
 };

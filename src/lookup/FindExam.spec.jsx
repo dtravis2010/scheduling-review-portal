@@ -188,6 +188,106 @@ describe('Find an exam', () => {
     }
   });
 
+  it('Enter in the search box opens the top result and moves to its guidance', async () => {
+    const user = userEvent.setup();
+    show();
+    await user.type(searchBox(), 'mri knee{Enter}');
+    expect(window.location.hash).toBe('#find/mri-knee');
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Exam guidance' })).toHaveFocus());
+  });
+
+  it('the results list is one Tab stop; arrows, Home and End move in it', async () => {
+    const user = userEvent.setup();
+    show();
+    await user.type(searchBox(), 'mri');
+    const items = results().getAllByRole('button');
+    expect(items.filter((b) => b.tabIndex === 0)).toHaveLength(1);
+    await user.keyboard('{ArrowDown}{End}');
+    expect(items[items.length - 1]).toHaveFocus();
+    await user.keyboard('{Home}');
+    expect(items[0]).toHaveFocus();
+    // Tab leaves the list rather than walking every result.
+    await user.tab();
+    expect(items).not.toContain(document.activeElement);
+  });
+
+  it('an exam not offered at the chosen facility still opens, with where else it is offered', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(FACILITY_KEY, 'CHI');
+    show();
+    await user.type(searchBox(), 'bone scan');
+    expect(document.querySelector('.result-count')).toHaveTextContent('0 exams at Cedar Hill Imaging · 1 not offered there');
+    expect(results().getByText('Nuclear Medicine Bone Scan isn’t offered at Cedar Hill Imaging.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Nuclear Medicine Bone Scan' })).toBeInTheDocument();
+    expect(document.querySelector('.facility-answer')).toHaveTextContent('Offered at: Northgate Medical Center, Lakeside Hospital, Westfield Hospital.');
+  });
+
+  it('lists facilities code first, sorted by code', () => {
+    show({ facilities: [{ id: 'THFW', name: 'Fort Worth (THFW)' }, { id: 'THF', name: 'Frisco (THF)' }, { id: 'THB', name: 'THB' }] });
+    const options = [...screen.getByLabelText('Facility').options].map((o) => o.textContent);
+    expect(options).toEqual(['All facilities', 'THB', 'THF – Frisco', 'THFW – Fort Worth']);
+  });
+
+  it('the facility Clear button comes after the menu, and Escape in a menu returns to search', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(FACILITY_KEY, 'LKS');
+    show();
+    const menu = screen.getByLabelText('Facility');
+    const clear = screen.getByRole('button', { name: 'Clear facility' });
+    expect(menu.compareDocumentPosition(clear) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    menu.focus();
+    await user.keyboard('{Escape}');
+    expect(searchBox()).toHaveFocus();
+  });
+
+  it('a second Escape in an empty search clears the facility for the next call', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(FACILITY_KEY, 'LKS');
+    show();
+    await user.type(searchBox(), 'knee');
+    await user.keyboard('{Escape}');
+    expect(screen.getByLabelText('Facility')).toHaveValue('LKS');
+    await user.keyboard('{Escape}');
+    expect(screen.getByLabelText('Facility')).toHaveValue('');
+  });
+
+  it('"/" works from the menus, Ctrl+K works anywhere, and "/" can be turned off', async () => {
+    const user = userEvent.setup();
+    show({ initialExamId: 'mri-knee' });
+    screen.getByLabelText('Exam type').focus();
+    await user.keyboard('/');
+    await waitFor(() => expect(searchBox()).toHaveFocus());
+
+    await user.click(screen.getByRole('button', { name: 'Turn off the / shortcut' }));
+    expect(localStorage.getItem('findExam.slashShortcut')).toBe('off');
+    screen.getByLabelText('Exam type').focus();
+    await user.keyboard('/');
+    expect(searchBox()).not.toHaveFocus();
+    await user.keyboard('{Control>}k{/Control}');
+    await waitFor(() => expect(searchBox()).toHaveFocus());
+  });
+
+  it('a link to a renamed exam fills the search with its old name', () => {
+    show({ initialExamId: 'exam-mri-knee-left-old' });
+    // The longest start of the old name that still finds something.
+    expect(searchBox()).toHaveValue('mri knee left');
+    expect(screen.getByText('That link is to an exam that was renamed or removed. Showing exams like “mri knee left”.')).toBeInTheDocument();
+    expect(results().getByRole('button', { name: /^MRI Knee/ })).toBeInTheDocument();
+  });
+
+  it('no results: says what to do next, explains CPT codes, and keeps a long query in bounds', async () => {
+    const user = userEvent.setup();
+    show();
+    await user.type(searchBox(), '70450');
+    expect(results().getByText('Search by exam name. CPT codes aren’t searchable.')).toBeInTheDocument();
+    expect(results().getByText(/Ask your supervisor before scheduling/)).toBeInTheDocument();
+    await user.clear(searchBox());
+    const long = 'zz'.repeat(50);
+    await user.type(searchBox(), long);
+    expect(results().getByText(/No exams match/).textContent).toContain(`${long.slice(0, 60)}…`);
+    expect(searchBox()).toHaveAttribute('maxlength', '200');
+  });
+
   it('wraps the page in a main landmark', () => {
     show();
     expect(screen.getByRole('main')).toBeInTheDocument();

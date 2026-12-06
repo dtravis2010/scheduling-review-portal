@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { searchExams, availabilityAt, tokenize } from './search';
 import { getPublishedExams, getFacilities, getCategories } from './examSource';
 import ExamDetail from './ExamDetail';
@@ -55,6 +55,55 @@ const setExamUrl = (id) => {
 
 const PAGE_TITLE = 'Find an exam';
 
+// The "/" shortcut can be turned off (speech input can type it by accident).
+// Ctrl+K (Cmd+K on a Mac) always works.
+const SLASH_KEY = 'findExam.slashShortcut';
+const readSlashOn = () => {
+  try {
+    return window.localStorage.getItem(SLASH_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+};
+const storeSlashOn = (on) => {
+  try {
+    if (on) window.localStorage.removeItem(SLASH_KEY);
+    else window.localStorage.setItem(SLASH_KEY, 'off');
+  } catch {
+    // Not remembered this time.
+  }
+};
+
+// Facility choices lead with the code ("THFW – Fort Worth"), sorted by code,
+// so typing the code from an order picks it in the menu.
+const facilityOptionLabel = (f) => {
+  const name = String(f.name || '').replace(/\s*\([^()]*\)\s*$/, (m) => (m.includes(`(${f.id})`) ? '' : m)).trim();
+  return name && name !== f.id ? `${f.id} – ${name}` : f.id;
+};
+
+// Live exam ids are readable ("exam-ct-ext-lower"), so a link to an exam that
+// was renamed or removed still says what it was. Returns the search words to
+// try, or '' for an id that isn't a readable name.
+const slugWords = (id) => {
+  const slug = String(id || '').replace(/^(?:exam|oos)-/i, '');
+  return /^[a-z0-9][a-z0-9-]*$/i.test(slug) ? slug.split('-').filter(Boolean) : [];
+};
+
+// The longest start of those words that still finds an exam, so
+// "ct ext lower old name" still shows CT EXT LOWER.
+const missedLinkQuery = (exams, id) => {
+  const words = slugWords(id);
+  for (let n = words.length; n > 0; n -= 1) {
+    const q = words.slice(0, n).join(' ');
+    if (searchExams(exams, { query: q }).results.length) return q;
+  }
+  return '';
+};
+
+// Longest search text echoed back in a message.
+const ECHO_MAX = 60;
+const QUERY_MAX = 200;
+
 // How long the result count waits for typing to pause before it is announced.
 const ANNOUNCE_DELAY_MS = 500;
 
@@ -82,10 +131,12 @@ const useSettled = (value, delay) => {
 
 const isNarrow = () => window.matchMedia?.('(max-width: 860px)').matches ?? false;
 
+// "/" is typed as text in these; a menu (select) ignores it, so "/" still
+// jumps to search from the Facility and Exam type menus.
 const isTypingTarget = (el) =>
-  !!el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
+  !!el && (el.isContentEditable || ['INPUT', 'TEXTAREA'].includes(el.tagName));
 
-const ResultItem = ({ match, facilityId, selected, onSelect }) => {
+const ResultItem = ({ match, facilityId, selected, tabStop, onSelect, onFocus }) => {
   const { exam, matchedOn, matchedText } = match;
   return (
     <li>
@@ -93,7 +144,9 @@ const ResultItem = ({ match, facilityId, selected, onSelect }) => {
         type="button"
         className={`result-item${selected ? ' is-selected' : ''}`}
         aria-current={selected ? 'true' : undefined}
+        tabIndex={tabStop ? 0 : -1}
         onClick={() => onSelect(exam.id)}
+        onFocus={() => onFocus(exam.id)}
       >
         <span className="result-name">{exam.name}</span>
         <span className="result-meta">
@@ -126,7 +179,12 @@ const FindExam = ({
   // A #find/<id> link to an exam that isn't in the list (old, mistyped or
   // retired) shows the list with a note instead of opening some other exam.
   const linkMissed = !!initialExamId && !exams.some((e) => e.id === initialExamId);
-  const [query, setQuery] = useState('');
+  // ...and fills the search with the old exam's name, when the link carries it.
+  const [missedQuery] = useState(() => (linkMissed ? missedLinkQuery(exams, initialExamId) : ''));
+  const [query, setQuery] = useState(missedQuery);
+  const [slashOn, setSlashOn] = useState(readSlashOn);
+  // The result that Tab lands on (the list is one Tab stop; arrows move in it).
+  const [focusId, setFocusId] = useState('');
   const [facilityId, setFacilityIdState] = useState(() => readStoredFacility(FACILITIES));
   const [category, setCategory] = useState('');
   const [selectedId, setSelectedIdState] = useState(initialExamId);
@@ -144,7 +202,11 @@ const FindExam = ({
     [exams, query, facilityId, category],
   );
 
-  const visible = showHidden ? [...results, ...notOfferedAtFacility] : results;
+  // Nothing offered at the chosen facility: show what was found anyway, so the
+  // guidance (and where else it's offered) is one look away.
+  const autoShowHidden = results.length === 0 && notOfferedAtFacility.length > 0;
+  const showingHidden = showHidden || autoShowHidden;
+  const visible = showingHidden ? [...results, ...notOfferedAtFacility] : results;
   // Changing the search or filters clears selectedId (top result shows again).
   const showMissedNote = linkMissed && selectedId === initialExamId;
   const selected = showMissedNote ? null : pickShownExam(exams, selectedId, visible);
@@ -152,6 +214,11 @@ const FindExam = ({
   const facilityName = FACILITIES.find((f) => f.id === facilityId)?.name;
   // "%", "/" or "the" have nothing to search on, so they show every exam.
   const hasSearchWords = tokenize(query).length > 0;
+  const tabStopId = visible.some((m) => m.exam.id === focusId)
+    ? focusId
+    : visible.some((m) => m.exam.id === selected?.id)
+      ? selected.id
+      : visible[0]?.exam.id;
 
   // The browser tab names the exam that's open.
   useEffect(() => {
@@ -226,11 +293,14 @@ const FindExam = ({
     focusAfter.current = 'search';
   };
 
-  // "/" jumps to the search box from anywhere on the page (not while typing).
+  // "/" jumps to the search box from anywhere on the page (not while typing),
+  // unless it was turned off. Ctrl+K / Cmd+K works everywhere.
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
-      if (isTypingTarget(e.target)) return;
+      if (e.defaultPrevented || e.altKey) return;
+      const ctrlK = (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'k';
+      const slash = slashOn && e.key === '/' && !e.ctrlKey && !e.metaKey && !isTypingTarget(e.target);
+      if (!ctrlK && !slash) return;
       e.preventDefault();
       setMobileView('list');
       requestAnimationFrame(() => {
@@ -240,7 +310,12 @@ const FindExam = ({
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, []);
+  }, [slashOn]);
+
+  const toggleSlash = () => {
+    storeSlashOn(!slashOn);
+    setSlashOn(!slashOn);
+  };
 
   // Opened from a link: show the chosen exam in the results list too.
   useEffect(() => {
@@ -251,10 +326,25 @@ const FindExam = ({
     // Only on first show; later the person scrolls the list themselves.
   }, []);
 
+  const clearFacility = () => {
+    setFacilityId('');
+    setShowHidden(false);
+    setSelectedId('');
+  };
+
   const onSearchKeyDown = (e) => {
     if (e.key === 'Escape' && query) {
       e.preventDefault();
       clearQuery();
+    } else if (e.key === 'Escape' && facilityId) {
+      // A second Escape (empty search) also clears the facility: a fresh start
+      // for the next call.
+      e.preventDefault();
+      clearFacility();
+    } else if (e.key === 'Enter' && !e.nativeEvent?.isComposing) {
+      // Enter opens the exam shown at the top, so the guidance is one key away.
+      e.preventDefault();
+      if (selected) openExam(selected.id);
     } else if (e.key === 'ArrowDown') {
       const first = resultsRef.current?.querySelector('.result-item');
       if (first) {
@@ -265,13 +355,22 @@ const FindExam = ({
   };
 
   const onListKeyDown = (e) => {
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
     const items = [...e.currentTarget.querySelectorAll('.result-item')];
     const at = items.indexOf(document.activeElement);
     if (at === -1) return;
     e.preventDefault();
-    if (e.key === 'ArrowUp' && at === 0) searchRef.current?.focus();
+    if (e.key === 'Home') items[0].focus();
+    else if (e.key === 'End') items[items.length - 1].focus();
+    else if (e.key === 'ArrowUp' && at === 0) searchRef.current?.focus();
     else items[Math.min(items.length - 1, Math.max(0, at + (e.key === 'ArrowDown' ? 1 : -1)))].focus();
+  };
+
+  // Escape in the Facility or Exam type menu goes back to the search box.
+  const onSelectKeyDown = (e) => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    focusSearch();
   };
 
   const hasFilters = query || facilityId || category;
@@ -279,11 +378,25 @@ const FindExam = ({
     results.length === 1 ? '1 exam'
       : !hasSearchWords && !facilityId && !category ? `All ${results.length} exams`
       : `${results.length} exams`;
-  const countLine = `${countText}${facilityName ? ` offered at ${facilityName}` : ''}`;
+  // Transfer exams count too (the call still needs the exam's page), so the
+  // line says "at", not "offered at".
+  const hiddenCount = notOfferedAtFacility.length;
+  const countLine = facilityName
+    ? `${countText} at ${facilityName}${hiddenCount ? ` · ${hiddenCount} not offered there` : ''}`
+    : countText;
   // Screen readers hear the count once typing pauses, not on every key.
   const announcedCount = useSettled(countLine, ANNOUNCE_DELAY_MS);
   const trimmedQuery = hasSearchWords ? query.trim() : '';
+  const echoQuery = trimmedQuery.length > ECHO_MAX ? `${trimmedQuery.slice(0, ECHO_MAX)}…` : trimmedQuery;
+  const looksLikeCode = /^\s*(?:cpt\s*#?\s*)?\d{4,5}\s*$/i.test(query);
   const noMatches = results.length === 0 && notOfferedAtFacility.length === 0;
+
+  const sortedFacilities = useMemo(
+    () => [...FACILITIES].sort((x, y) => String(x.id).localeCompare(String(y.id))),
+    [FACILITIES],
+  );
+  const firstHiddenId = results.length ? notOfferedAtFacility[0]?.exam.id : null;
+  const onlyHidden = autoShowHidden && notOfferedAtFacility.length === 1 ? notOfferedAtFacility[0].exam : null;
 
   return (
     <main className={`lookup-page find-page find-page--${mobileView}`}>
@@ -309,8 +422,24 @@ const FindExam = ({
         <div className="field field--search">
           <div className="field-label-row">
             <label htmlFor={ids.search}>Exam name or common wording</label>
-            <span className="key-hint" aria-hidden="true">
-              Press <kbd>/</kbd> to search
+            <span className="key-hint">
+              <span aria-hidden="true">
+                Press {slashOn && (
+                  <>
+                    <kbd>/</kbd> or{' '}
+                  </>
+                )}
+                <kbd>Ctrl</kbd>+<kbd>K</kbd> to search
+              </span>
+              {' · '}
+              <button
+                type="button"
+                className="link-button key-hint-toggle"
+                aria-label={slashOn ? 'Turn off the / shortcut' : 'Turn on the / shortcut'}
+                onClick={toggleSlash}
+              >
+                {slashOn ? 'Turn off /' : 'Turn on /'}
+              </button>
             </span>
           </div>
           <div className="search-wrap">
@@ -319,42 +448,30 @@ const FindExam = ({
               ref={searchRef}
               type="search"
               className="search-input"
-              placeholder="For example: CT knee, MAKO, DVT study, mammo"
+              placeholder="e.g. CT knee, MAKO, DVT, mammo"
               value={query}
+              maxLength={QUERY_MAX}
               onChange={(e) => {
                 setQuery(e.target.value);
                 setSelectedId('');
               }}
               onKeyDown={onSearchKeyDown}
               aria-describedby={ids.count}
-              aria-keyshortcuts="/"
+              aria-keyshortcuts={slashOn ? '/ Control+K' : 'Control+K'}
               autoComplete="off"
               enterKeyHint="search"
               autoFocus={!initialExamId || linkMissed}
             />
           </div>
         </div>
-        <div className="field">
+        <div className="field field--facility">
           <div className="field-label-row">
             <label htmlFor={ids.facility}>Facility</label>
-            {facilityId && (
-              <button
-                type="button"
-                className="link-button field-clear"
-                aria-label="Clear facility"
-                onClick={() => {
-                  setFacilityId('');
-                  setShowHidden(false);
-                  setSelectedId('');
-                }}
-              >
-                Clear
-              </button>
-            )}
           </div>
           <select
             id={ids.facility}
             value={facilityId}
+            onKeyDown={onSelectKeyDown}
             onChange={(e) => {
               setFacilityId(e.target.value);
               setShowHidden(false);
@@ -362,21 +479,33 @@ const FindExam = ({
             }}
           >
             <option value="">All facilities</option>
-            {FACILITIES.map((f) => (
+            {sortedFacilities.map((f) => (
               <option key={f.id} value={f.id}>
-                {f.name}
+                {facilityOptionLabel(f)}
               </option>
             ))}
           </select>
+          {/* After the menu in Tab order, so Shift+Tab, Enter can't clear it by
+              surprise; shown beside the label. */}
+          {facilityId && (
+            <button type="button" className="link-button field-clear" aria-label="Clear facility" onClick={clearFacility}>
+              Clear
+            </button>
+          )}
         </div>
         <div className="field">
           <div className="field-label-row">
             <label htmlFor={ids.category}>Exam type</label>
           </div>
-          <select id={ids.category} value={category} onChange={(e) => {
+          <select
+            id={ids.category}
+            value={category}
+            onKeyDown={onSelectKeyDown}
+            onChange={(e) => {
               setCategory(e.target.value);
               setSelectedId('');
-            }}>
+            }}
+          >
             <option value="">All exam types</option>
             {CATEGORIES.map((c) => (
               <option key={c} value={c}>
@@ -406,19 +535,39 @@ const FindExam = ({
         <section className="results-pane" aria-label="Results" ref={resultsRef}>
           {showMissedNote && (
             <p className="link-missed" role="note">
-              That exam link didn’t match an exam. Search for it below.
+              {missedQuery && query === missedQuery
+                ? `That link is to an exam that was renamed or removed. Showing exams like “${missedQuery}”.`
+                : 'That exam link didn’t match an exam. Search for it below.'}
             </p>
           )}
+
+          {autoShowHidden && (
+            <div className="hidden-note hidden-note--auto">
+              <p>
+                <strong>
+                  {onlyHidden ? `${onlyHidden.name} isn’t` : 'None of the matches are'} offered at {facilityName}.
+                </strong>
+              </p>
+              <p>Open {onlyHidden ? 'it' : 'one'} to see where else it is offered.</p>
+            </div>
+          )}
+
           {visible.length > 0 && (
             <ul className="result-list" onKeyDown={onListKeyDown}>
               {visible.map((m) => (
-                <ResultItem
-                  key={m.exam.id}
-                  match={m}
-                  facilityId={facilityId}
-                  selected={selected?.id === m.exam.id}
-                  onSelect={openExam}
-                />
+                <Fragment key={m.exam.id}>
+                  {m.exam.id === firstHiddenId && (
+                    <li className="result-divider">Not offered at {facilityName}</li>
+                  )}
+                  <ResultItem
+                    match={m}
+                    facilityId={facilityId}
+                    selected={selected?.id === m.exam.id}
+                    tabStop={tabStopId === m.exam.id}
+                    onSelect={openExam}
+                    onFocus={setFocusId}
+                  />
+                </Fragment>
               ))}
             </ul>
           )}
@@ -427,15 +576,17 @@ const FindExam = ({
             <div className="empty-state">
               <p>
                 <strong>
-                  {trimmedQuery ? `No exams match “${trimmedQuery}”` : 'No exams found'}
+                  {trimmedQuery ? `No exams match “${echoQuery}”` : 'No exams found'}
                   {category ? ` in ${category}` : ''}
                   {facilityName ? ` at ${facilityName}` : ''}.
                 </strong>
               </p>
               <p>
-                {trimmedQuery
-                  ? 'Try fewer words or a body part (for example “knee”).'
-                  : 'Try a different exam type or facility.'}
+                {looksLikeCode
+                  ? 'Search by exam name. CPT codes aren’t searchable.'
+                  : trimmedQuery
+                    ? 'Try fewer words or a body part (for example “knee”).'
+                    : 'Try a different exam type or facility.'}
               </p>
               {(category || facilityId || trimmedQuery) && (
                 <div className="empty-actions">
@@ -445,11 +596,7 @@ const FindExam = ({
                     </button>
                   )}
                   {facilityId && (
-                    <button
-                      type="button"
-                      className="chip-button"
-                      onClick={() => { setFacilityId(''); setShowHidden(false); setSelectedId(''); }}
-                    >
+                    <button type="button" className="chip-button" onClick={clearFacility}>
                       Search all facilities
                     </button>
                   )}
@@ -460,16 +607,18 @@ const FindExam = ({
                   )}
                 </div>
               )}
+              <p className="empty-last-step">
+                Still not finding it? The exam may not be in this guide yet. Ask your supervisor before scheduling.
+              </p>
             </div>
           )}
 
-          {notOfferedAtFacility.length > 0 && (
+          {notOfferedAtFacility.length > 0 && !autoShowHidden && (
             <div className="hidden-note">
-              {results.length === 0 && <p><strong>None of the matches are offered at {facilityName}.</strong></p>}
               <button type="button" className="link-button" onClick={() => setShowHidden((v) => !v)}>
                 {showHidden
-                  ? `Hide ${notOfferedAtFacility.length} not offered at ${facilityName}`
-                  : `Show ${notOfferedAtFacility.length} more not offered at ${facilityName}`}
+                  ? `Hide the ${hiddenCount} not offered at ${facilityName}`
+                  : `Show ${hiddenCount} more not offered at ${facilityName}`}
               </button>
             </div>
           )}

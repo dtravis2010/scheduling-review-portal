@@ -6,16 +6,32 @@
 // is saved in this browser (examCache.js). A saved list younger than 30 minutes
 // is shown with no Firestore reads at all. An older one is shown straight away
 // while the cards are read once (getDocs, not live listeners) and replace it.
-// "Check for updates" reads them again on request.
-import { useEffect, useMemo, useRef, useState } from 'react';
+// "Check for updates" reads them again on request, and a list that has gone
+// stale while the tab stayed open is read again when the tab is looked at
+// again (focus / back from another tab) or the connection comes back.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { collection, getDocs } from 'firebase/firestore';
 import { db } from '../firebase';
 import FindExam from './FindExam';
 import { cardsToExams, LIVE_FACILITIES, categoriesFor } from './liveExams';
-import { readExamCache, writeExamCache, isFresh } from './examCache';
+import { readExamCache, writeExamCache, isFresh, isOld } from './examCache';
 
 // After this long without data, say so and offer Try again.
 const SLOW_MS = 10000;
+
+// After a failed read, focusing the tab tries again at most this often.
+const RETRY_GAP_MS = 60 * 1000;
+
+// What went wrong, for the message: 'connection' (offline, server not reached,
+// or nothing came back) or 'problem' (permissions, quota, a fault in the page),
+// which the scheduler can't fix by checking their internet.
+const CONNECTION_CODES = new Set(['unavailable', 'deadline-exceeded', 'empty']);
+const failureKind = (err) => {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return 'connection';
+  return CONNECTION_CODES.has(err?.code) ? 'connection' : 'problem';
+};
+
+const emptyResult = () => Object.assign(new Error('No exam cards came back'), { code: 'empty' });
 
 // One read of each collection. Without the offline cache, an empty result from
 // the local cache means "couldn't reach the server", not "no exams"; an empty
@@ -26,7 +42,7 @@ const fetchLiveExams = async () => {
     getDocs(collection(db, 'procedures')),
     getDocs(collection(db, 'oosProcedures')),
   ]);
-  if (procSnap.empty) throw new Error('No exam cards came back');
+  if (procSnap.empty) throw emptyResult();
   const procedures = procSnap.docs.map((d) => d.data());
   const oosProcedures = {};
   oosSnap.forEach((d) => { oosProcedures[d.id] = d.data(); });
@@ -41,11 +57,14 @@ const startState = () => {
 };
 
 // status: 'idle' | 'loading' | 'slow' (loading for over 10 s) | 'failed'
+// failure: 'connection' | 'problem' (see failureKind) while status is 'failed'
 const useLiveExams = () => {
   const [start] = useState(startState);
   const [data, setData] = useState(start.data);
   const [status, setStatus] = useState(start.status);
+  const [failure, setFailure] = useState('');
   const [request, setRequest] = useState(start.request);
+  const lastTry = useRef(0);
   // Reuse the read for the same request if the effect runs twice (React dev
   // StrictMode), so it isn't paid for twice.
   const inflight = useRef(null);
@@ -55,6 +74,7 @@ const useLiveExams = () => {
     let current = true;
     if (inflight.current?.request !== request) {
       inflight.current = { request, promise: fetchLiveExams() };
+      lastTry.current = Date.now();
     }
     const timer = setTimeout(() => {
       if (current) setStatus((s) => (s === 'loading' ? 'slow' : s));
@@ -67,8 +87,11 @@ const useLiveExams = () => {
         setData({ exams, savedAt });
         setStatus('idle');
       },
-      () => {
-        if (current) setStatus('failed');
+      (err) => {
+        if (!current) return;
+        if (typeof console !== 'undefined') console.warn('Find an exam: reading the exam cards failed', err?.code || err);
+        setFailure(failureKind(err));
+        setStatus('failed');
       },
     ).finally(() => clearTimeout(timer));
     return () => {
@@ -77,19 +100,52 @@ const useLiveExams = () => {
     };
   }, [request]);
 
-  const refresh = () => {
+  const refresh = useCallback(() => {
     setStatus('loading');
     setRequest((n) => n + 1);
-  };
+  }, []);
 
-  return { data, status, refresh };
+  // A tab left open all shift: when it is looked at again, or the connection
+  // comes back, read again if the list is stale (at most once per 30 minutes,
+  // since a read makes it fresh) or the last read failed.
+  const latest = useRef({ data, status });
+  useEffect(() => {
+    latest.current = { data, status };
+  });
+  useEffect(() => {
+    const check = (event) => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      const { data: saved, status: now } = latest.current;
+      if (now === 'loading' || now === 'slow') return;
+      const stale = !saved || !isFresh(saved.savedAt);
+      const retry = now === 'failed' && (event.type === 'online' || Date.now() - lastTry.current >= RETRY_GAP_MS);
+      if (now === 'failed' ? retry : stale) {
+        // focus and visibilitychange fire together; mark loading now so the
+        // second event doesn't start another full read.
+        latest.current = { ...latest.current, status: 'loading' };
+        refresh();
+      }
+    };
+    window.addEventListener('focus', check);
+    window.addEventListener('online', check);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      window.removeEventListener('focus', check);
+      window.removeEventListener('online', check);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [refresh]);
+
+  return { data, status, failure, refresh };
 };
+
+const formatDay = (savedAt) => new Date(savedAt).toLocaleDateString([], { month: 'short', day: 'numeric' });
 
 const formatSavedAt = (savedAt, now = Date.now()) => {
   const d = new Date(savedAt);
   const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   if (d.toDateString() === new Date(now).toDateString()) return `today at ${time}`;
-  return `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })} at ${time}`;
+  return `${formatDay(savedAt)} at ${time}`;
 };
 
 const StatusPanel = ({ title, children, onRetry, alert }) => (
@@ -106,16 +162,28 @@ const StatusPanel = ({ title, children, onRetry, alert }) => (
   </main>
 );
 
-const DataStatus = ({ savedAt, status, onRefresh }) => {
+// Shown with the saved list when checking for updates failed or is slow.
+const warningText = (status, failure, savedAt) => {
+  if (isOld(savedAt)) {
+    return `This list was last updated on ${formatDay(savedAt)} and may be missing recent changes. `
+      + 'Check with your supervisor before scheduling anything unusual. ';
+  }
+  if (status === 'slow') return 'Checking for updates is taking longer than usual, so this list may be out of date. ';
+  if (failure === 'problem') {
+    return 'We couldn’t check for updates because of a problem on our side, so this list may be out of date. '
+      + 'Tell your supervisor if it keeps happening. ';
+  }
+  return 'We couldn’t check for updates, so this list may be out of date. ';
+};
+
+const DataStatus = ({ savedAt, status, failure, onRefresh }) => {
   const when = formatSavedAt(savedAt);
   const busy = status === 'loading';
   return (
     <div className="live-data-status">
       {(status === 'failed' || status === 'slow') && (
         <p className="live-warning" role={status === 'failed' ? 'alert' : 'status'}>
-          {status === 'failed'
-            ? 'We couldn’t check for updates, so this list may be out of date. '
-            : 'Checking for updates is taking longer than usual, so this list may be out of date. '}
+          {warningText(status, failure, savedAt)}
           <button type="button" className="link-button" onClick={onRefresh}>
             Try again
           </button>
@@ -134,7 +202,7 @@ const DataStatus = ({ savedAt, status, onRefresh }) => {
 };
 
 const LiveLookup = ({ reviewHref, initialExamId, navKey = initialExamId }) => {
-  const { data, status, refresh } = useLiveExams();
+  const { data, status, failure, refresh } = useLiveExams();
   const exams = data?.exams;
   // Only exam types that have exams.
   const categories = useMemo(() => categoriesFor(exams || []), [exams]);
@@ -142,8 +210,15 @@ const LiveLookup = ({ reviewHref, initialExamId, navKey = initialExamId }) => {
   if (!exams && status === 'failed') {
     return (
       <StatusPanel title="We couldn’t load the exam guidance" onRetry={refresh} alert>
-        <p>Check that you’re connected to the internet, then try again.</p>
-        <p>If it keeps happening, reload the page or let your supervisor know.</p>
+        {failure === 'problem' ? (
+          <p>The guidance couldn’t be loaded because of a problem on our side. Tell your supervisor.</p>
+        ) : (
+          <>
+            <p>Check that you’re connected to the internet, then try again.</p>
+            <p>If it keeps happening, reload the page or let your supervisor know.</p>
+          </>
+        )}
+        <p>Meanwhile, use the Scheduling Reference list in SharePoint.</p>
       </StatusPanel>
     );
   }
@@ -170,7 +245,7 @@ const LiveLookup = ({ reviewHref, initialExamId, navKey = initialExamId }) => {
       categories={categories}
       isSample={false}
       initialExamId={initialExamId}
-      dataStatus={<DataStatus savedAt={data.savedAt} status={status} onRefresh={refresh} />}
+      dataStatus={<DataStatus savedAt={data.savedAt} status={status} failure={failure} onRefresh={refresh} />}
     />
   );
 };

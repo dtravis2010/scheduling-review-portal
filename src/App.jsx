@@ -21,6 +21,10 @@ import { buildChangesExport, cardPublishStatus, formatManifest } from './publish
 import PublishBadges from './publish/PublishBadges';
 import { compareRebuild, fullExportHtml } from './publish/roundTrip';
 import { changedBotPayload } from './publish/botHash';
+import {
+  approvalWho, deleteConfirmText, matchesPublishFilter, matrixMismatches, mismatchSummary,
+  otherPage, pageName, plainError, PUBLISH_FILTERS, sameEditorState, saveConfirmText,
+} from './reviewHelpers';
 
 // Site reads ONLY from Firestore — legacy bundled JSON loading was removed so old layouts
 // can't leak into the UI. Use "+ Upload JSON Batch" to seed Firestore.
@@ -34,6 +38,8 @@ const MODALITY_MAP = {
 };
 
 // Modal: create a brand-new procedure (SCH and/or CR Firestore docs).
+// A real dialog: labelled, Escape closes, Tab stays inside, focus goes back to
+// the button that opened it, and it scrolls in short windows / at 200% zoom.
 const NewProcedureModal = ({ isOpen, onClose, onCreate, existingProcedures }) => {
   const [name, setName] = useState('');
   const [modalityId, setModalityId] = useState(1);
@@ -41,6 +47,9 @@ const NewProcedureModal = ({ isOpen, onClose, onCreate, existingProcedures }) =>
   const [makeCR, setMakeCR] = useState(true);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const dialogRef = React.useRef(null);
+  const uid = React.useId();
+  const ids = { title: `${uid}-title`, name: `${uid}-name`, hint: `${uid}-hint`, modality: `${uid}-modality` };
 
   React.useEffect(() => {
     if (isOpen) {
@@ -51,6 +60,13 @@ const NewProcedureModal = ({ isOpen, onClose, onCreate, existingProcedures }) =>
       setError('');
       setBusy(false);
     }
+  }, [isOpen]);
+
+  // Return focus to whatever opened the dialog when it closes.
+  React.useEffect(() => {
+    if (!isOpen) return;
+    const opener = document.activeElement;
+    return () => { if (opener && typeof opener.focus === 'function') opener.focus(); };
   }, [isOpen]);
 
   // Escape closes the modal (unless a create is in flight)
@@ -64,6 +80,18 @@ const NewProcedureModal = ({ isOpen, onClose, onCreate, existingProcedures }) =>
   }, [isOpen, busy, onClose]);
 
   if (!isOpen) return null;
+
+  // Keep Tab / Shift+Tab inside the dialog.
+  const trapTab = (e) => {
+    if (e.key !== 'Tab' || !dialogRef.current) return;
+    const focusable = [...dialogRef.current.querySelectorAll('input, select, button, textarea, [tabindex]:not([tabindex="-1"])')]
+      .filter((el) => !el.disabled);
+    if (focusable.length === 0) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  };
 
   const handleSubmit = async () => {
     setError('');
@@ -97,7 +125,7 @@ const NewProcedureModal = ({ isOpen, onClose, onCreate, existingProcedures }) =>
       await onCreate({ baseName: trimmed, modalityId, makeSCH, makeCR });
       onClose();
     } catch (e) {
-      setError(e.message || 'Create failed.');
+      setError(`Couldn't create the procedure. ${plainError(e)}`);
     } finally {
       setBusy(false);
     }
@@ -105,44 +133,56 @@ const NewProcedureModal = ({ isOpen, onClose, onCreate, existingProcedures }) =>
 
   const overlayStyle = {
     position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)',
-    display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100
+    display: 'flex', alignItems: 'flex-start', justifyContent: 'center', zIndex: 100,
+    overflowY: 'auto', padding: '1rem'
   };
   const modalStyle = {
     background: 'var(--card-bg, #0f172a)',
     border: '1px solid rgba(255,255,255,0.12)',
     borderRadius: '0.75rem', padding: '1.5rem',
-    width: 'min(520px, 90vw)', boxShadow: '0 20px 60px rgba(0,0,0,0.5)'
+    width: 'min(520px, 100%)', boxShadow: '0 20px 60px rgba(0,0,0,0.5)',
+    maxHeight: 'calc(100dvh - 2rem)', overflowY: 'auto', margin: 'auto'
   };
   const labelStyle = { fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#60a5fa', fontWeight: 700, marginBottom: 6, display: 'block' };
   const inputStyle = {
-    width: '100%', background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.1)',
+    width: '100%', background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(148,163,184,0.6)',
     borderRadius: '0.375rem', padding: '0.5rem 0.75rem', color: 'var(--text-primary, #f1f5f9)',
     fontSize: '0.9rem', fontFamily: 'inherit'
   };
 
   return (
-    <div style={overlayStyle} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div style={modalStyle}>
-        <h2 style={{ margin: 0, marginBottom: '1rem', fontSize: '1.25rem', color: 'var(--text-primary, #f1f5f9)' }}>+ New Procedure</h2>
+    <div style={overlayStyle} onClick={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
+      <div
+        ref={dialogRef}
+        style={modalStyle}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={ids.title}
+        onKeyDown={trapTab}
+      >
+        <h2 id={ids.title} style={{ margin: 0, marginBottom: '1rem', fontSize: '1.25rem', color: 'var(--text-primary, #f1f5f9)' }}>New procedure</h2>
 
         <div style={{ marginBottom: '1rem' }}>
-          <label style={labelStyle}>Procedure Name</label>
+          <label htmlFor={ids.name} style={labelStyle}>Procedure Name</label>
           <input
+            id={ids.name}
             style={inputStyle}
             placeholder="e.g. CT HEAD"
             value={name}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !busy) handleSubmit(); }}
+            aria-describedby={ids.hint}
             autoFocus
           />
-          <div style={{ fontSize: '0.7rem', color: 'var(--text-muted, #94a3b8)', marginTop: 4 }}>
-            Use ALL CAPS. The system appends _SCH and _CR automatically.
+          <div id={ids.hint} style={{ fontSize: '0.8rem', color: 'var(--text-muted, #94a3b8)', marginTop: 4 }}>
+            Use ALL CAPS. The portal adds _SCH and _CR to the name for you.
           </div>
         </div>
 
         <div style={{ marginBottom: '1rem' }}>
-          <label style={labelStyle}>Modality</label>
+          <label htmlFor={ids.modality} style={labelStyle}>Modality</label>
           <select
+            id={ids.modality}
             style={{ ...inputStyle, cursor: 'pointer' }}
             value={modalityId}
             onChange={(e) => setModalityId(Number(e.target.value))}
@@ -155,9 +195,9 @@ const NewProcedureModal = ({ isOpen, onClose, onCreate, existingProcedures }) =>
           </select>
         </div>
 
-        <div style={{ marginBottom: '1rem' }}>
-          <label style={labelStyle}>Create</label>
-          <div style={{ display: 'flex', gap: '1rem' }}>
+        <fieldset style={{ marginBottom: '1rem', border: 0, padding: 0 }}>
+          <legend style={labelStyle}>Create</legend>
+          <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
             <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: '0.9rem', color: 'var(--text-primary, #f1f5f9)' }}>
               <input type="checkbox" checked={makeSCH} onChange={(e) => setMakeSCH(e.target.checked)} />
               Scheduling card
@@ -167,15 +207,15 @@ const NewProcedureModal = ({ isOpen, onClose, onCreate, existingProcedures }) =>
               Clinical Review card
             </label>
           </div>
-        </div>
+        </fieldset>
 
         {error && (
-          <div style={{ background: 'rgba(248,113,113,0.15)', border: '1px solid rgba(248,113,113,0.4)', color: '#fca5a5', padding: '0.5rem 0.75rem', borderRadius: '0.375rem', marginBottom: '1rem', fontSize: '0.85rem' }}>
+          <div role="alert" style={{ background: 'rgba(248,113,113,0.15)', border: '1px solid rgba(248,113,113,0.4)', color: '#fca5a5', padding: '0.5rem 0.75rem', borderRadius: '0.375rem', marginBottom: '1rem', fontSize: '0.85rem' }}>
             {error}
           </div>
         )}
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', flexWrap: 'wrap' }}>
           <button type="button" className="btn" onClick={onClose} disabled={busy} style={{ background: 'rgba(255,255,255,0.08)', color: 'var(--text-muted)' }}>
             Cancel
           </button>
@@ -198,12 +238,15 @@ const MODALITY_SHORT = {
 };
 
 // Banner shown when a Firestore listener hits its (terminal) error callback.
-const CONNECTION_ERROR_MSG = 'Live connection to the database failed. Reload the page to reconnect — if this keeps happening, check your internet connection or Firestore permissions.';
+const CONNECTION_ERROR_MSG = 'Lost the connection to the guidance database. Reload the page to reconnect. If it keeps happening, tell the portal owner.';
 
-// Tabs as real <button>s so keyboard users can Tab + Enter through them.
+// Tabs as real <button>s so keyboard users can Tab + Enter through them;
+// role="tab" + aria-selected tells screen readers which one is open.
 const TabButton = ({ active, onClick, children, style }) => (
   <button
     type="button"
+    role="tab"
+    aria-selected={active}
     className={`tab ${active ? 'active' : ''}`}
     onClick={onClick}
     style={style}
@@ -246,47 +289,122 @@ const HtmlContent = React.memo(({ html }) => {
   return <div ref={ref} dangerouslySetInnerHTML={{ __html: html }} />;
 });
 
+// Parsed card matrices keyed by HTML, so the SCH ≠ CR check doesn't re-parse
+// every card on every snapshot.
+const parseCache = new Map();
+const cachedParse = (parse, html) => {
+  const key = `${parse === parseCard ? 'S' : 'C'}:${html}`;
+  if (!parseCache.has(key)) {
+    if (parseCache.size > 3000) parseCache.clear();
+    const parsed = parse(html);
+    parseCache.set(key, { outOfScope: !!parsed.outOfScope, entityMatrix: parsed.entityMatrix || [] });
+  }
+  return parseCache.get(key);
+};
+
+// Small pill buttons in a card header.
+const pillBtn = (bg, border, color) => ({
+  padding: '0.25rem 0.75rem', background: bg, border: `1px solid ${border}`, color,
+  fontSize: '0.8rem', fontWeight: 600, borderRadius: '999px', cursor: 'pointer'
+});
+
+const inlineError = { background: 'rgba(248,113,113,0.15)', border: '1px solid rgba(248,113,113,0.4)', color: '#fca5a5', padding: '0.5rem 0.75rem', borderRadius: '0.375rem', marginBottom: '1rem' };
+
 // Component for an individual Procedure item
-const ProcedureCard = React.memo(({ group, page, reviewData, onUpdateReview, onSaveProcedureContent, onDeleteProcedure, onViewHistory, entityLinks, tipSheetsBank, contentHash, publishState, onApprove }) => {
+export const ProcedureCard = React.memo(({ group, page, reviewData, onUpdateReview, onSaveProcedureContent, onDeleteProcedure, onViewHistory, entityLinks, tipSheetsBank, contentHash, publishState, siblingHash, siblingPublishState, mismatches, onApprove }) => {
   const [comment, setComment] = useState('');
-  const [savedStatus, setSavedStatus] = useState(false);
+  // Comment save: 'idle' | 'saving' | 'saved' | 'error'
+  const [commentStatus, setCommentStatus] = useState('idle');
+  const [commentError, setCommentError] = useState('');
+  // Someone else saved a different comment while this one had unsaved text.
+  const [remoteConflict, setRemoteConflict] = useState(false);
+  const lastRemoteComment = React.useRef('');
+  const [cardError, setCardError] = useState('');
   const [editMode, setEditMode] = useState(false);
   const [editorState, setEditorState] = useState(null);
+  // What the editor held when it opened (or after the last good save), and the
+  // stored card HTML at that point — to skip no-op saves and spot other edits.
+  const [editStart, setEditStart] = useState(null);
+  const editBaseHtml = React.useRef('');
   const [editorSaved, setEditorSaved] = useState(false);
   const [editorError, setEditorError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [slowSave, setSlowSave] = useState(false);
+  const savingRef = React.useRef(false);
   // The entity Performs answers as last saved, to see which ones this edit changed.
   const savedMatrix = React.useRef([]);
   const [syncNote, setSyncNote] = useState('');
+  const uid = React.useId();
 
   const item = page === 'SCH' ? group.schItem : group.crItem;
+  const sibling = page === 'SCH' ? group.crItem : group.schItem;
+  const sibPage = otherPage(page);
   const dbKey = `${group.baseName}_${page}`.replace(/\//g, '-');
   const isFinished = reviewData?.isFinished || false;
   const canEdit = !!item; // Both SCH and CR are editable now
   const savedComment = reviewData?.comment ?? '';
   const hasUnsavedComment = comment !== savedComment;
+  const cardName = `${group.baseName}_${page}`;
+  const siblingName = `${group.baseName}_${sibPage}`;
+  const thisStatus = cardPublishStatus(contentHash, publishState);
+  const editorChanged = !!editorState && !sameEditorState(editorState, editStart);
+  // A card whose entity links are out of date can be saved without other edits,
+  // to refresh the links (the export notice tells supervisors to do this).
+  const linksStale = useMemo(() => {
+    if (!editStart || !item) return false;
+    try { return compareRebuild(item, entityLinks).linksChanged; } catch { return false; }
+  }, [editStart, item, entityLinks]);
+  const editorDirty = editorChanged || (!!editorState && linksStale);
 
-  // Sync the local text box with the Firebase database
+  // Sync the local text box with the database. A remote change is adopted only
+  // when this box holds no unsaved text of its own; otherwise the person's
+  // typing is kept and they are told someone else saved a different comment.
   useEffect(() => {
     // `?? ''` guards the controlled textarea against a null comment (e.g. a
     // History restore of a record captured before the field existed).
-    if (reviewData?.comment !== undefined && (reviewData?.comment ?? '') !== comment) {
-      setComment(reviewData.comment ?? '');
+    const remote = reviewData?.comment ?? '';
+    const previous = lastRemoteComment.current;
+    lastRemoteComment.current = remote;
+    if (remote === comment) {
+      setRemoteConflict(false);
+    } else if (comment === previous) {
+      setComment(remote);
+      setRemoteConflict(false);
+    } else {
+      setRemoteConflict(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reviewData?.comment]);
 
   // Audit label keeps the raw (slash-containing) name so the per-card History
   // filter matches both review and content records for the same procedure.
-  const auditLabel = `${group.baseName}_${page}`;
+  const auditLabel = cardName;
 
-  const handleSave = () => {
-    onUpdateReview(dbKey, { comment, isFinished }, auditLabel);
-    setSavedStatus(true);
-    setTimeout(() => setSavedStatus(false), 2000);
+  const handleSave = async () => {
+    if (commentStatus === 'saving') return;
+    setCommentStatus('saving');
+    setCommentError('');
+    try {
+      await onUpdateReview(dbKey, { comment }, auditLabel);
+      setCommentStatus('saved');
+      setRemoteConflict(false);
+      setTimeout(() => setCommentStatus((s) => (s === 'saved' ? 'idle' : s)), 2500);
+    } catch (e) {
+      setCommentStatus('error');
+      setCommentError(`Couldn't save your comment. ${plainError(e)}`);
+    }
   };
 
-  const handleToggleFinished = () => {
-    onUpdateReview(dbKey, { comment, isFinished: !isFinished }, auditLabel);
+  // Writes the Review done flag. A typed but unsaved comment is saved with it:
+  // ticking moves the card to the other list, which would otherwise lose it.
+  const handleToggleFinished = async () => {
+    setCardError('');
+    try {
+      const update = hasUnsavedComment ? { comment, isFinished: !isFinished } : { isFinished: !isFinished };
+      await onUpdateReview(dbKey, update, auditLabel);
+    } catch (e) {
+      setCardError(`Couldn't change Review done. ${plainError(e)}`);
+    }
   };
 
   // Pick the right HTML field based on which page we're on
@@ -300,130 +418,193 @@ const ProcedureCard = React.memo(({ group, page, reviewData, onUpdateReview, onS
       // Pre-fill procedure name from baseName if parser missed it
       if (!parsed.procedureName) parsed.procedureName = group.baseName;
       setEditorState(parsed);
+      setEditStart(structuredClone(parsed));
+      editBaseHtml.current = contentHTML || '';
       savedMatrix.current = parsed.entityMatrix || [];
       setSyncNote('');
       setEditorError('');
+      setCardError('');
       setEditMode(true);
     } catch (e) {
       console.error('Parser error:', e);
-      setEditorError('Could not parse this card into structured fields. Try again or report.');
+      setCardError(`This card's layout couldn't be opened in the editor. Nothing was changed. Tell the portal owner the card name (${cardName}).`);
     }
   };
 
-  const cancelEdit = () => {
+  const closeEditor = () => {
     setEditMode(false);
     setEditorState(null);
+    setEditStart(null);
     setEditorError('');
+    setSlowSave(false);
   };
 
-  const saveEdit = async () => {
-    if (!editorState) return false;
-    try {
-      const newHTML = page === 'SCH' ? buildCardHTML(editorState, entityLinks) : buildCRCardHTML(editorState, entityLinks);
-      const fieldName = page === 'SCH' ? 'Scheduling_x0020_Instructions' : 'Clinical_x0020_Review_x0020_Notes';
-      await onSaveProcedureContent(item.Procedure, fieldName, newHTML);
+  const cancelEdit = () => {
+    if (savingRef.current) return;
+    if (editorChanged && !window.confirm(`Discard your unsaved changes to ${cardName}?`)) return;
+    closeEditor();
+  };
 
-      // One shared Performs answer per entity: entities whose YES / NO / OOS
-      // changed in this edit get the same answer on the sibling card (SCH <->
-      // CR). Notes stay with their own card; untouched entities are left alone.
-      const changes = editorState.outOfScope ? new Map() : changedPerforms(savedMatrix.current, editorState.entityMatrix || []);
-      const siblingForSync = page === 'SCH' ? group.crItem : group.schItem;
-      if (changes.size && siblingForSync) {
-        const sibIsSch = page !== 'SCH';
-        const sibHTML = sibIsSch
-          ? (siblingForSync.Scheduling_x0020_Instructions || '')
-          : (siblingForSync.Clinical_x0020_Review_x0020_Notes || siblingForSync.Scheduling_x0020_Instructions || '');
-        const sibParsed = sibIsSch ? parseCard(sibHTML) : parseCRCard(sibHTML);
-        const { matrix, updated } = applyPerforms(sibParsed.entityMatrix || [], changes);
-        if (updated.length) {
-          const sibData = { ...sibParsed, procedureName: sibParsed.procedureName || group.baseName, entityMatrix: matrix };
+  // Saves the edit. Returns true when everything landed (or there was nothing
+  // to save), false otherwise.
+  const saveEdit = async () => {
+    if (!editorState || savingRef.current) return false;
+    // Nothing changed since the editor opened (or since the last save): don't
+    // rewrite the card — a rebuild would change its hash and void approvals.
+    if (!editorDirty) return true;
+
+    const sibIsSch = sibPage === 'SCH';
+    const sibField = sibIsSch ? 'Scheduling_x0020_Instructions' : 'Clinical_x0020_Review_x0020_Notes';
+    const fieldName = page === 'SCH' ? 'Scheduling_x0020_Instructions' : 'Clinical_x0020_Review_x0020_Notes';
+
+    // One shared Performs answer per entity: entities whose YES / NO / OOS
+    // changed in this edit get the same answer on the sibling card (SCH <->
+    // CR). Notes stay with their own card; untouched entities are left alone.
+    const changes = editorState.outOfScope ? new Map() : changedPerforms(savedMatrix.current, editorState.entityMatrix || []);
+    let syncPlan = null;
+    if (changes.size && sibling) {
+      const sibHTML = sibIsSch
+        ? (sibling.Scheduling_x0020_Instructions || '')
+        : (sibling.Clinical_x0020_Review_x0020_Notes || sibling.Scheduling_x0020_Instructions || '');
+      const sibParsed = sibIsSch ? parseCard(sibHTML) : parseCRCard(sibHTML);
+      const { matrix, updated } = applyPerforms(sibParsed.entityMatrix || [], changes);
+      if (updated.length) syncPlan = { sibParsed, matrix, updated };
+    }
+
+    // Out of scope is copied to the sibling card (never auto-unchecked).
+    let oosSiblingParsed = null;
+    if (editorState.outOfScope && sibling) {
+      const siblingHTML = sibIsSch
+        ? (sibling.Scheduling_x0020_Instructions || '')
+        : (sibling.Clinical_x0020_Review_x0020_Notes || '');
+      oosSiblingParsed = sibIsSch ? parseCard(siblingHTML) : parseCRCard(siblingHTML);
+    }
+
+    const siblingStatus = cardPublishStatus(siblingHash, siblingPublishState);
+    const confirmText = saveConfirmText({
+      cardName,
+      thisApproval: thisStatus.approved ? publishState : null,
+      siblingName,
+      siblingPage: sibPage,
+      siblingUpdated: syncPlan ? syncPlan.updated : [],
+      siblingApproval: siblingStatus.approved ? siblingPublishState : null,
+      oosOverwritesSibling: !!oosSiblingParsed && (!oosSiblingParsed.outOfScope || siblingStatus.approved),
+      oosMarksDone: !!editorState.outOfScope && !editStart?.outOfScope,
+      storedChanged: (contentHTML || '') !== editBaseHtml.current,
+    });
+    if (confirmText && !window.confirm(confirmText)) return false;
+
+    savingRef.current = true;
+    setSaving(true);
+    setSlowSave(false);
+    setEditorError('');
+    const slowTimer = setTimeout(() => setSlowSave(true), 8000);
+    const snapshot = editorState;
+    try {
+      const newHTML = page === 'SCH' ? buildCardHTML(snapshot, entityLinks) : buildCRCardHTML(snapshot, entityLinks);
+      try {
+        await onSaveProcedureContent(item.Procedure, fieldName, newHTML);
+      } catch (e) {
+        console.error(e);
+        setEditorError(`Couldn't save ${cardName}. ${plainError(e)}`);
+        return false;
+      }
+      editBaseHtml.current = newHTML;
+
+      // Follow-up writes: this card is already saved, so say exactly what did
+      // not land instead of a single "Save failed".
+      const problems = [];
+      const notes = [];
+      if (syncPlan) {
+        try {
+          const sibData = { ...syncPlan.sibParsed, procedureName: syncPlan.sibParsed.procedureName || group.baseName, entityMatrix: syncPlan.matrix };
           await onSaveProcedureContent(
-            siblingForSync.Procedure,
-            sibIsSch ? 'Scheduling_x0020_Instructions' : 'Clinical_x0020_Review_x0020_Notes',
+            sibling.Procedure,
+            sibField,
             sibIsSch ? buildCardHTML(sibData, entityLinks) : buildCRCardHTML(sibData, entityLinks),
           );
-          setSyncNote(`Also updated on the ${sibIsSch ? 'Scheduling' : 'Clinical Review'} card: ${updated.join(', ')}. That card needs approving again before it is published.`);
+          notes.push(`Also updated on the ${pageName(sibPage)} card: ${syncPlan.updated.join(', ')}.${siblingStatus.approved ? ` Its approval (${approvalWho(siblingPublishState)}) was voided.` : ''}`);
+          savedMatrix.current = snapshot.entityMatrix || [];
+        } catch (e) {
+          console.error(e);
+          problems.push(`Saved this card, but couldn't update the matching ${pageName(sibPage)} card (${siblingName}), so its YES / NO / OOS for ${syncPlan.updated.join(', ')} may now differ. Click Save again to retry. ${plainError(e)}`);
         }
+      } else {
+        savedMatrix.current = snapshot.entityMatrix || [];
       }
-      savedMatrix.current = editorState.entityMatrix || [];
 
-      // Auto-couple OOS state to the sibling card. When OOS is checked on either
-      // SCH or CR, the other side should also display as OOS so the procedure
-      // shows the same status across both pages. We only propagate
-      // outOfScope=true (we never auto-uncheck the sibling) to avoid silently
-      // wiping the sibling's content.
-      if (editorState.outOfScope) {
-        const siblingPage = page === 'SCH' ? 'CR' : 'SCH';
-        const siblingItem = page === 'SCH' ? group.crItem : group.schItem;
-        if (siblingItem) {
-          const siblingHTML = siblingPage === 'SCH'
-            ? (siblingItem.Scheduling_x0020_Instructions || '')
-            : (siblingItem.Clinical_x0020_Review_x0020_Notes || '');
-          const siblingParsed = siblingPage === 'SCH'
-            ? parseCard(siblingHTML)
-            : parseCRCard(siblingHTML);
-          const siblingData = {
-            ...siblingParsed,
-            procedureName: siblingParsed.procedureName || group.baseName,
-            outOfScope: true,
-            outOfScopeReason: editorState.outOfScopeReason || ''
-          };
-          const siblingNewHTML = siblingPage === 'SCH'
-            ? buildCardHTML(siblingData, entityLinks)
-            : buildCRCardHTML(siblingData, entityLinks);
-          const siblingField = siblingPage === 'SCH'
-            ? 'Scheduling_x0020_Instructions'
-            : 'Clinical_x0020_Review_x0020_Notes';
-          await onSaveProcedureContent(siblingItem.Procedure, siblingField, siblingNewHTML);
+      if (snapshot.outOfScope) {
+        if (oosSiblingParsed) {
+          try {
+            const siblingData = {
+              ...oosSiblingParsed,
+              procedureName: oosSiblingParsed.procedureName || group.baseName,
+              outOfScope: true,
+              outOfScopeReason: snapshot.outOfScopeReason || ''
+            };
+            await onSaveProcedureContent(sibling.Procedure, sibField, sibIsSch ? buildCardHTML(siblingData, entityLinks) : buildCRCardHTML(siblingData, entityLinks));
+          } catch (e) {
+            console.error(e);
+            problems.push(`Saved this card, but couldn't mark the ${pageName(sibPage)} card (${siblingName}) out of scope. Click Save again to retry. ${plainError(e)}`);
+          }
         }
-
         // Auto-finish review state when OOS is set. OOS procs need no review
         // attention so we mark BOTH SCH and CR review docs as finished.
         // updateReviewInDB writes with { merge: true }, so passing only
-        // { isFinished: true } leaves existing comments intact. Like the
-        // OOS-to-sibling propagation above, we never auto-unfinish —
-        // unchecking OOS leaves isFinished alone.
+        // { isFinished: true } leaves existing comments intact. We never
+        // auto-unfinish — unchecking OOS leaves isFinished alone.
         const baseId = group.baseName.replace(/\//g, '-');
-        await onUpdateReview(`${baseId}_SCH`, { isFinished: true }, `${group.baseName}_SCH`);
-        await onUpdateReview(`${baseId}_CR`,  { isFinished: true }, `${group.baseName}_CR`);
-        // isFinished is derived from reviewData (see top of component); the
-        // onUpdateReview writes above propagate back via onSnapshot, so the
-        // finished state updates on its own — no local setter needed.
+        try {
+          await onUpdateReview(`${baseId}_SCH`, { isFinished: true }, `${group.baseName}_SCH`);
+          await onUpdateReview(`${baseId}_CR`, { isFinished: true }, `${group.baseName}_CR`);
+        } catch (e) {
+          console.error(e);
+          problems.push(`Saved, but couldn't mark both cards "Review done". Tick it on each card. ${plainError(e)}`);
+        }
       }
 
+      if (thisStatus.approved) notes.push('Approval voided: approve this card again when you are done.');
+      setSyncNote(notes.join(' '));
+      if (problems.length) {
+        // editStart is left as it was, so Save stays available for a retry.
+        setEditorError(problems.join('\n'));
+        return false;
+      }
+      setEditStart(structuredClone(snapshot));
       setEditorSaved(true);
       setTimeout(() => setEditorSaved(false), 2500);
-      // Stay in edit mode so user can keep tweaking
       return true;
-    } catch (e) {
-      console.error(e);
-      setEditorError('Save failed: ' + (e.message || 'unknown error'));
-      return false;
+    } finally {
+      clearTimeout(slowTimer);
+      savingRef.current = false;
+      setSaving(false);
+      setSlowSave(false);
     }
   };
 
   const saveAndClose = async () => {
     const ok = await saveEdit();
-    if (ok) {
-      setEditMode(false);
-      setEditorState(null);
-      setEditorError('');
+    if (ok) closeEditor();
+  };
+
+  // Deletes only this tab's card. The sibling card stays; it can be deleted
+  // from its own tab.
+  const handleDeleteProcedure = async () => {
+    const keep = sibling
+      ? `\n\nThe ${pageName(sibPage)} card (${siblingName}) is kept. Delete it from the ${pageName(sibPage)} tab if it should go too.`
+      : '';
+    if (!window.confirm(deleteConfirmText(cardName) + keep)) return;
+    setCardError('');
+    try {
+      await onDeleteProcedure(group.baseName, false);
+    } catch (e) {
+      console.error(e);
+      setCardError(`Couldn't delete ${cardName}. ${plainError(e)}`);
     }
   };
 
-  const handleDeleteProcedure = async () => {
-    const both = !!(group.schItem && group.crItem);
-    const msg = both
-      ? `Delete the entire "${group.baseName}" procedure?\n\nThis removes BOTH the Scheduling and Clinical Review entries from the database. Cannot be undone.`
-      : `Delete "${group.baseName}_${page}" from the database?\n\nCannot be undone.`;
-    if (!window.confirm(msg)) return;
-    try {
-      await onDeleteProcedure(group.baseName, both);
-    } catch (e) {
-      console.error(e);
-      alert('Delete failed: ' + (e.message || 'unknown error'));
-    }
-  };
+  const commentId = `${uid}-comment`;
+  const mismatchCount = mismatches?.length || 0;
 
   return (
     <div className={`procedure-card ${isFinished ? 'finished' : ''}`}>
@@ -432,11 +613,17 @@ const ProcedureCard = React.memo(({ group, page, reviewData, onUpdateReview, onS
         <div className="procedure-tags">
           <span className="tag">Entity {group.Entity0Id}</span>
           <span className="tag">{MODALITY_MAP[group.ModalityId] || `Modality ${group.ModalityId}`}</span>
-          {!editMode && onApprove && (
+          {mismatchCount > 0 && (
+            <span className="tag tag-mismatch" title={mismatchSummary(mismatches)}>
+              SCH ≠ CR ({mismatchCount})
+            </span>
+          )}
+          {onApprove && (
             <PublishBadges
               page={page}
               hash={contentHash}
               state={publishState}
+              readOnly={editMode}
               onApprove={(who, hash) => onApprove(item.Procedure, who, hash)}
             />
           )}
@@ -445,38 +632,13 @@ const ProcedureCard = React.memo(({ group, page, reviewData, onUpdateReview, onS
               type="button"
               className="btn"
               onClick={editMode ? cancelEdit : enterEditMode}
-              style={{
-                padding: '0.25rem 0.75rem',
-                background: editMode ? 'rgba(248,113,113,0.18)' : 'rgba(96,165,250,0.18)',
-                border: `1px solid ${editMode ? 'rgba(248,113,113,0.4)' : 'rgba(96,165,250,0.4)'}`,
-                color: editMode ? '#fca5a5' : '#93c5fd',
-                fontSize: '0.8rem',
-                fontWeight: 600,
-                borderRadius: '999px',
-                cursor: 'pointer'
-              }}
+              disabled={saving}
+              aria-label={editMode ? `Close the editor for ${cardName}` : `Edit ${cardName}`}
+              style={editMode
+                ? pillBtn('rgba(248,113,113,0.18)', 'rgba(248,113,113,0.4)', '#fca5a5')
+                : pillBtn('rgba(96,165,250,0.18)', 'rgba(96,165,250,0.4)', '#93c5fd')}
             >
-              {editMode ? '✕ Cancel' : '✏ Edit'}
-            </button>
-          )}
-          {!editMode && (
-            <button
-              type="button"
-              className="btn"
-              onClick={handleDeleteProcedure}
-              title={`Delete this procedure from the database`}
-              style={{
-                padding: '0.25rem 0.75rem',
-                background: 'rgba(248,113,113,0.12)',
-                border: '1px solid rgba(248,113,113,0.35)',
-                color: '#fca5a5',
-                fontSize: '0.8rem',
-                fontWeight: 600,
-                borderRadius: '999px',
-                cursor: 'pointer'
-              }}
-            >
-              🗑 Delete
+              {editMode ? <><span aria-hidden="true">✕ </span>Close editor</> : <><span aria-hidden="true">✏ </span>Edit</>}
             </button>
           )}
           {!editMode && onViewHistory && (
@@ -485,60 +647,85 @@ const ProcedureCard = React.memo(({ group, page, reviewData, onUpdateReview, onS
               className="btn"
               onClick={() => onViewHistory(group.baseName)}
               title="View this procedure's change history"
-              style={{
-                padding: '0.25rem 0.75rem',
-                background: 'rgba(168,85,247,0.12)',
-                border: '1px solid rgba(168,85,247,0.35)',
-                color: '#d8b4fe',
-                fontSize: '0.8rem',
-                fontWeight: 600,
-                borderRadius: '999px',
-                cursor: 'pointer'
-              }}
+              aria-label={`History for ${group.baseName}`}
+              style={pillBtn('rgba(168,85,247,0.12)', 'rgba(168,85,247,0.35)', '#d8b4fe')}
             >
-              🕓 History
+              <span aria-hidden="true">🕓 </span>History
             </button>
           )}
-          <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', marginLeft: 'auto', background: isFinished ? 'rgba(52, 211, 153, 0.2)' : 'rgba(255, 255, 255, 0.1)', padding: '0.25rem 0.75rem', borderRadius: '999px', fontSize: '0.875rem' }}>
+          <label
+            title="Your own review checklist. Separate from Approve for publish."
+            style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', marginLeft: 'auto', background: isFinished ? 'rgba(52, 211, 153, 0.2)' : 'rgba(255, 255, 255, 0.1)', padding: '0.25rem 0.75rem', borderRadius: '999px', fontSize: '0.875rem' }}
+          >
             <input
               type="checkbox"
               checked={!!isFinished}
               onChange={handleToggleFinished}
               style={{ cursor: 'pointer' }}
             />
-            {isFinished ? 'Finished' : 'Mark as Done'}
+            Review done
           </label>
+          {!editMode && (
+            <button
+              type="button"
+              className="btn"
+              onClick={handleDeleteProcedure}
+              title="Remove this card from the portal (SharePoint is not changed)"
+              aria-label={`Delete ${cardName}`}
+              style={pillBtn('rgba(248,113,113,0.12)', 'rgba(248,113,113,0.35)', '#fca5a5')}
+            >
+              <span aria-hidden="true">🗑 </span>Delete
+            </button>
+          )}
         </div>
       </div>
+
+      {mismatchCount > 0 && (
+        <p className="mismatch-note">
+          Scheduling and Clinical Review cards disagree on YES / NO / OOS for:{' '}
+          {mismatches.map((m) => `${m.entity} (Scheduling ${m.sch}, Clinical Review ${m.cr})`).join('; ')}.
+        </p>
+      )}
+
+      {cardError && <div role="alert" style={inlineError}>{cardError}</div>}
 
       {editMode && editorState ? (
         <div>
           {editorError && (
-            <div style={{ background: 'rgba(248,113,113,0.15)', border: '1px solid rgba(248,113,113,0.4)', color: '#fca5a5', padding: '0.5rem 0.75rem', borderRadius: '0.375rem', marginBottom: '1rem' }}>
+            <div role="alert" style={{ ...inlineError, whiteSpace: 'pre-line' }}>
               {editorError}
             </div>
           )}
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', margin: '0 0 0.75rem' }}>
-            Changing an entity&rsquo;s YES / NO / OOS here also changes it on the {page === 'SCH' ? 'Clinical Review' : 'Scheduling'} card when you save. Notes stay on this card.
+          {thisStatus.approved && (
+            <p className="approval-warning">
+              Approved for publish by {approvalWho(publishState)}. Saving any change voids this approval; approve it again before Export changes.
+            </p>
+          )}
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem', margin: '0 0 0.75rem' }}>
+            Changing an entity&rsquo;s YES / NO / OOS here also changes it on the {pageName(sibPage)} card ({siblingName}) when you save, and voids that card&rsquo;s approval. You&rsquo;ll be asked first. Notes stay on this card.
           </p>
-          {syncNote && <p role="status" style={{ color: '#86efac', fontSize: '0.85rem', margin: '0 0 0.75rem' }}>{syncNote}</p>}
+          {syncNote && <p role="status" style={{ color: '#86efac', fontSize: '0.875rem', margin: '0 0 0.75rem' }}>{syncNote}</p>}
           <EditorPanel value={editorState} onChange={setEditorState} kind={page} tipSheetsBank={tipSheetsBank} />
           <details style={{ marginBottom: '1rem' }}>
-            <summary style={{ cursor: 'pointer', color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '0.5rem' }}>Live preview (click to expand)</summary>
+            <summary style={{ cursor: 'pointer', color: 'var(--text-muted)', fontSize: '0.875rem', marginBottom: '0.5rem' }}>Live preview (click to expand)</summary>
             <div className="html-content legacy-content-wrapper" style={{ border: '1px solid rgba(255,255,255,0.1)', borderRadius: '0.5rem', padding: '1rem', background: '#fff' }}>
               <HtmlContent html={page === 'SCH' ? buildCardHTML(editorState, entityLinks) : buildCRCardHTML(editorState, entityLinks)} />
             </div>
           </details>
-          <div className="button-group">
-            <span className={`saved-status ${editorSaved ? 'visible' : ''}`}>✓ Saved to Database</span>
-            <button type="button" className="btn" onClick={cancelEdit} style={{ background: 'rgba(255,255,255,0.08)', color: 'var(--text-muted)' }} title="Discard unsaved changes and close the editor">
-              Discard &amp; Close
+          <div className="button-group" style={{ flexWrap: 'wrap', alignItems: 'center' }}>
+            <span role="status" className="save-state">
+              {saving
+                ? (slowSave ? 'Still saving. Your connection may be down; keep this page open and it will finish when you are back online.' : 'Saving…')
+                : editorSaved ? '✓ Saved' : (!editorDirty ? 'No unsaved changes' : '')}
+            </span>
+            <button type="button" className="btn" onClick={cancelEdit} disabled={saving} style={{ background: 'rgba(255,255,255,0.08)', color: 'var(--text-muted)' }} title={editorDirty ? 'Throw away your unsaved changes and close the editor' : 'Close the editor'}>
+              {editorDirty ? 'Discard & Close' : 'Close'}
             </button>
-            <button type="button" className="btn" onClick={saveEdit} style={{ background: 'rgba(96,165,250,0.18)', border: '1px solid rgba(96,165,250,0.4)', color: '#93c5fd' }} title="Save changes and keep editing">
-              Save
+            <button type="button" className="btn" onClick={saveEdit} disabled={saving || !editorDirty} style={{ background: 'rgba(96,165,250,0.18)', border: '1px solid rgba(96,165,250,0.4)', color: '#93c5fd' }} title={editorDirty ? 'Save changes and keep editing' : 'Nothing to save yet'}>
+              {saving ? 'Saving…' : 'Save'}
             </button>
-            <button type="button" className="btn btn-primary" onClick={saveAndClose} title="Save changes and close the editor">
-              ✓ Done
+            <button type="button" className="btn btn-primary" onClick={saveAndClose} disabled={saving || !editorDirty} title={editorDirty ? 'Save changes and close the editor' : 'Nothing to save yet'}>
+              {saving ? 'Saving…' : '✓ Save & close'}
             </button>
           </div>
         </div>
@@ -548,26 +735,40 @@ const ProcedureCard = React.memo(({ group, page, reviewData, onUpdateReview, onS
             <HtmlContent html={contentHTML} />
           </div>
           <div className="comment-section">
-            <label className="comment-label">Reviewer Comments</label>
+            <label className="comment-label" htmlFor={commentId}>Reviewer comments for {cardName}</label>
             <textarea
+              id={commentId}
               placeholder="Add your comments here for changes, notes, etc..."
               value={comment}
-              onChange={(e) => setComment(e.target.value)}
+              onChange={(e) => { setComment(e.target.value); if (commentStatus === 'error') setCommentStatus('idle'); }}
             />
-            <div className="button-group">
-              {hasUnsavedComment && (
+            {remoteConflict && (
+              <div className="comment-conflict" role="status">
+                Someone else saved a different comment on this card while you were typing.
+                <button type="button" className="btn btn-secondary" onClick={() => { setComment(savedComment); setRemoteConflict(false); }}>
+                  Use their version
+                </button>
+                <button type="button" className="btn btn-secondary" onClick={() => setRemoteConflict(false)}>
+                  Keep mine
+                </button>
+              </div>
+            )}
+            {commentError && <div role="alert" style={{ ...inlineError, marginBottom: 0 }}>{commentError}</div>}
+            <div className="button-group" style={{ alignItems: 'center' }}>
+              {hasUnsavedComment && commentStatus !== 'saving' && (
                 <span className="unsaved-status">● Unsaved changes</span>
               )}
-              <span className={`saved-status ${savedStatus ? 'visible' : ''}`}>
-                ✓ Saved to Database
+              <span role="status" className="save-state">
+                {commentStatus === 'saving' ? 'Saving…' : commentStatus === 'saved' ? '✓ Saved' : ''}
               </span>
               <button
+                type="button"
                 className="btn btn-primary"
                 onClick={handleSave}
-                disabled={!hasUnsavedComment}
-                title={hasUnsavedComment ? 'Save this comment to the database' : 'No changes to save'}
+                disabled={!hasUnsavedComment || commentStatus === 'saving'}
+                title={hasUnsavedComment ? 'Save this comment' : 'No changes to save'}
               >
-                Save Comment
+                {commentStatus === 'saving' ? 'Saving…' : 'Save Comment'}
               </button>
             </div>
           </div>
@@ -596,6 +797,26 @@ export default function App() {
   const [isLoading, setIsLoading] = useState(true); // true until the first server-backed procedures snapshot lands
   const [isOffline, setIsOffline] = useState(false); // last procedures snapshot was an empty cache read
   const [connectionError, setConnectionError] = useState('');
+  // Result of the last upload / export, shown on the page instead of a pop-up
+  // so it can be read again and copied: { kind: 'info' | 'error', text }.
+  const [notice, setNotice] = useState(null);
+  const [uploadSlow, setUploadSlow] = useState(false);
+  const [browserOffline, setBrowserOffline] = useState(() => typeof navigator !== 'undefined' && navigator.onLine === false);
+  const [publishFilter, setPublishFilter] = useState('all');
+  const [onlyMismatch, setOnlyMismatch] = useState(false);
+  const fileInputRef = React.useRef(null);
+
+  // Page-level offline warning (Firestore keeps queued writes in memory only).
+  useEffect(() => {
+    const on = () => setBrowserOffline(false);
+    const off = () => setBrowserOffline(true);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
+  }, []);
 
   // Sync with Firestore
   useEffect(() => {
@@ -713,29 +934,32 @@ export default function App() {
   const handleFileUpload = async (event) => {
     const file = event.target.files[0];
     if (!file) return;
+    const fail = (text) => setNotice({ kind: 'error', text });
 
     setIsUploading(true);
+    setNotice(null);
+    let slowTimer = null;
     try {
       const text = await file.text();
       let jsonData;
       try {
         jsonData = JSON.parse(text);
       } catch (parseErr) {
-        alert(`"${file.name}" is not valid JSON:\n${parseErr.message}`);
+        fail(`"${file.name}" is not a valid JSON file, so nothing was uploaded.\n(Details: ${parseErr.message})`);
         return;
       }
       if (!Array.isArray(jsonData)) {
-        alert("JSON file must contain an array of procedures");
+        fail(`"${file.name}" must contain a list of procedures. Nothing was uploaded.`);
         return;
       }
       const nonObjects = jsonData.filter(i => i === null || typeof i !== 'object' || Array.isArray(i)).length;
       if (nonObjects > 0) {
-        alert(`Upload cancelled — ${nonObjects} entr${nonObjects === 1 ? 'y is' : 'ies are'} not a procedure object (null, a number, text or a nested array). Fix the file and try again.`);
+        fail(`Upload cancelled — ${nonObjects} entr${nonObjects === 1 ? 'y is' : 'ies are'} not a procedure object (null, a number, text or a nested array). Fix the file and try again.`);
         return;
       }
       const withName = jsonData.filter(i => i?.Procedure);
       if (withName.length === 0) {
-        alert('No items with a "Procedure" field were found in this file — nothing to upload.');
+        fail('No items with a "Procedure" field were found in this file — nothing to upload.');
         return;
       }
       // Every page keys a procedure by `${baseName}_${SCH|CR}`, so a name
@@ -749,7 +973,7 @@ export default function App() {
       if (invalid.length > 0) {
         const sample = invalid.slice(0, 5).map(i => `  • ${JSON.stringify(i.Procedure)}`).join('\n');
         const more = invalid.length > 5 ? `\n  …and ${invalid.length - 5} more` : '';
-        alert(`Upload cancelled — ${invalid.length} item${invalid.length === 1 ? ' has' : 's have'} an invalid "Procedure" name. Each must be text ending in _SCH or _CR (and not ".", ".." or __name__):\n${sample}${more}`);
+        fail(`Upload cancelled — ${invalid.length} item${invalid.length === 1 ? ' has' : 's have'} an invalid "Procedure" name. Each must be text ending in _SCH or _CR (and not ".", ".." or __name__):\n${sample}${more}`);
         return;
       }
       const validCount = withName.length;
@@ -764,21 +988,32 @@ export default function App() {
         const prev = reviewsDB[cleanId];
         if (prev?.comment) clearedComments.push({ procedure: item.Procedure, comment: prev.comment });
       }
+      // Cards in the file that are approved for publish right now: an upload
+      // that changes them voids that approval.
+      const approvedInFile = withName.filter((i) => {
+        const id = toDocId(i.Procedure);
+        return cardPublishStatus(cardHashes[id], publishState[id]).approved;
+      }).length;
 
       // Uploading resets review status and clears comments — make sure the
       // user knows before anything is written.
       const warnComments = clearedComments.length > 0
         ? `\n⚠ ${clearedComments.length} existing reviewer comment${clearedComments.length === 1 ? '' : 's'} will be cleared (a copy is kept in History).`
         : '';
+      const warnApproved = approvedInFile > 0
+        ? `\n⚠ ${approvedInFile} of these card${approvedInFile === 1 ? ' is' : 's are'} approved for publish right now.`
+        : '';
       const proceed = window.confirm(
-        `Upload ${validCount} procedure${validCount === 1 ? '' : 's'} from "${file.name}"?\n\n` +
-        `Matching procedures will be overwritten and their review status reset to Pending.${warnComments}`
+        `Upload ${validCount} procedure${validCount === 1 ? '' : 's'} from "${file.name}" into the live portal?\n\n` +
+        `Matching procedures will be overwritten and their review status reset to "To review".${warnComments}\n` +
+        `Cards whose content changes will show "Changed since publish" and lose any approval.${warnApproved}`
       );
       if (!proceed) return;
 
       // Chunk uploads to avoid 500 op limit on Firestore batched writes
       const chunkSize = 200; // Lower chunk size to account for review clears (2 ops per item)
       let count = 0;
+      slowTimer = setTimeout(() => setUploadSlow(true), 30000);
       try {
         // Only the pre-validated items — every one of these has a string
         // Procedure with a _SCH/_CR suffix that maps to a legal doc id.
@@ -799,6 +1034,13 @@ export default function App() {
           await batch.commit();
           count += chunk.length;
         }
+      } catch (e) {
+        console.error(e);
+        const rest = validCount - count;
+        fail(count > 0
+          ? `Uploaded ${count} of ${validCount} procedures, then stopped. The other ${rest} were not saved. ${plainError(e)}\nUpload the same file again to finish — the ones already uploaded are just written again.`
+          : `Upload failed; nothing was saved. ${plainError(e)}`);
+        return;
       } finally {
         // Earlier chunks commit even if a later one throws — record whatever
         // actually landed so a partial upload doesn't vanish from History.
@@ -810,30 +1052,28 @@ export default function App() {
           });
         }
       }
-      alert(`Successfully uploaded ${count} procedures! Reviewer notes have been cleared for uploaded items.`);
+      setNotice({ kind: 'info', text: `Uploaded ${count} procedure${count === 1 ? '' : 's'} from "${file.name}". Reviewer comments were cleared for those cards.` });
     } catch (e) {
       console.error(e);
-      alert(`Upload failed: ${e.message || 'unknown error'}\nSome items may already have been written — check the History tab.`);
+      fail(`Upload failed. ${plainError(e)}\nSome items may already have been written — check the History tab.`);
     } finally {
+      clearTimeout(slowTimer);
+      setUploadSlow(false);
       setIsUploading(false);
       event.target.value = null; // reset input so the same file can be picked again
     }
   };
 
+  // Rethrows so the card can show the failure next to the button it came from.
   const updateReviewInDB = async (procedureKey, updateData, label) => {
-    try {
-      // reviewsDB mirrors the reviews collection live via onSnapshot, so pass
-      // it as the audit `before` — skipping auditedSet's pre-read keeps this
-      // hot path (checkbox toggles, comment saves) at one write round-trip and
-      // lets Firestore's latency compensation flip the UI instantly.
-      await auditedSet('reviews', procedureKey, updateData, {
-        label: label || procedureKey,
-        before: reviewsDB[procedureKey] ?? null,
-      });
-    } catch (error) {
-      console.error("Error updating database:", error);
-      alert("Error saving to database! Check your Firebase rules.");
-    }
+    // reviewsDB mirrors the reviews collection live via onSnapshot, so pass
+    // it as the audit `before` — skipping auditedSet's pre-read keeps this
+    // hot path (checkbox toggles, comment saves) at one write round-trip and
+    // lets Firestore's latency compensation flip the UI instantly.
+    await auditedSet('reviews', procedureKey, updateData, {
+      label: label || procedureKey,
+      before: reviewsDB[procedureKey] ?? null,
+    });
   };
 
   // Persist edited content (HTML for either Scheduling_x0020_Instructions or
@@ -983,6 +1223,32 @@ export default function App() {
     setActivePage('HISTORY');
   }, []);
 
+  // Entities whose YES / NO / OOS differ between each exam's Scheduling and
+  // Clinical Review cards (baseName → [{ entity, sch, cr }]). Exams where
+  // either card is out of scope are skipped.
+  const mismatchesByBase = useMemo(() => {
+    const pairs = {};
+    for (const p of dbProcedures) {
+      const m = /^(.*)_(SCH|CR)$/.exec(p?.Procedure || '');
+      if (!m) continue;
+      (pairs[m[1]] ||= {})[m[2]] = p;
+    }
+    const out = {};
+    for (const [base, pair] of Object.entries(pairs)) {
+      if (!pair.SCH || !pair.CR) continue;
+      try {
+        const sch = cachedParse(parseCard, pair.SCH.Scheduling_x0020_Instructions || '');
+        const cr = cachedParse(parseCRCard, pair.CR.Clinical_x0020_Review_x0020_Notes || pair.CR.Scheduling_x0020_Instructions || '');
+        if (sch.outOfScope || cr.outOfScope) continue;
+        const list = matrixMismatches(sch.entityMatrix, cr.entityMatrix);
+        if (list.length) out[base] = list;
+      } catch (e) {
+        console.warn(`Couldn't compare ${base} cards:`, e);
+      }
+    }
+    return out;
+  }, [dbProcedures]);
+
   const { groupedData, availableModalities, pageTotal } = useMemo(() => {
     const groups = {};
     const mods = new Set();
@@ -1035,8 +1301,11 @@ export default function App() {
       const matchesSearch = inBaseName || inContent;
 
       const matchesModality = selectedModality === 'All' || group.ModalityId?.toString() === selectedModality;
+      const id = toDocId(item.Procedure);
+      const matchesPublish = matchesPublishFilter(publishFilter, cardHashes[id], publishState[id]);
+      const matchesMismatch = !onlyMismatch || !!mismatchesByBase[group.baseName];
 
-      return matchesSearch && matchesModality;
+      return matchesSearch && matchesModality && matchesPublish && matchesMismatch;
     });
 
     return {
@@ -1044,7 +1313,11 @@ export default function App() {
       availableModalities: Array.from(mods).sort(),
       pageTotal
     };
-  }, [searchTerm, selectedModality, activePage, dbProcedures]);
+  }, [searchTerm, selectedModality, activePage, dbProcedures, publishFilter, onlyMismatch, cardHashes, publishState, mismatchesByBase]);
+
+  const filtersActive = !!searchTerm || selectedModality !== 'All' || publishFilter !== 'all' || onlyMismatch;
+  const clearFilters = () => { setSearchTerm(''); setSelectedModality('All'); setPublishFilter('all'); setOnlyMismatch(false); };
+  const mismatchTotal = Object.keys(mismatchesByBase).length;
 
   const displayedData = useMemo(() => {
     return groupedData.filter(group => {
@@ -1069,7 +1342,7 @@ export default function App() {
     });
 
     if (groupedData.length === 0) {
-      alert("No procedures to export!");
+      setNotice({ kind: 'error', text: 'No procedures to export with the current filters.' });
       return;
     }
 
@@ -1094,7 +1367,7 @@ export default function App() {
   // for that RowKey (botPublishState, set by scripts/verifyBotPublished.mjs).
   const exportForBot = async (changedOnly = false) => {
     if (dbProcedures.length === 0) {
-      alert("No procedures in the database yet. Upload a JSON Batch first.");
+      setNotice({ kind: 'error', text: 'No cards are loaded yet, so there is nothing to export. Wait for the list to load and try again.' });
       return;
     }
     const built = buildBotPayload({ dbProcedures, oosProcedures });
@@ -1107,17 +1380,21 @@ export default function App() {
       unchangedNote = `\n${changed.unchanged} unchanged row${changed.unchanged === 1 ? '' : 's'} left out.`;
     }
     if (payload.length === 0) {
-      alert(changedOnly ? `No bot rows changed since the last verified load.${unchangedNote}` : 'Nothing to export for the bot.');
+      setNotice({ kind: 'info', text: changedOnly ? `No bot rows changed since the bot list was last checked.${unchangedNote}` : 'Nothing to export for the bot.' });
       return;
     }
-    downloadJson(payload, `Bot_Rows_${changedOnly ? 'changes_' : ''}${stats.exportDate}.json`);
+    const fileName = `Bot_Rows_${changedOnly ? 'changes_' : ''}${stats.exportDate}.json`;
+    downloadJson(payload, fileName);
     const skipped = stats.skipped.length ? `\n\nSkipped ${stats.skipped.length}:\n${stats.skipped.slice(0, 8).join('\n')}${stats.skipped.length > 8 ? '\n…' : ''}` : '';
     const listed = (label, items) => (items?.length ? `\n\n${label} ${items.length}:\n${items.slice(0, 8).join('\n')}${items.length > 8 ? '\n…' : ''}` : '');
     const extra = listed('Kept as separate rows (different cards that share a mapped name):', stats.separated) + listed('Combined (same name twice):', stats.merges);
     const head = changedOnly
-      ? `Bot export (changes only) ready: ${payload.length} row${payload.length === 1 ? '' : 's'}.${unchangedNote}`
-      : `Bot export ready: ${stats.exams} exams, ${stats.outOfScope} out-of-scope rows (${stats.needsReview} marked Needs review).`;
-    alert(`${head}\n\nUpload the file to the flow "Load THR Scheduling Knowledge (upload JSON)", then record what landed with scripts/verifyBotPublished.mjs.${extra}${skipped}`);
+      ? `Bot export (changes only) downloaded: ${fileName}, ${payload.length} row${payload.length === 1 ? '' : 's'}.${unchangedNote}`
+      : `Bot export downloaded: ${fileName}, ${stats.exams} exams, ${stats.outOfScope} out-of-scope rows (${stats.needsReview} marked Needs review).`;
+    setNotice({
+      kind: 'info',
+      text: `${head}\n\nNext: upload the file to the flow "Load THR Scheduling Knowledge (upload JSON)", then tell the portal owner it's uploaded so the portal can record it.${extra}${skipped}\n\nFor the admin: record what landed with scripts/verifyBotPublished.mjs.`,
+    });
   };
 
   const downloadPrettyJson = (obj, fileName) => {
@@ -1132,13 +1409,23 @@ export default function App() {
     URL.revokeObjectURL(url);
   };
 
+  // Card exports wait until the list has loaded and every card's publish
+  // state is known; otherwise they would report "nothing to publish".
+  const hashesPending = useMemo(
+    () => dbProcedures.some((p) => /_(SCH|CR)$/.test(p?.Procedure || '') && !cardHashes[toDocId(p.Procedure)]),
+    [dbProcedures, cardHashes],
+  );
+  const listNotReady = isLoading || isOffline;
+  const cardExportsBlocked = listNotReady || hashesPending;
+  const notReadyTitle = listNotReady ? 'Still loading cards…' : 'Still checking which cards changed…';
+
   const exportPageOrWarn = () => {
     if (activePage !== 'SCH' && activePage !== 'CR') {
-      alert('Open the Scheduling or Clinical Review tab first — the export is for the cards on that tab.');
+      setNotice({ kind: 'error', text: 'Open the Scheduling or Clinical Review tab first — the export is for the cards on that tab.' });
       return null;
     }
-    if (dbProcedures.length === 0) {
-      alert("No procedures in the database yet. Upload a JSON Batch first.");
+    if (cardExportsBlocked || dbProcedures.length === 0) {
+      setNotice({ kind: 'error', text: 'The cards are still loading. Wait a few seconds and try again.' });
       return null;
     }
     return activePage;
@@ -1152,24 +1439,45 @@ export default function App() {
     const page = exportPageOrWarn();
     if (!page) return;
     const { rows, manifest } = buildChangesExport({ procedures: dbProcedures, page, hashes: cardHashes, publishState });
-    // Stored HTML is sent as approved; flag cards whose entity links are out of
-    // date so they can be regenerated (and re-approved) if that matters.
+    // Stored HTML is sent as approved; flag cards whose entity links are out
+    // of date (listed after the summary, not through formatManifest, which
+    // would suggest regenerating every card).
+    let staleLinks = [];
     if (Object.keys(entityLinks).length > 0) {
-      manifest.staleLinks = rows
+      staleLinks = rows
         .filter((r) => {
           const c = compareRebuild(dbProcedures.find((p) => p.Procedure === r.Procedure), entityLinks);
           return c.linksChanged && !c.textChanged;
         })
         .map((r) => r.Procedure);
     }
+    const staleNote = staleLinks.length
+      ? `\n\nEntity links are out of date on ${staleLinks.length} exported card${staleLinks.length === 1 ? '' : 's'}: ${staleLinks.slice(0, 8).join(', ')}${staleLinks.length > 8 ? '…' : ''}. If the links matter, open and save each card to refresh them, then approve it again.`
+      : '';
+    const stillChecking = manifest.missingHash.length
+      ? `Still checking ${manifest.missingHash.length} card${manifest.missingHash.length === 1 ? '' : 's'} — wait a few seconds and click Export changes again.\n\n`
+      : '';
+    const oosNote = '\n\nThe Out of Scope list is not part of this file; it is exported from the Out of Scope tab.';
     const stamp = new Date().toISOString().slice(0, 10);
     const fileName = `Update_${page}_changes_${stamp}.json`;
     if (rows.length === 0) {
-      alert(`Nothing to publish on ${page === 'SCH' ? 'Scheduling' : 'Clinical Review'}: no card is both approved and changed.\n\n${formatManifest(manifest)}`);
+      setNotice({ kind: 'info', text: `${stillChecking}Nothing to export on ${pageName(page)}: no card is both approved and changed.\n\n${formatManifest(manifest)}${oosNote}` });
       return;
     }
+    const names = rows.map((r) => r.Procedure);
+    const ok = window.confirm(
+      `Download ${rows.length} ${pageName(page)} card${rows.length === 1 ? '' : 's'} for SharePoint?\n\n` +
+      `${names.slice(0, 20).map((n) => `  • ${n}`).join('\n')}${names.length > 20 ? `\n  …and ${names.length - 20} more` : ''}`
+    );
+    if (!ok) return;
     downloadPrettyJson(rows, fileName);
-    alert(`${formatManifest(manifest, fileName)}\n\nUpload the file to the flow, then run scripts/verifyPublished.mjs on a fresh list export to record what was published.`);
+    setNotice({
+      kind: 'info',
+      text: `${stillChecking}${formatManifest(manifest, fileName)}${staleNote}\n\n` +
+        'Next: upload this file to the Power Automate flow that updates the Scheduling Reference list. ' +
+        'The cards keep showing "Ready to export" until the published copy is checked, so tell the portal owner once it is uploaded.' +
+        `${oosNote}\n\nFor the admin: run scripts/verifyPublished.mjs on a fresh list export to record what was published.`,
+    });
   };
 
   // "Export all (full)" — every card on the page. For emergencies and the one
@@ -1184,10 +1492,10 @@ export default function App() {
     const suffix = `_${page}`;
     const cards = dbProcedures.filter(p => p.Procedure && p.Procedure.endsWith(suffix));
     if (cards.length === 0) {
-      alert(`No ${page} procedures found in the database to export.`);
+      setNotice({ kind: 'error', text: `There are no ${pageName(page)} cards to export.` });
       return;
     }
-    if (!window.confirm(`Export ALL ${cards.length} ${page} cards?\n\nThe flow will rewrite every one of them in SharePoint. Use "Export changes" for normal publishing.`)) return;
+    if (!window.confirm(`Emergency export: ALL ${cards.length} ${pageName(page)} cards?\n\nThe flow will rewrite every one of them in SharePoint, approved or not. Use "Export changes" for normal publishing.`)) return;
     let rebuilt = 0;
     const items = [];
     for (const p of cards) {
@@ -1210,11 +1518,19 @@ export default function App() {
       });
     }
     const stamp = new Date().toISOString().slice(0, 10);
-    downloadPrettyJson(items, `Update_${page}_${stamp}.json`);
+    const fileName = `Update_${page}_${stamp}.json`;
+    downloadPrettyJson(items, fileName);
     if (rebuilt > 0) console.info(`Full export: ${rebuilt} card(s) rebuilt to refresh entity links.`);
+    setNotice({
+      kind: 'info',
+      text: `Full export downloaded: ${fileName}\n${items.length} ${pageName(page)} card${items.length === 1 ? '' : 's'}: ` +
+        `${rebuilt} rebuilt to refresh entity links, ${items.length - rebuilt} sent as stored.\n\n` +
+        'Next: upload this file to the Power Automate flow that updates the Scheduling Reference list, then tell the portal owner it is uploaded.' +
+        '\n\nFor the admin: run scripts/verifyPublished.mjs on a fresh list export to record what was published.',
+    });
   };
 
-  // Counts for the publish summary line under the Pending / Finished tabs.
+  // Counts for the publish summary line under the To review / Reviewed tabs.
   const publishSummary = useMemo(() => {
     const out = { changed: 0, ready: 0, approvalVoid: 0 };
     for (const p of dbProcedures) {
@@ -1228,6 +1544,16 @@ export default function App() {
     return out;
   }, [dbProcedures, activePage, cardHashes, publishState]);
 
+  const onCardPage = activePage === 'SCH' || activePage === 'CR';
+  const pageLabel = pageName(activePage);
+  const reviewedCount = groupedData.filter(g => reviewsDB[`${g.baseName}_${activePage}`.replace(/\//g, '-')]?.isFinished).length;
+  const toReviewCount = groupedData.length - reviewedCount;
+  const exportChangesTitle = cardExportsBlocked
+    ? notReadyTitle
+    : publishSummary.ready === 0
+      ? `No ${pageLabel} card is both approved and changed yet`
+      : `Download the ${publishSummary.ready} ${pageLabel} card(s) that are approved and changed since the last publish, for the Power Automate flow`;
+
   return (
     <div className="app-container">
       <NewProcedureModal
@@ -1238,63 +1564,94 @@ export default function App() {
       />
       <div className="header">
         <h1>Scheduling Review Portal</h1>
-        <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
-          <label
-            style={{
-              padding: '0.5rem 1rem',
-              background: 'rgba(255, 255, 255, 0.1)',
-              borderRadius: '0.5rem',
-              cursor: isUploading ? 'not-allowed' : 'pointer',
-              opacity: isUploading ? 0.6 : 1,
-              border: '1px solid rgba(255, 255, 255, 0.1)',
-              fontWeight: 600,
-              fontSize: '0.9rem'
-            }}
-          >
-            {isUploading ? 'Uploading to DB...' : '+ Upload JSON Batch'}
+        <div className="header-actions">
+          {onCardPage && (
+            <div className="header-group" role="group" aria-label={`Publish ${pageLabel} cards`}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={exportChangesJSON}
+                disabled={cardExportsBlocked || publishSummary.ready === 0}
+                title={exportChangesTitle}
+              >
+                <span aria-hidden="true">↓ </span>Export {pageLabel} changes ({cardExportsBlocked ? '…' : publishSummary.ready})
+              </button>
+              <button type="button" className="btn btn-quiet" onClick={exportCommentsToCSV} title="Download reviewer comments and Review done status for this tab as a spreadsheet (CSV)">
+                Comments CSV
+              </button>
+            </div>
+          )}
+          <details className="more-menu">
+            <summary className="btn btn-quiet">More exports</summary>
+            {/* Close the menu once an export is picked. */}
+            <div className="more-menu-list" onClick={(e) => { if (e.target.closest('button')) e.currentTarget.closest('details').open = false; }}>
+              {onCardPage && (
+                <button type="button" className="btn btn-quiet" onClick={exportPowerAutomateJSON} disabled={cardExportsBlocked} title={cardExportsBlocked ? notReadyTitle : 'Emergency only: download EVERY card on this tab; the flow rewrites all of them'}>
+                  Export ALL {pageLabel} cards (emergency)
+                </button>
+              )}
+              <button type="button" className="btn btn-quiet" onClick={() => exportForBot(false)} disabled={listNotReady} title={listNotReady ? notReadyTitle : 'Download every card + the Out of Scope list as rows for the THR Scheduling Knowledge list (what the THR Connect bot reads)'}>
+                Export for bot (all cards)
+              </button>
+              <button type="button" className="btn btn-quiet" onClick={() => exportForBot(true)} disabled={listNotReady} title={listNotReady ? notReadyTitle : 'Only the bot rows that changed since the bot list was last checked (same row shape)'}>
+                Export for bot (changes only)
+              </button>
+            </div>
+          </details>
+          <div className="header-group" role="group" aria-label="Add cards">
+            <button
+              type="button"
+              className="btn"
+              onClick={() => setShowNewModal(true)}
+              title="Create a brand-new procedure"
+              style={{ background: 'rgba(34,197,94,0.18)', border: '1px solid rgba(34,197,94,0.4)', color: '#86efac', fontWeight: 600 }}
+            >
+              + New Procedure
+            </button>
+            <button
+              type="button"
+              className="btn btn-quiet"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isUploading}
+              title="Overwrite cards in the live portal from a JSON file"
+            >
+              {isUploading ? 'Uploading…' : '+ Upload JSON Batch'}
+            </button>
             <input
+              ref={fileInputRef}
               type="file"
               accept=".json"
               onChange={handleFileUpload}
-              style={{ display: 'none' }}
+              className="visually-hidden"
+              tabIndex={-1}
+              aria-hidden="true"
               disabled={isUploading}
             />
-          </label>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => setShowNewModal(true)}
-            title="Create a brand-new procedure"
-            style={{ background: 'rgba(34,197,94,0.18)', border: '1px solid rgba(34,197,94,0.4)', color: '#86efac', fontWeight: 600 }}
-          >
-            + New Procedure
-          </button>
-          {/* These export the Scheduling or Clinical Review cards of the tab you're on,
-              so they only make sense on those two tabs. */}
-          {(activePage === 'SCH' || activePage === 'CR') && (<>
-            <button className="btn" onClick={exportCommentsToCSV} title="Export reviewer comments + finished status as CSV" style={{ background: 'rgba(255,255,255,0.08)', color: 'var(--text-primary)' }}>
-              Comments CSV
-            </button>
-            <button className="btn btn-primary" onClick={exportChangesJSON} title="Download only the cards on this tab that are approved AND changed since the last publish (with ContentHash), for the Power Automate flow">
-              ↓ Export changes
-            </button>
-            <button className="btn" onClick={exportPowerAutomateJSON} title="Emergency only: download EVERY card on this tab; the flow rewrites all of them" style={{ background: 'rgba(255,255,255,0.08)', color: 'var(--text-primary)' }}>
-              Export all (full)
-            </button>
-          </>)}
-          <button className="btn" onClick={() => exportForBot(false)} title="Download every card + the OOS list as rows for the THR Scheduling Knowledge list (what the THR Connect bot reads)" style={{ background: 'rgba(96,165,250,0.18)', border: '1px solid rgba(96,165,250,0.4)', color: '#bfdbfe', fontWeight: 600 }}>
-            ↓ Export for bot
-          </button>
-          <button className="btn" onClick={() => exportForBot(true)} title="Bot rows that changed since the last verified load only (same row shape)" style={{ background: 'rgba(96,165,250,0.08)', border: '1px solid rgba(96,165,250,0.3)', color: '#bfdbfe' }}>
-            Bot: changes only
-          </button>
+          </div>
         </div>
       </div>
 
       <p className="live-data-note" role="note">
-        <strong>These tools change the live guidance.</strong> Saving a card, ticking Done, or changing an
-        out-of-scope entry updates what every supervisor sees right away. There is no undo here; check before saving.
+        <strong>These tools change the live guidance.</strong> Saving a card, ticking Review done, or changing an
+        out-of-scope entry updates what every supervisor sees right away. Check before saving; History can bring back an earlier version.
       </p>
+
+      {browserOffline && (
+        <div className="error-banner" role="alert">
+          You&rsquo;re offline. Changes you save will wait until the connection is back — don&rsquo;t close this page.
+        </div>
+      )}
+      {isUploading && uploadSlow && (
+        <div className="notice-banner" role="status">
+          Still uploading — keep this page open.
+        </div>
+      )}
+      {notice && (
+        <div className={notice.kind === 'error' ? 'error-banner notice-text' : 'notice-banner notice-text'} role={notice.kind === 'error' ? 'alert' : 'status'}>
+          <div>{notice.text}</div>
+          <button type="button" className="btn btn-quiet" onClick={() => setNotice(null)}>Dismiss</button>
+        </div>
+      )}
 
       {connectionError && (
         <div className="error-banner" role="alert">
@@ -1302,39 +1659,34 @@ export default function App() {
         </div>
       )}
 
-      <div className="tabs" style={{ marginBottom: '1.5rem' }}>
+      <div className="tabs tabs-main" role="tablist" aria-label="Edit / Review sections" style={{ marginBottom: '1.5rem' }}>
         <TabButton
           active={activePage === 'SCH'}
           onClick={() => { setActivePage('SCH'); setActiveTab('pending'); }}
-          style={{ fontWeight: 700, fontSize: '1rem' }}
         >
           Scheduling
         </TabButton>
         <TabButton
           active={activePage === 'CR'}
           onClick={() => { setActivePage('CR'); setActiveTab('pending'); }}
-          style={{ fontWeight: 700, fontSize: '1rem' }}
         >
           Clinical Review
         </TabButton>
         <TabButton
           active={activePage === 'ENTITY_LINKS'}
           onClick={() => setActivePage('ENTITY_LINKS')}
-          style={{ fontWeight: 700, fontSize: '1rem' }}
         >
           Entity Links
         </TabButton>
         <TabButton
           active={activePage === 'OOS'}
           onClick={() => setActivePage('OOS')}
-          style={{ fontWeight: 700, fontSize: '1rem' }}
         >
           Out of Scope
         </TabButton>
         <TabButton
           active={activePage === 'HISTORY'}
           onClick={() => { setHistoryFilter(''); setActivePage('HISTORY'); }}
-          style={{ fontWeight: 700, fontSize: '1rem' }}
         >
           History
         </TabButton>
@@ -1349,14 +1701,15 @@ export default function App() {
       {activePage === 'HISTORY' && (
         <HistoryPage initialSearch={historyFilter} />
       )}
-      {activePage !== 'ENTITY_LINKS' && activePage !== 'OOS' && activePage !== 'HISTORY' && (<>
+      {onCardPage && (<>
 
-      <div style={{ display: 'flex', gap: '1rem', marginBottom: '2rem', flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', gap: '1rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
         <div style={{ position: 'relative', flex: 1, minWidth: '220px' }}>
           <input
             type="text"
             className="search-bar"
             placeholder="Filter procedures or instructions..."
+            aria-label="Filter procedures or instructions"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             style={{ marginBottom: 0, width: '100%', paddingRight: '2.75rem' }}
@@ -1375,6 +1728,7 @@ export default function App() {
         </div>
         <select
           className="search-bar"
+          aria-label="Modality"
           value={selectedModality}
           onChange={(e) => setSelectedModality(e.target.value)}
           style={{ marginBottom: 0, width: 'auto', minWidth: '150px', cursor: 'pointer' }}
@@ -1389,32 +1743,47 @@ export default function App() {
         </select>
       </div>
 
-      <div className="tabs" style={{ marginBottom: '1.5rem' }}>
+      <div className="filter-row">
+        <label>
+          <span>Publish state</span>
+          <select
+            className="search-bar"
+            value={publishFilter}
+            onChange={(e) => setPublishFilter(e.target.value)}
+            disabled={hashesPending}
+            title={hashesPending ? 'Still checking which cards changed…' : undefined}
+          >
+            {PUBLISH_FILTERS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+          </select>
+        </label>
+        <label className="filter-check">
+          <input type="checkbox" checked={onlyMismatch} onChange={(e) => setOnlyMismatch(e.target.checked)} />
+          Only exams where Scheduling and Clinical Review disagree (SCH ≠ CR: {mismatchTotal})
+        </label>
+      </div>
+
+      <div className="tabs" role="tablist" aria-label="Review status" style={{ marginBottom: '1.5rem' }}>
         <TabButton active={activeTab === 'pending'} onClick={() => setActiveTab('pending')}>
-          Pending Reviews ({groupedData.filter(g => {
-            const dbKey = `${g.baseName}_${activePage}`.replace(/\//g, '-');
-            return !reviewsDB[dbKey]?.isFinished;
-          }).length})
+          To review ({toReviewCount})
         </TabButton>
         <TabButton active={activeTab === 'finished'} onClick={() => setActiveTab('finished')}>
-          Finished ({groupedData.filter(g => {
-            const dbKey = `${g.baseName}_${activePage}`.replace(/\//g, '-');
-            return reviewsDB[dbKey]?.isFinished;
-          }).length})
+          Reviewed ({reviewedCount})
         </TabButton>
       </div>
 
-      <div style={{ marginTop: '-0.75rem', marginBottom: '1rem', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-        Publish: {publishSummary.changed} changed since publish · {publishSummary.ready} approved and ready for <strong>Export changes</strong>
+      <div style={{ marginTop: '-0.75rem', marginBottom: '1rem', color: 'var(--text-muted)', fontSize: '0.875rem' }}>
+        Publish ({pageLabel}): {publishSummary.changed} changed since publish · {publishSummary.ready} ready to export (approved, not yet verified as published)
         {publishSummary.approvalVoid > 0 && ` · ${publishSummary.approvalVoid} edited after approval`}
+        {hashesPending && ' · still checking…'}
       </div>
 
       <div className="procedure-list">
-        {displayedData.slice(0, 100).map((group, index) => {
+        {displayedData.slice(0, 100).map((group) => {
           const dbKey = `${group.baseName}_${activePage}`.replace(/\//g, '-');
+          const sibKey = `${group.baseName}_${otherPage(activePage)}`.replace(/\//g, '-');
           return (
             <ProcedureCard
-              key={`${group.baseName}-${activePage}-${index}`}
+              key={`${group.baseName}-${activePage}`}
               group={group}
               page={activePage}
               reviewData={reviewsDB[dbKey]}
@@ -1426,13 +1795,16 @@ export default function App() {
               tipSheetsBank={tipSheetsBank}
               contentHash={cardHashes[dbKey]}
               publishState={publishState[dbKey]}
+              siblingHash={cardHashes[sibKey]}
+              siblingPublishState={publishState[sibKey]}
+              mismatches={mismatchesByBase[group.baseName]}
               onApprove={approveForPublish}
             />
           );
         })}
         {displayedData.length > 100 && (
           <div style={{ textAlign: 'center', margin: '2rem 0', color: 'var(--text-muted)' }}>
-            Showing 100 of {displayedData.length} results. Please use the search bar to find more.
+            Showing 100 of {displayedData.length} results. Use the search box or filters to find more.
           </div>
         )}
         {isLoading && (
@@ -1450,16 +1822,16 @@ export default function App() {
             <div className="list-status">
               {dbProcedures.length === 0
                 ? 'The database is empty.'
-                : `No ${activePage === 'SCH' ? 'Scheduling' : 'Clinical Review'} procedures in the database yet.`}
+                : `No ${pageLabel} procedures in the database yet.`}
               {' '}Use <strong>+ Upload JSON Batch</strong> or <strong>+ New Procedure</strong> above to add {dbProcedures.length === 0 ? 'procedures' : 'one'}.
             </div>
-          ) : (searchTerm || selectedModality !== 'All') && groupedData.length > 0 ? (
+          ) : filtersActive && groupedData.length > 0 ? (
             // The filter matched, the matches are just all on the other tab —
             // don't tell the user to clear a filter that is working.
             <div className="list-status">
               {groupedData.length === 1
                 ? 'The 1 matching procedure is'
-                : `All ${groupedData.length} matching procedures are`} on the {activeTab === 'pending' ? 'Finished' : 'Pending Reviews'} tab.
+                : `All ${groupedData.length} matching procedures are`} on the {activeTab === 'pending' ? 'Reviewed' : 'To review'} tab.
               <button
                 type="button"
                 className="btn"
@@ -1469,13 +1841,13 @@ export default function App() {
                 Go there
               </button>
             </div>
-          ) : (searchTerm || selectedModality !== 'All') ? (
+          ) : filtersActive ? (
             <div className="list-status">
-              No procedures match your search or modality filter.
+              No procedures match your filters.
               <button
                 type="button"
                 className="btn"
-                onClick={() => { setSearchTerm(''); setSelectedModality('All'); }}
+                onClick={clearFilters}
                 style={{ marginLeft: '0.75rem', background: 'rgba(255,255,255,0.08)', color: 'var(--text-main)' }}
               >
                 Clear filters
@@ -1484,8 +1856,8 @@ export default function App() {
           ) : (
             <div className="list-status">
               {activeTab === 'pending'
-                ? 'Nothing pending — every procedure on this page is finished. 🎉'
-                : 'No finished procedures yet. Mark a card as Done and it will move here.'}
+                ? 'Nothing left to review — every procedure on this tab is marked Review done.'
+                : 'No reviewed procedures yet. Tick Review done on a card and it moves here.'}
             </div>
           )
         )}

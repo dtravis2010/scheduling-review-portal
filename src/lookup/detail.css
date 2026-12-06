@@ -9,8 +9,16 @@
   flex-wrap: wrap;
 }
 
-.detail-title-row h2 {
+.detail-title {
   flex: 1 1 14rem;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.6rem;
+}
+
+.detail-title h2 {
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -91,13 +99,91 @@
   margin-top: 0.6rem;
 }
 
+/* A card line ending in ":" ("Eligibility:") heads the lines after it. */
 .guidance-subhead {
-  font-size: 0.78rem;
+  font-size: 0.95rem;
   font-weight: 700;
+  color: var(--text-main);
+  margin: 0 0 0.3rem;
+}
+
+/* The card's own section labels read as small labels. */
+.guidance-subhead--label {
+  font-size: 0.78rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--text-muted);
-  margin: 0 0 0.3rem;
+}
+
+.tip-sheets {
+  margin-top: 0.6rem;
+}
+
+.tip-sheets a,
+.note-link {
+  color: #93c5fd;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.tip-sheets a:hover,
+.note-link:hover {
+  color: #bfdbfe;
+}
+
+.tip-sheets a:focus-visible,
+.note-link:focus-visible,
+.guidance-block h3:focus-visible {
+  outline: 3px solid #93c5fd;
+  outline-offset: 2px;
+}
+
+/* The chosen facility's answer: where else it's offered, the Clinical Review
+   card's note, and a warning when the two cards disagree. */
+.facility-answer p + p {
+  margin-top: 0.35rem;
+  font-weight: 400;
+}
+
+.facility-answer-alt {
+  overflow-wrap: anywhere;
+}
+
+.cr-note {
+  color: var(--text-main);
+}
+
+.cr-note--row {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.9em;
+}
+
+/* One-line availability answer near the top, with a jump to the details. */
+.avail-top {
+  margin-bottom: 1rem;
+  color: var(--text-muted);
+  font-size: 0.95rem;
+}
+
+.avail-top-link {
+  white-space: nowrap;
+  min-height: 1.5rem;
+}
+
+.facility-table tr.is-selected th {
+  box-shadow: inset 3px 0 0 #93c5fd;
+  padding-left: 0.6rem;
+}
+
+.selected-tag {
+  font-size: 0.85em;
+  color: #bfdbfe;
+  font-weight: 600;
+}
+
+.print-only {
+  display: none;
 }
 
 /* Availability summary: headline, then the exceptions. */
@@ -152,11 +238,22 @@
   min-width: 0;
 }
 
+/* Phones: the badge sits on its own short line above the text, not squeezed. */
+@media (max-width: 560px) {
+  .avail-summary-list li {
+    gap: 0.2rem;
+  }
+
+  .avail-summary-list li > span:last-child {
+    flex-basis: 100%;
+  }
+}
+
 .facility-details summary {
   cursor: pointer;
   font-weight: 600;
   color: #bfdbfe;
-  padding: 0.35rem 0;
+  padding: 0.6rem 0;
 }
 
 .facility-details[open] summary {
@@ -240,24 +337,77 @@
   .facility-table tr {
     break-inside: avoid;
   }
+
+  /* Keep headings with what follows them. */
+  h2,
+  h3,
+  h4,
+  summary {
+    break-after: avoid;
+  }
+
+  .guidance-block {
+    break-inside: auto;
+  }
+
+  .avail-top-link,
+  .note-link [aria-hidden='true'] {
+    display: none;
+  }
+
+  .print-only {
+    display: block;
+  }
+
+  .print-stamp {
+    margin-top: 1rem;
+    font-size: 0.8rem;
+    color: #000 !important;
+  }
+
+  .selected-tag,
+  .cr-note,
+  .tip-sheets a,
+  .note-link {
+    color: #000 !important;
+  }
 }
 
-/* The Clinical Review card's Performs answer differs from the Scheduling card's. */
+/* The Clinical Review card's Performs answer differs from the Scheduling
+   card's in a way that changes the booking. */
 .cr-differs {
   display: block;
   margin-top: 0.25rem;
   color: #fde68a;
   font-size: 0.9em;
 }
-.cr-differs-summary {
-  margin: 0.75rem 0 0;
-  padding: 0.6rem 0.85rem;
-  border-left: 4px solid #facc15;
-  border-radius: 0.4rem;
-  background: rgba(250, 204, 21, 0.1);
-  color: #fde68a;
-  line-height: 1.45;
+
+.cr-differs--info {
+  color: #bfdbfe;
 }
+
+.cr-conflict {
+  padding: 0.45rem 0.7rem;
+  border-left: 4px solid #facc15;
+  border-radius: 0.3rem;
+  background: rgba(250, 204, 21, 0.1);
+}
+
+.cr-conflict .cr-differs {
+  margin-top: 0;
+  font-size: 1em;
+  font-weight: 600;
+}
+
+.cr-conflict:has(.cr-differs--info) {
+  border-left-color: #93c5fd;
+  background: rgba(59, 130, 246, 0.1);
+}
+
 @media print {
-  .cr-differs, .cr-differs-summary { color: #000 !important; background: none !important; }
+  .cr-differs,
+  .cr-conflict {
+    color: #000 !important;
+    background: none !important;
+  }
 }

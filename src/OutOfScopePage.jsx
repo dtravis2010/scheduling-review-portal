@@ -8,7 +8,7 @@
 // Scheduling_x0020_Instructions HTML is a card grouping the procedures by
 // modality. Replaces the old pattern of one OOS-flagged card per procedure.
 
-import React, { useMemo, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 import { auditedSet, auditedDelete } from './audit';
 import { toDocId, isValidDocId } from './docIds';
 import { OOS_MODALITY_NAME } from './modalities';
@@ -21,12 +21,16 @@ const MODALITY_MAP = OOS_MODALITY_NAME;
 
 const docKey = (name) => toDocId(name.trim());
 
+// Read by screen readers, not shown.
+const srOnly = { position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0 };
+
 export default function OutOfScopePage({ oosProcedures }) {
   const [newName, setNewName] = useState('');
   const [newModality, setNewModality] = useState(1);
   const [addError, setAddError] = useState('');
   const [adding, setAdding] = useState(false);
   const [savedKey, setSavedKey] = useState(null); // doc key that just saved — flashes "Saved ✓"
+  const fieldId = useId();
 
   // Single alphabetized list — modality is just metadata shown as a column.
   const sorted = useMemo(() => {
@@ -137,16 +141,20 @@ export default function OutOfScopePage({ oosProcedures }) {
 
   // ─── styles (mirrors EntityLinksPage) ─────────────────────────────────
   const containerStyle = {
-    padding: '24px 36px',
+    padding: '24px clamp(12px, 4vw, 36px)',
     color: 'var(--text-primary, #f1f5f9)',
     fontFamily: 'Segoe UI, Arial, sans-serif',
   };
   const headerStyle = { fontSize: '20px', fontWeight: 800, color: 'var(--text-primary, #f1f5f9)', marginBottom: '6px' };
   const subStyle = { fontSize: '13px', color: 'var(--text-muted, #94a3b8)', marginBottom: '20px', maxWidth: '720px', lineHeight: 1.5 };
+  // Scrolls sideways on narrow screens instead of squeezing the columns.
+  const tableWrapStyle = {
+    maxWidth: '900px', overflowX: 'auto',
+    border: '1px solid rgba(255,255,255,0.08)', borderRadius: '8px',
+  };
   const tableStyle = {
-    width: '100%', maxWidth: '900px', borderCollapse: 'collapse',
-    background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)',
-    borderRadius: '8px', overflow: 'hidden',
+    width: '100%', minWidth: '560px', borderCollapse: 'collapse',
+    background: 'rgba(255,255,255,0.04)',
   };
   const thStyle = {
     textAlign: 'left', padding: '10px 14px', background: 'rgba(0,51,102,0.4)',
@@ -184,16 +192,21 @@ export default function OutOfScopePage({ oosProcedures }) {
         border: '1px solid rgba(255,255,255,0.08)', borderRadius: '6px', maxWidth: '720px',
         flexWrap: 'wrap',
       }}>
-        <span style={{ fontSize: '12px', color: 'var(--text-muted, #94a3b8)', textTransform: 'uppercase', letterSpacing: '1px' }}>Add procedure</span>
+        <label htmlFor={`${fieldId}-name`} style={{ fontSize: '12px', color: 'var(--text-muted, #94a3b8)', textTransform: 'uppercase', letterSpacing: '1px' }}>Procedure name</label>
         <input
+          id={`${fieldId}-name`}
           type="text"
-          placeholder="PROCEDURE NAME (no _SCH/_CR)"
+          aria-invalid={addError ? true : undefined}
+          aria-describedby={addError ? `${fieldId}-err` : undefined}
+          placeholder="Exam name, without _SCH or _CR"
           value={newName}
           onChange={(e) => setNewName(e.target.value.toUpperCase())}
           onKeyDown={(e) => { if (e.key === 'Enter') addProcedure(); }}
-          style={{ ...inputStyle, width: '320px', textTransform: 'uppercase' }}
+          style={{ ...inputStyle, width: 'min(100%, 320px)', textTransform: 'uppercase' }}
         />
+        <label htmlFor={`${fieldId}-modality`} style={{ fontSize: '12px', color: 'var(--text-muted, #94a3b8)', textTransform: 'uppercase', letterSpacing: '1px' }}>Modality</label>
         <select
+          id={`${fieldId}-modality`}
           value={newModality}
           onChange={(e) => setNewModality(e.target.value)}
           style={selectStyle}
@@ -207,9 +220,9 @@ export default function OutOfScopePage({ oosProcedures }) {
           disabled={adding || !newName.trim()}
           style={btnStyle('#009543', adding || !newName.trim())}
         >
-          {adding ? 'Adding…' : '+ Add'}
+          {adding ? 'Adding…' : '+ Add procedure'}
         </button>
-        {addError && <span style={{ color: '#fca5a5', fontSize: '12px' }}>{addError}</span>}
+        {addError && <span id={`${fieldId}-err`} role="alert" style={{ color: '#fca5a5', fontSize: '12px' }}>{addError}</span>}
       </div>
 
       {/* Export button */}
@@ -224,12 +237,13 @@ export default function OutOfScopePage({ oosProcedures }) {
       </div>
 
       {/* Single alphabetized table */}
+      <div style={tableWrapStyle}>
       <table style={tableStyle}>
         <thead>
           <tr>
             <th style={thStyle}>Procedure</th>
             <th style={{ ...thStyle, width: '180px' }}>Modality</th>
-            <th style={{ ...thStyle, width: '120px' }}></th>
+            <th style={{ ...thStyle, width: '120px' }}><span style={srOnly}>Actions</span></th>
           </tr>
         </thead>
         <tbody>
@@ -237,13 +251,14 @@ export default function OutOfScopePage({ oosProcedures }) {
             const key = docKey(p.name);
             return (
               <tr key={key}>
-                <td style={{ ...tdStyle, fontWeight: 600 }}>{p.name}</td>
+                <td style={{ ...tdStyle, fontWeight: 600, overflowWrap: 'anywhere' }}>{p.name}</td>
                 <td style={tdStyle}>
                   <select
                     value={p.modalityId || 1}
                     onChange={(e) => updateModality(key, e.target.value, p.name)}
                     style={{ ...selectStyle, minWidth: '160px' }}
-                    title="Change modality (saves on change)"
+                    aria-label={`Modality for ${p.name}`}
+                    title="Change modality (saves as soon as you pick)"
                   >
                     {Object.entries(MODALITY_MAP).map(([id, label]) => (
                       <option key={id} value={id}>{label}</option>
@@ -255,6 +270,8 @@ export default function OutOfScopePage({ oosProcedures }) {
                 </td>
                 <td style={{ ...tdStyle, textAlign: 'right' }}>
                   <button
+                    type="button"
+                    aria-label={`Remove ${p.name} from the Out of Scope list`}
                     onClick={() => removeProcedure(key, p.name)}
                     style={btnStyle('rgba(220,38,38,0.7)', false)}
                     title={`Remove ${p.name} from OOS list`}
@@ -274,6 +291,7 @@ export default function OutOfScopePage({ oosProcedures }) {
           )}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }
