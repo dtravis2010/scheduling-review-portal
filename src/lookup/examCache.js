@@ -6,7 +6,10 @@
 // access is guarded and anything that doesn't look like a saved exam list is
 // ignored. Bump the version in the key when the record shape changes in a way
 // older saved lists can't be shown with.
-export const CACHE_KEY = 'findExam.liveExams.v1';
+// v2: facilities carry crNote / noteUrl; exams carry tipSheets / epicOrderables,
+// and clinicalReview holds only the card's notes.
+export const CACHE_KEY = 'findExam.liveExams.v2';
+const OLD_KEYS = ['findExam.liveExams.v1'];
 
 // A saved list younger than this is used as is, with no Firestore reads.
 export const FRESH_MS = 30 * 60 * 1000;
@@ -32,6 +35,12 @@ export const readExamCache = () => {
 // fetches again.
 export const writeExamCache = (exams, savedAt = Date.now()) => {
   try {
+    // Older saved lists are never read again; free their space first.
+    for (const key of OLD_KEYS) window.localStorage.removeItem(key);
+  } catch {
+    // Storage is blocked; the write below fails the same way.
+  }
+  try {
     window.localStorage.setItem(CACHE_KEY, JSON.stringify({ exams, savedAt }));
     return true;
   } catch {
@@ -47,3 +56,7 @@ export const writeExamCache = (exams, savedAt = Date.now()) => {
 
 // A saved time in the future (clock changed) counts as stale, not fresh.
 export const isFresh = (savedAt, now = Date.now()) => now >= savedAt && now - savedAt < FRESH_MS;
+
+// Over a day old: the page says so plainly (the list may be missing changes).
+export const OLD_MS = 24 * 60 * 60 * 1000;
+export const isOld = (savedAt, now = Date.now()) => now - savedAt > OLD_MS;

@@ -22,9 +22,13 @@
 //     card word like "IMPEDENCE" found by "impedance"), and one missing
 //     letter in 4-letter words ("lowr", "mamo"). Typo matches rank below
 //     every correctly spelled match.
-//   - Filler words ("scan", "exam", "study", "test", "imaging") and order
-//     modifiers ("w", "wo", "contrast", "left", "rt", "bilateral") may be left
-//     unmatched as long as the other words match.
+//   - Filler words ("scan", "exam", "study", "test", "imaging", "protocol")
+//     and order modifiers ("w", "wo", "contrast", "left", "rt", "bilateral")
+//     may be left unmatched as long as the other words match.
+//   - "nm" / "nuclear" and "pet" may be left unmatched on an exam of that type
+//     ("nm hida" finds HEPATOBILIARY SCAN (HIDA), an NM card).
+//   - Accents and pasted characters are folded ("ÇT héad", full-width letters,
+//     zero-width spaces), so text pasted from Epic or email still matches.
 //
 // Protocol safety rule: a special protocol (kind 'protocol') is only found when
 // the query contains at least one word that belongs to the protocol and NOT to
@@ -39,7 +43,7 @@ const STOP_WORDS = new Set(['and', 'or', 'of', 'the', 'a', 'an', 'with', 'for'])
 
 // Words that describe the kind of request rather than the exam. They are
 // optional: "ct head scan" still finds CT Head.
-const FILLER_WORDS = new Set(['scan', 'scans', 'exam', 'exams', 'study', 'studies', 'test', 'imaging', 'procedure']);
+const FILLER_WORDS = new Set(['scan', 'scans', 'exam', 'exams', 'study', 'studies', 'test', 'imaging', 'procedure', 'protocol']);
 
 // Each group lists spellings that mean the same thing; the first is the
 // spelled-out form (used by liveExams.js to show readable wording).
@@ -70,11 +74,17 @@ const SYNONYM_GROUPS = [
   ['arterial', 'art', 'artery', 'arteries'],
   ['vascular', 'vasc'],
   ['screening', 'scrn', 'screen'],
-  ['diagnostic', 'diag'],
+  ['diagnostic', 'diag', 'dx'],
   ['pregnancy', 'preg', 'pregnant'],
   ['function', 'funct', 'functional'],
   ['chest', 'thorax'],
   ['kidney', 'renal'],
+  ['transvaginal', 'tv', 'transvag', 'endovaginal'],
+  ['scrotum', 'scrotal'],
+  ['testicle', 'testicular', 'testis', 'testes'],
+  ['esophagus', 'esophagram', 'esophagogram'],
+  ['gallbladder', 'gb'],
+  ['dexa', 'dxa'],
 ];
 
 const CANONICAL = new Map(SYNONYM_GROUPS.flatMap((group) => group.map((w) => [w, group[0]])));
@@ -85,15 +95,23 @@ export const spellOut = (word) => CANONICAL.get(String(word).toLowerCase()) || w
 
 const LOWER_EXT = [['lower', 'extremity']];
 const UPPER_EXT = [['upper', 'extremity']];
+// "le" / "leg" also find an extremity card that names no side, as long as it
+// isn't the other limb (US DOP VEIN EXT BIL covers legs). A word starting with
+// "!" must NOT be in the field.
+const LOWER_EXT_ANY = [...LOWER_EXT, ['extremity', '!upper']];
+const UPPER_EXT_ANY = [...UPPER_EXT, ['extremity', '!lower']];
 
 // A typed body part or shorthand also finds a field that has ALL the words of
 // one of its alternatives (compared by spelled-out form). Used for typed words
 // only, and ranked below a direct word match.
 const CONCEPTS = new Map([
-  ...['knee', 'hip', 'ankle', 'foot', 'feet', 'leg', 'thigh', 'femur', 'tibia', 'fibula', 'calf', 'toe', 'heel']
+  ...['knee', 'hip', 'ankle', 'foot', 'feet', 'thigh', 'femur', 'tibia', 'fibula', 'calf', 'toe', 'heel']
     .map((w) => [w, LOWER_EXT]),
-  ...['shoulder', 'elbow', 'wrist', 'hand', 'arm', 'forearm', 'finger', 'humerus', 'thumb']
+  ...['shoulder', 'elbow', 'wrist', 'hand', 'forearm', 'finger', 'humerus', 'thumb']
     .map((w) => [w, UPPER_EXT]),
+  // le / lle / rle / ble = (left, right, both) lower extremity; same for ue.
+  ...['leg', 'le', 'lle', 'rle', 'ble'].map((w) => [w, LOWER_EXT_ANY]),
+  ...['arm', 'ue', 'lue', 'rue', 'bue'].map((w) => [w, UPPER_EXT_ANY]),
   ['head', [['brain']]],
   ['brain', [['head']]],
   ['ap', [['abdomen', 'pelvis']]],
@@ -101,6 +119,14 @@ const CONCEPTS = new Map([
   ['pe', [['cta', 'chest']]],
   ['dvt', [['venous', 'doppler'], ['venous', 'ultrasound']]],
   ['cac', [['calcium', 'score']]],
+  // Right upper quadrant ultrasound is booked as a gallbladder or limited abdomen.
+  ['ruq', [['gallbladder'], ['abdomen', 'limited']]],
+  ['ldct', [['lung', 'screening']]],
+  // Kidney stone / KUB: the CT A/P card says to schedule CT A/P (WO).
+  ['kub', [['ct', 'abdomen', 'pelvis', '!chest']]],
+  ['stone', [['ct', 'abdomen', 'pelvis', '!chest']]],
+  ['sbft', [['small', 'bowel']]],
+  ['vcug', [['cystourethrogram', 'voiding']]],
 ]);
 
 // Multi-word phrases written as one idea, rewritten before splitting into words.
@@ -114,15 +140,30 @@ const PHRASES = [
   [/\bcat scan\b/g, ' ct '],
   [/\bct[\s-]?angio(gram|graphy)?\b/g, ' cta '],
   [/\bmri?[\s-]?angio(gram|graphy)?\b/g, ' mra '],
-  [/\bpet[\s/-]?ct\b/g, ' pet ct '],
+  // PET/CT is booked as a PET exam.
+  [/\bpet[\s/-]?ct\b/g, ' pet '],
+  [/\bcxr\b/g, ' xray chest '],
+  [/\blow[\s-]?dose(?:[\s-]?ct)?\b/g, ' ldct '],
+  [/\bkidney stones?\b/g, ' stone '],
+  [/\bbonescan\b/g, ' bone scan '],
+  [/\btvus\b/g, ' transvaginal ultrasound '],
   [/\bpulmonary embol(ism|us|i)\b/g, ' pe '],
   [/\bl[\s-]?spine\b/g, ' lumbar spine '],
   [/\bc[\s-]?spine\b/g, ' cervical spine '],
   [/\bt[\s-]?spine\b/g, ' thoracic spine '],
 ];
 
+// Accents and pasted characters: "ÇT héad" -> "ct head"; full-width letters and
+// ligatures fold to plain ones; zero-width spaces and soft hyphens are dropped.
+export const foldText = (text) =>
+  String(text || '')
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .replace(/[\u00AD\u200B-\u200D\u2060\uFEFF]/g, '')
+    .toLowerCase();
+
 export const tokenize = (text) => {
-  let s = String(text || '').toLowerCase();
+  let s = foldText(text);
   for (const [re, to] of PHRASES) s = s.replace(re, to);
   return s.split(/[^a-z0-9]+/).filter((t) => t && !STOP_WORDS.has(t));
 };
@@ -201,7 +242,8 @@ const wordInField = (queryWord, info) => {
   const qForms = formsOf(queryWord);
   if (info.words.some((forms) => qForms.some((q) => forms.some((f) => prefixMatch(q, f))))) return 'exact';
   const alternatives = CONCEPTS.get(singular(queryWord)) || CONCEPTS.get(queryWord);
-  if (alternatives?.some((words) => words.every((w) => info.all.has(w)))) return 'concept';
+  const has = (w) => (w.startsWith('!') ? !info.all.has(w.slice(1)) : info.all.has(w));
+  if (alternatives?.some((words) => words.every(has))) return 'concept';
   const typed = [queryWord, singular(queryWord)];
   if (info.typo.some((forms) => forms.some((f) => typed.some((q) => typoMatch(q, f))))) return 'typo';
   return null;
@@ -302,9 +344,28 @@ const hasDistinctiveWord = (queryWords, exam, byId) => {
   );
 };
 
+// "nm" / "pet" typed for an exam of that type that doesn't say so in its own
+// wording ("nm hida" -> HEPATOBILIARY SCAN (HIDA), category NM) may be left out.
+const IMPLIED_BY_CATEGORY = { NM: 'nuclear', PET: 'pet' };
+const withoutImpliedModality = (queryWords, exam) => {
+  const implied = IMPLIED_BY_CATEGORY[exam.category];
+  if (!implied || queryWords.length < 2) return queryWords;
+  const fields = [exam.name, ...(exam.aliases || []), ...(exam.orderables || [])].map(fieldInfo);
+  const kept = queryWords.filter((q) => keyOf(q) !== implied || fields.some((info) => wordInField(q, info)));
+  return kept.length ? kept : queryWords;
+};
+
+// Words typed in the search box, as compared. A PE study is a CTA, so "ct chest
+// pe" also finds CTA CHEST ("ct" alone is a whole word and misses "cta").
+export const queryWordsOf = (query) => {
+  const words = tokenize(query);
+  return words.includes('pe') ? words.map((w) => (w === 'ct' ? 'cta' : w)) : words;
+};
+
 // Best match for one exam, or null. `typo: true` marks a match that needed a
 // typo to be forgiven.
-export const matchExam = (exam, queryWords, byId) => {
+export const matchExam = (exam, typedWords, byId) => {
+  const queryWords = withoutImpliedModality(typedWords, exam);
   const isProtocol = exam.kind === 'protocol';
   if (isProtocol && !hasDistinctiveWord(queryWords, exam, byId)) return null;
 
@@ -342,7 +403,7 @@ const isOffered = (exam, facilityId) =>
 //   notOfferedAtFacility: matches hidden by the facility filter
 export const searchExams = (exams, { query = '', facilityId = '', category = '' } = {}) => {
   const byId = new Map(exams.map((e) => [e.id, e]));
-  const queryWords = tokenize(query);
+  const queryWords = queryWordsOf(query);
 
   let matches;
   if (queryWords.length === 0) {

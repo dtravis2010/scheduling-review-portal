@@ -167,3 +167,86 @@ describe('live exam list cache', () => {
     await waitFor(() => expect(getDocs).not.toHaveBeenCalled());
   });
 });
+
+const fail = (code) => Object.assign(new Error(code), { code });
+const fire = (target, type) => act(() => { target.dispatchEvent(new Event(type)); });
+
+describe('keeping an open tab up to date', () => {
+  it('a list that goes stale while the tab is open is read again when the tab is looked at again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    save(5 * 60 * 1000);
+    serveFixture();
+    show();
+    expect(screen.getByText('MRI BRAIN (saved copy)')).toBeInTheDocument();
+    // Still fresh: focusing the tab reads nothing.
+    fire(window, 'focus');
+    fire(document, 'visibilitychange');
+    expect(getDocs).not.toHaveBeenCalled();
+    // Half an hour later the same list is stale: looking at the tab reads once.
+    vi.setSystemTime(Date.now() + FRESH_MS);
+    fire(document, 'visibilitychange');
+    expect(await screen.findByText('MRI BRAIN')).toBeInTheDocument();
+    expect(getDocs).toHaveBeenCalledTimes(2);
+    // Fresh again, so another focus reads nothing more.
+    fire(window, 'focus');
+    expect(getDocs).toHaveBeenCalledTimes(2);
+  });
+
+  it('tries again when the connection comes back after a failed read', async () => {
+    save(FRESH_MS * 3);
+    getDocs.mockRejectedValue(fail('unavailable'));
+    show();
+    expect(await screen.findByRole('alert')).toHaveTextContent('couldn’t check for updates');
+    serveFixture();
+    fire(window, 'online');
+    expect(await screen.findByText('MRI BRAIN')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('a list over a day old that could not be updated says when it was last updated', async () => {
+    save(3 * 24 * 60 * 60 * 1000);
+    getDocs.mockRejectedValue(fail('unavailable'));
+    show();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/This list was last updated on \w{3} \d{1,2} and may be missing recent changes/);
+    expect(alert).toHaveTextContent('Check with your supervisor before scheduling anything unusual');
+  });
+});
+
+describe('why the guidance could not be loaded', () => {
+  it('a connection problem asks to check the internet', async () => {
+    getDocs.mockRejectedValue(fail('unavailable'));
+    show();
+    expect(await screen.findByText('We couldn’t load the exam guidance')).toBeInTheDocument();
+    expect(screen.getByText(/connected to the internet/)).toBeInTheDocument();
+    expect(screen.getByText(/Scheduling Reference list in SharePoint/)).toBeInTheDocument();
+  });
+
+  it('anything else (for example no permission) is not blamed on the internet', async () => {
+    getDocs.mockRejectedValue(fail('permission-denied'));
+    show();
+    expect(await screen.findByText(/problem on our side\. Tell your supervisor/)).toBeInTheDocument();
+    expect(screen.queryByText(/connected to the internet/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Scheduling Reference list in SharePoint/)).toBeInTheDocument();
+  });
+
+  it('a saved list that could not be updated because of a problem on our side says so', async () => {
+    save(FRESH_MS * 3);
+    getDocs.mockRejectedValue(fail('permission-denied'));
+    show();
+    expect(await screen.findByRole('alert')).toHaveTextContent('problem on our side');
+  });
+});
+
+describe('saved list versions', () => {
+  it('a list saved in the older shape is not used, and its space is freed on the next save', async () => {
+    localStorage.setItem('findExam.liveExams.v1', JSON.stringify({ exams: savedExams(), savedAt: Date.now() }));
+    serveFixture();
+    show();
+    expect(await screen.findByText('MRI BRAIN')).toBeInTheDocument();
+    expect(getDocs).toHaveBeenCalledTimes(2);
+    expect(localStorage.getItem('findExam.liveExams.v1')).toBeNull();
+    expect(CACHE_KEY).toBe('findExam.liveExams.v2');
+  });
+});
+

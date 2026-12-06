@@ -390,3 +390,94 @@ test('real cards: typos both ways (query or card misspelled)', () => {
   assert.equal(topCard('thoracentesis'), 'US THORANCENTESIS');
   assert.equal(topCard('esophageal impedance'), 'ESOPHAGEAL IMPEDENCE');
 });
+
+// --- Shorthand schedulers type (names and order names as on the real cards) ---
+const SHORTHAND_CARDS = [
+  card('US GALLBLADDER', { category: 'US General' }),
+  card('US ABDOMEN COMPLETE', { category: 'US General', orderables: ['US ABDOMEN', 'US ABDOMEN LIMITED'] }),
+  card('MAMMOGRAM - DIAGNOSTIC', { category: 'Mammo/Breast' }),
+  card('MAMMOGRAM - SCREENING', { category: 'Mammo/Breast' }),
+  card('US DOP VEIN EXT BIL', { category: 'US Vascular', orderables: ['US DOPLR VEIN EXT BILAT', 'US DOPLR VEIN EXT UNI LT'] }),
+  card('US DOPPLER ART EXT UPPER', { category: 'US Vascular' }),
+  card('US TRANSVAGINAL', { category: 'US General', orderables: ['US TRANSVAGINAL NON OB'] }),
+  card('US SCROTUM/TESTICLE', { category: 'US General', orderables: ['US SCROTUM / TESTICLE'] }),
+  card('GI ESOPHAGUS', { category: 'Fluoro/GI', orderables: ['GI ESOPHAGUS BARIUM SWALLOW'] }),
+  card('HEPATOBILIARY SCAN (HIDA)', { category: 'NM', outOfScope: true }),
+  card('THYROID UPTAKE', { category: 'NM', outOfScope: true }),
+  card('US THYROID OR NECK', { category: 'US General' }),
+  card('PET SCAN', { category: 'PET', outOfScope: true }),
+  card('CT CHEST', { category: 'CT' }),
+  card('CTA CHEST', { category: 'CTA', orderables: ['CTA CHEST W/WO CONT'] }),
+  card('CT THORAX LUNG SCREEN', { category: 'CT', orderables: ['CT LOW DOSE LUNG SCREEN WO CONT'] }),
+  card('CT ABDOMEN & PELVIS', { category: 'CT' }),
+  card('CT CHEST ABDOMEN & PELVIS', { category: 'CT' }),
+  card('CT HEAD', { category: 'CT' }),
+  card('BONE SCAN (NM)', { category: 'NM', outOfScope: true }),
+  card('GU CYSTOURETHROGRAM VOIDING', { category: 'Fluoro/GI' }),
+  card('GI SMALL BOWEL SERIES', { category: 'Fluoro/GI' }),
+  card('DEXA (BONE DENSITY)', { category: 'DEXA' }),
+];
+const short = (query) => searchExams(SHORTHAND_CARDS, { query }).results.map((r) => r.exam.name);
+
+test('shorthand finds the card it is booked as', () => {
+  const cases = {
+    'ruq us': 'US GALLBLADDER',
+    'us ruq': 'US GALLBLADDER',
+    'dx mammo': 'MAMMOGRAM - DIAGNOSTIC',
+    'le venous': 'US DOP VEIN EXT BIL',
+    'venous doppler legs': 'US DOP VEIN EXT BIL',
+    'lle venous doppler': 'US DOP VEIN EXT BIL',
+    'tv us': 'US TRANSVAGINAL',
+    tvus: 'US TRANSVAGINAL',
+    'scrotal us': 'US SCROTUM/TESTICLE',
+    'testicular ultrasound': 'US SCROTUM/TESTICLE',
+    esophagram: 'GI ESOPHAGUS',
+    'nm hida': 'HEPATOBILIARY SCAN (HIDA)',
+    'pet ct': 'PET SCAN',
+    'pet/ct': 'PET SCAN',
+    'ct chest pe': 'CTA CHEST',
+    'ct pe': 'CTA CHEST',
+    ldct: 'CT THORAX LUNG SCREEN',
+    'low dose ct chest': 'CT THORAX LUNG SCREEN',
+    'ct kub': 'CT ABDOMEN & PELVIS',
+    'kidney stone': 'CT ABDOMEN & PELVIS',
+    'stone protocol': 'CT ABDOMEN & PELVIS',
+    bonescan: 'BONE SCAN (NM)',
+    'nm bone scan': 'BONE SCAN (NM)',
+    vcug: 'GU CYSTOURETHROGRAM VOIDING',
+    sbft: 'GI SMALL BOWEL SERIES',
+    dxa: 'DEXA (BONE DENSITY)',
+    'gb us': 'US GALLBLADDER',
+  };
+  for (const [q, name] of Object.entries(cases)) assert.equal(short(q)[0], name, q);
+  // RUQ also offers the limited abdomen, below the gallbladder.
+  assert.deepEqual(short('ruq us'), ['US GALLBLADDER', 'US ABDOMEN COMPLETE']);
+});
+
+test('shorthand stays narrow', () => {
+  // Leg wording never finds an arm card, and the reverse.
+  assert.ok(!short('le venous').includes('US DOPPLER ART EXT UPPER'));
+  assert.deepEqual(short('ue arterial'), ['US DOPPLER ART EXT UPPER']);
+  // Kidney stone is the CT A/P, not the CT chest/abdomen/pelvis.
+  assert.deepEqual(short('ct kub'), ['CT ABDOMEN & PELVIS']);
+  // "nm" is only left out on a nuclear medicine card: no US thyroid for "nm thyroid".
+  assert.deepEqual(short('nm thyroid'), ['THYROID UPTAKE']);
+  // "ct" without PE wording still never means CTA.
+  assert.ok(!short('ct chest').includes('CTA CHEST'));
+  // No X-ray cards: chest X-ray shorthand finds nothing rather than a CT.
+  assert.deepEqual(short('cxr'), []);
+  assert.deepEqual(short('chest xray'), []);
+});
+
+test('shorthand never makes a protocol distinctive', () => {
+  for (const q of ['le', 'leg', 'ct leg', 'ct le', 'ct kub', 'stone protocol', 'ct ext lower protocol']) {
+    assert.ok(!cardNames(q).some((n) => /MAKO|PROPHECY/.test(n)), `${q} must not match a protocol`);
+  }
+});
+
+test('accented and pasted characters match', () => {
+  for (const q of ['ÇT héad', 'ＣＴ　ＨＥＡＤ', 'ct he​ad', 'ct head', 'CT HE­AD']) {
+    assert.equal(short(q)[0], 'CT HEAD', JSON.stringify(q));
+  }
+  assert.deepEqual(tokenize('Mammogram – Diagnóstico'), ['mammogram', 'diagnostico']);
+});

@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'vitest';
 import fixture from './test/liveCards.fixture.json';
 import {
-  cardsToExams, categoriesFor, FACILITY_NAMES, LIVE_CATEGORIES, LIVE_FACILITIES, rowToExam, TRANSFER_NOTE,
+  cardsToExams, categoriesFor, FACILITY_NAMES, LIVE_CATEGORIES, LIVE_FACILITIES, rowToExam, structureText, TRANSFER_NOTE,
 } from './liveExams';
 import { searchExams } from './search';
 import { buildBotPayload, CODES, mapCode } from '../botExport';
@@ -143,7 +143,7 @@ describe('facility exceptions', () => {
       EntityExceptions: 'THPPIC: NOT OFFERED -> Not offered at this location- schedule at THP',
     }));
     expect(at(exam, 'THPPIC')).toEqual({
-      facilityId: 'THPPIC', availability: 'no', note: 'Not offered at this location- schedule at THP',
+      facilityId: 'THPPIC', availability: 'no', note: 'Not offered at this location- schedule at THP', crNote: '', noteUrl: '',
     });
   });
 
@@ -155,8 +155,8 @@ describe('facility exceptions', () => {
         'THK: ENTITY SCHEDULES - Structural heart clinic -> transfer to entity schedulers',
       ].join('\n'),
     }));
-    expect(at(exam, 'THD')).toEqual({ facilityId: 'THD', availability: 'transfer', note: TRANSFER_NOTE });
-    expect(at(exam, 'THK')).toEqual({ facilityId: 'THK', availability: 'transfer', note: `${TRANSFER_NOTE} Structural heart clinic` });
+    expect(at(exam, 'THD')).toEqual({ facilityId: 'THD', availability: 'transfer', note: TRANSFER_NOTE, crNote: '', noteUrl: '' });
+    expect(at(exam, 'THK')).toEqual({ facilityId: 'THK', availability: 'transfer', note: `${TRANSFER_NOTE} Structural heart clinic`, crNote: '', noteUrl: '' });
     // Listed (not hidden) when that facility is picked: the supervisor needs the page to transfer.
     expect(searchExams([exam], { query: 'ct test', facilityId: 'THD' }).results).toHaveLength(1);
     expect(searchExams([exam], { query: 'ct test', facilityId: 'THB' }).notOfferedAtFacility).toHaveLength(1);
@@ -170,10 +170,10 @@ describe('facility exceptions', () => {
         'THK: RESTRICTED - **There are No Age Limits at THK**',
       ].join('\n'),
     }));
-    expect(at(exam, 'THSW')).toEqual({ facilityId: 'THSW', availability: 'yes', note: 'THSW does not image patients under 16 years of age.' });
-    expect(at(exam, 'THK')).toEqual({ facilityId: 'THK', availability: 'yes', note: 'There are No Age Limits at THK' });
-    expect(at(exam, 'THA')).toEqual({ facilityId: 'THA', availability: 'yes', note: '' });
-    expect(at(exam, 'THB')).toEqual({ facilityId: 'THB', availability: 'no', note: '' });
+    expect(at(exam, 'THSW')).toEqual({ facilityId: 'THSW', availability: 'yes', note: 'THSW does not image patients under 16 years of age.', crNote: '', noteUrl: '' });
+    expect(at(exam, 'THK')).toEqual({ facilityId: 'THK', availability: 'yes', note: 'There are No Age Limits at THK', crNote: '', noteUrl: '' });
+    expect(at(exam, 'THA')).toEqual({ facilityId: 'THA', availability: 'yes', note: '', crNote: '', noteUrl: '' });
+    expect(at(exam, 'THB')).toEqual({ facilityId: 'THB', availability: 'no', note: '', crNote: '', noteUrl: '' });
   });
 
   test('out-of-scope records are a transfer everywhere and are marked', () => {
@@ -254,5 +254,136 @@ describe('Scheduling vs Clinical Review Performs answers', () => {
   test('cards that agree carry no flag', () => {
     const ext = cardsToExams(fixture).find((e) => e.name === 'CT EXT LOWER');
     expect(ext.facilities.filter((f) => f.crAvailability)).toEqual([]);
+  });
+});
+
+describe('card notes keep their structure', () => {
+  test('a short line before bullets is a subheading ending in ":"; bullet marks are dropped', () => {
+    expect(structureText('Eligibility\n\n  - Age: 50–77 years\n  - Cigarette smoking only\n\nDiagnosis Rules\n- COPD only')).toEqual([
+      'Eligibility:', 'Age: 50–77 years', 'Cigarette smoking only', 'Diagnosis Rules:', 'COPD only',
+    ]);
+  });
+
+  test('a wrapped line is joined back to its bullet', () => {
+    expect(structureText('- Invalid if paired with SOB, chest\n  pain, emphysema\n- Once every year')).toEqual([
+      'Invalid if paired with SOB, chest pain, emphysema', 'Once every year',
+    ]);
+    // A label after a bullet is not a wrapped line.
+    expect(structureText('- CT TEST (WO) CPT 123\nShared entity notes:\n- Note')).toEqual([
+      'CT TEST (WO) CPT 123', 'Shared entity notes:', 'Note',
+    ]);
+  });
+
+  test('a repeated list is kept (it can mean something different the second time)', () => {
+    const text = 'If the order says "MRI Foot", transcribe TWO separate exams:\n  - MRI EXT LOW JOINT\n  - MRI EXT LOW NO JOINT\n\n'
+      + 'Important: When both foot and ankle are ordered, transcribe only two exams:\n   - MRI EXT LOW JOINT\n   - MRI EXT LOW NO JOINT\n\n'
+      + '   - Do not add a third order.';
+    expect(structureText(text)).toEqual([
+      'If the order says "MRI Foot", transcribe TWO separate exams:', 'MRI EXT LOW JOINT', 'MRI EXT LOW NO JOINT',
+      'Important: When both foot and ankle are ordered, transcribe only two exams:', 'MRI EXT LOW JOINT', 'MRI EXT LOW NO JOINT',
+      'Do not add a third order.',
+    ]);
+  });
+
+  test('"*" and "▎ -" bullets, HTML codes and separate statements', () => {
+    expect(structureText('*If order is CT chest with PE\n\n▎ - Default: W/WO.\nSchedule MRI Pelvis and document &quot;Sacrum&quot;')).toEqual([
+      'If order is CT chest with PE', 'Default: W/WO.', 'Schedule MRI Pelvis and document "Sacrum"',
+    ]);
+    expect(structureText('**Choose the VT with AMH**\nVisit types:')).toEqual(['Choose the VT with AMH', 'Visit types:']);
+  });
+});
+
+describe('clinical review, tip sheets and Epic orderables from the CR card', () => {
+  test('clinical review holds only the card notes; tip sheets keep their links', () => {
+    const ct = byName('CT EXT LOWER');
+    expect(ct.clinicalReview.some((l) => /Epic orderables|tip sheets/i.test(l))).toBe(false);
+    expect(ct.tipSheets.length).toBeGreaterThan(0);
+    for (const t of ct.tipSheets) {
+      expect(t.title).toBeTruthy();
+      expect(t.url).toMatch(/^https:\/\//);
+    }
+    expect(ct.epicOrderables.length).toBeGreaterThan(0);
+    expect(ct.epicOrderables[0]).toEqual({ name: expect.any(String), contrast: expect.any(String), epicId: expect.any(String) });
+  });
+
+  test('a card without notes has an empty clinical review (no Epic IDs or tip-sheet titles in it)', () => {
+    const procedures = fixture.procedures.map((p) => (p.Procedure === 'MRI BRAIN_CR'
+      ? { ...p, Clinical_x0020_Review_x0020_Notes: p.Clinical_x0020_Review_x0020_Notes.replace(/Standard CR Notes/g, 'Other heading') }
+      : p));
+    const mri = cardsToExams({ procedures, oosProcedures: {} }).find((e) => e.name === 'MRI BRAIN');
+    expect(mri.clinicalReview).toEqual([]);
+    expect(mri.tipSheets.length).toBeGreaterThan(0);
+  });
+
+  test('without the card, the bot text is split the same way (tip sheets without links)', () => {
+    const exam = rowToExam(row({
+      ClinicalReviewNotes: 'Check contrast.\nEpic orderables:\n- CT TEST WO (Without) 123\nPertinent tip sheets:\n- CT Tip Sheet',
+    }));
+    expect(exam.clinicalReview).toEqual(['Check contrast.']);
+    expect(exam.epicOrderables).toEqual([{ name: 'CT TEST WO (Without) 123', contrast: '', epicId: '' }]);
+    expect(exam.tipSheets).toEqual([{ title: 'CT Tip Sheet', url: '' }]);
+  });
+});
+
+// Puts a note in the given entity's Notes cell on one card.
+const withNote = (html, code, note) =>
+  html.replace(new RegExp(`(>${code}</a></td>[\\s\\S]*?</td><td[^>]*>)<br /></td>`), `$1${note}</td>`);
+const editCard = (procedure, edit) => fixture.procedures.map((p) => {
+  if (p.Procedure !== procedure) return p;
+  const out = { ...p };
+  for (const f of ['Clinical_x0020_Review_x0020_Notes', 'Scheduling_x0020_Instructions']) if (out[f]) out[f] = edit(out[f]);
+  return out;
+});
+
+describe('per-facility notes from the cards', () => {
+  test("the CR card's note for a facility is shown as crNote", () => {
+    const procedures = editCard('CT EXT LOWER_CR', (h) => withNote(h, 'THB', 'Transcribe as BC Dexa'));
+    const ext = cardsToExams({ procedures, oosProcedures: {} }).find((e) => e.name === 'CT EXT LOWER');
+    expect(at(ext, 'THB').crNote).toBe('Transcribe as BC Dexa');
+    expect(ext.facilities.filter((f) => f.crNote)).toHaveLength(1);
+  });
+
+  test('a CR note that only repeats the Scheduling note is not shown twice', () => {
+    const procedures = editCard('CT EXT LOWER_CR', (h) => withNote(h, 'THA', 'Performs MAKO protocol.'));
+    const ext = cardsToExams({ procedures, oosProcedures: {} }).find((e) => e.name === 'CT EXT LOWER');
+    expect(at(ext, 'THA').note).toBe('Performs MAKO Protocol');
+    expect(at(ext, 'THA').crNote).toBe('');
+  });
+
+  test('links in a CR note stay as [label](url); only web links are kept', () => {
+    const procedures = editCard('CT EXT LOWER_CR', (h) => withNote(
+      withNote(h, 'THB', '<a href="https&#58;//example.org/form.pdf">Lung form</a>'),
+      'THC', '<a href="javascript:alert(1)">Bad</a> text',
+    ));
+    const ext = cardsToExams({ procedures, oosProcedures: {} }).find((e) => e.name === 'CT EXT LOWER');
+    expect(at(ext, 'THB').crNote).toBe('[Lung form](https://example.org/form.pdf)');
+    expect(at(ext, 'THC').crNote).toBe('Bad text');
+  });
+
+  test('a note the card cuts off ("...") links to the facility page from the card', () => {
+    const mri = byName('MRI BRAIN');
+    expect(at(mri, 'THA').note).toMatch(/\.\.\.$/);
+    expect(at(mri, 'THA').noteUrl).toBe('https://txhealth.sharepoint.com/sites/VCCEnterprise/Pages/THA-MAP.aspx');
+    expect(mri.facilities.filter((f) => f.noteUrl).every((f) => /\.\.\.$/.test(f.note) || /\.\.\.$/.test(f.crNote))).toBe(true);
+  });
+
+  test('cards whose name has "/" are still paired with their CR card', () => {
+    const procedures = [
+      ...renamed('CT EXT LOWER', 'CT EXT/LOWER').map((p) => (p.Procedure === 'CT EXT/LOWER_CR'
+        ? { ...p, Clinical_x0020_Review_x0020_Notes: withNote(p.Clinical_x0020_Review_x0020_Notes, 'THB', 'Only adults') }
+        : p)),
+    ];
+    const ex = cardsToExams({ procedures, oosProcedures: {} })[0];
+    expect(at(ex, 'THB').crNote).toBe('Only adults');
+    expect(ex.tipSheets.length).toBeGreaterThan(0);
+  });
+
+  test('every facility carries crNote and noteUrl (empty when none), out-of-scope too', () => {
+    for (const e of exams) {
+      for (const f of e.facilities) {
+        expect(typeof f.crNote).toBe('string');
+        expect(typeof f.noteUrl).toBe('string');
+      }
+    }
   });
 });
