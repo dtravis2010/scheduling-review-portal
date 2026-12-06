@@ -33,6 +33,7 @@ const ChangeReview =
 
 const REVIEW_HASH = '#review';
 const CHANGE_REVIEW_HASH = '#change-review';
+const CHANGE_REVIEW_CR_HASH = '#change-review/cr';
 
 // `nav` counts real hash navigations. Find an exam rewrites the address to
 // #find/<id> with history.replaceState (no hashchange), so the stored hash can
@@ -133,7 +134,7 @@ const Routes = () => {
 
 const LiveRoutes = () => {
   const { hash, nav } = useHashRoute();
-  if (hash === CHANGE_REVIEW_HASH && ChangeReview) {
+  if ((hash === CHANGE_REVIEW_HASH || hash === CHANGE_REVIEW_CR_HASH) && ChangeReview) {
     return (
       <>
         <div className="lookup-page lookup-page--bar">
@@ -141,7 +142,7 @@ const LiveRoutes = () => {
         </div>
         <ErrorBoundary key="change-review">
           <Suspense fallback={<p className="lookup-page" role="status">Loading the review…</p>}>
-            <ChangeReview />
+            <ChangeReview key={hash} page={hash === CHANGE_REVIEW_CR_HASH ? 'CR' : 'SCH'} />
           </Suspense>
         </ErrorBoundary>
       </>

@@ -23,6 +23,11 @@ describe('ChangeReviewView', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'CT CHEST' })).toBeInTheDocument());
   });
 
+  test('the clinical review page has its own title', () => {
+    render(<ChangeReviewView page="CR" groups={[]} decisions={{}} onSave={vi.fn()} onSaveMany={vi.fn()} />);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Clinical review card changes');
+  });
+
   test('a change needs text', async () => {
     window.localStorage.setItem('changeReviewName', 'Liz');
     const onSave = vi.fn().mockResolvedValue();

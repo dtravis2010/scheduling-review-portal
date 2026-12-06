@@ -155,7 +155,21 @@ const ItemView = ({ group, items, index, setIndex, decisions, name, onSave, onSa
   );
 };
 
-const ChangeReviewView = ({ groups, decisions, loading, loadError, onSave, onSaveMany }) => {
+const PAGE_TEXT = {
+  SCH: {
+    title: 'Scheduling card changes to review',
+    intro: 'Differences between the old hospital rows and the new scheduling cards.',
+    placeholder: 'e.g. Elizabeth Flores',
+  },
+  CR: {
+    title: 'Clinical review card changes to review',
+    intro: 'Differences between the old hospital rows, the tip sheets and the new clinical review cards.',
+    placeholder: 'e.g. Priscilla Adjamine',
+  },
+};
+
+const ChangeReviewView = ({ page = 'SCH', groups, decisions, loading, loadError, onSave, onSaveMany }) => {
+  const text = PAGE_TEXT[page] || PAGE_TEXT.SCH;
   const [name, setName] = useState(() => {
     try { return window.localStorage.getItem(NAME_KEY) || ''; } catch { return ''; }
   });
@@ -183,15 +197,15 @@ const ChangeReviewView = ({ groups, decisions, loading, loadError, onSave, onSav
   return (
     <main className="cr-page">
       <header className="cr-header">
-        <h1>Card changes to review</h1>
+        <h1>{text.title}</h1>
         <p className="cr-muted">
-          Differences between the old hospital rows and the new scheduling cards. Go one item at a time:
-          Approve, Change or Skip. Your answers save as you go, so you can stop and come back.
+          {text.intro} Go one item at a time: Approve, Change or Skip. Your answers save as you go,
+          so you can stop and come back.
         </p>
         <div className="cr-controls">
           <label className="cr-field">
             Your name
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Elizabeth Flores" />
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder={text.placeholder} />
           </label>
           <label className="cr-check">
             <input type="checkbox" checked={highOnly} onChange={(e) => setHighOnly(e.target.checked)} />

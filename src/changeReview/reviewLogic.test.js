@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { approveRemaining, nextUnanswered, progress, validateAnswer, visibleItems } from './reviewLogic.js';
+import { approveRemaining, groupsForPage, nextUnanswered, progress, validateAnswer, visibleItems } from './reviewLogic.js';
 
 const group = { id: 'g', items: [
   { id: 'a', exam: 'X', priority: 'high' },
@@ -28,4 +28,10 @@ test('answers need a name, and a change needs text', () => {
 test('approve all only fills unanswered items', () => {
   const recs = approveRemaining({ group, items: group.items, decisions: { a: { choice: 'skip' } }, by: 'Liz', at: 't' });
   assert.deepEqual(recs.map((r) => [r.itemId, r.choice, r.by]), [['b', 'approve', 'Liz'], ['c', 'approve', 'Liz']]);
+});
+
+test('groups are split by page; groups without a page are scheduling', () => {
+  const gs = [{ id: 'a' }, { id: 'b', page: 'CR' }, { id: 'c', page: 'SCH' }];
+  assert.deepEqual(groupsForPage(gs, 'SCH').map((g) => g.id), ['a', 'c']);
+  assert.deepEqual(groupsForPage(gs, 'CR').map((g) => g.id), ['b']);
 });

@@ -61,3 +61,7 @@ export const approveRemaining = ({ group, items, decisions, by, at }) =>
   items
     .filter((i) => !decisions[i.id])
     .map((item) => decisionRecord({ item, group, choice: 'approve', note: '', by, at }));
+
+/** Groups for one page: 'SCH' (scheduling, the default for groups without a page) or 'CR'. */
+export const groupsForPage = (groups, page = 'SCH') =>
+  (groups || []).filter((g) => (g.page || 'SCH') === page);
