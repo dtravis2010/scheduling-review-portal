@@ -218,7 +218,7 @@ const NON_DESCRIPTION_HEADINGS = new Set([
   'STAT Orders',
   'ASAP / Same Day / Next Day (Non-STAT)',
   'Special Needs',
-  'COVID STATUS',
+  'COVID STATUS', // retired callout; kept so older cards still parse cleanly
 ]);
 
 // Parse the description paragraph that lives in CR cards between the modality banner
@@ -319,8 +319,7 @@ export const parseCard = (htmlString) => {
     entityMatrix: parseEntityMatrix(findTableContaining(tmp, 'Entity', 'Performs')),
     stat: parseBulletBox(tmp, 'STAT Orders'),
     asap: parseBulletBox(tmp, 'ASAP / Same Day / Next Day (Non-STAT)'),
-    specialNeeds: parseBulletBox(tmp, 'Special Needs'),
-    covid: parseBulletBox(tmp, 'COVID STATUS')
+    specialNeeds: parseBulletBox(tmp, 'Special Needs')
   };
 };
 

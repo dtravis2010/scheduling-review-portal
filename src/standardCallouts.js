@@ -1,7 +1,8 @@
 // standardCallouts.js
-// The canonical STAT / ASAP / Special Needs / COVID bullet text used on every
+// The canonical STAT / ASAP / Special Needs bullet text used on every
 // non-OOS SCH card. Imported by both the editor (as defaults for empty fields)
 // and the backfill scripts.
+// The COVID STATUS callout was retired in Dec 2026 (no longer required to display).
 
 export const STANDARD_STAT_BULLETS = [
   'Contact the department for approval to add to the schedule, then send an Add-On email to the DL.',
@@ -20,11 +21,4 @@ export const STANDARD_ASAP_BULLETS = [
 export const STANDARD_SPECIAL_NEEDS_BULLETS = [
   'If answered yes, note the required assistance in RAD Notes: wheelchair, lift, interpreter, limited range of motion, cane, etc.',
   'For lift or interpreter, send an Add-On email.'
-];
-
-export const STANDARD_COVID_BULLETS = [
-  "Ask for the patient's COVID status when scheduling 10 days or less out.",
-  'If they answer yes, document the date of the positive result in the Appt. Notes.',
-  'If the patient can wear a mask and symptoms are improving, schedule 5 days out from the date of symptom onset or from the date they tested positive.',
-  'If the patient cannot wear a mask or symptoms are not improving, schedule 10 days out from symptom onset or from date they tested positive.'
 ];

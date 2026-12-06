@@ -6,8 +6,7 @@ import React, { useState, useMemo, useId } from 'react';
 import {
   STANDARD_STAT_BULLETS,
   STANDARD_ASAP_BULLETS,
-  STANDARD_SPECIAL_NEEDS_BULLETS,
-  STANDARD_COVID_BULLETS
+  STANDARD_SPECIAL_NEEDS_BULLETS
 } from './standardCallouts';
 import {
   ORDERABLES_BANK,
@@ -468,18 +467,11 @@ const SCHEditor = ({ value, onChange }) => {
               onChange={(b) => update({ asap: b })}
             />
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-            <BulletList
-              label="Special Needs bullets"
-              bullets={(value.specialNeeds && value.specialNeeds.length) ? value.specialNeeds : STANDARD_SPECIAL_NEEDS_BULLETS}
-              onChange={(b) => update({ specialNeeds: b })}
-            />
-            <BulletList
-              label="COVID STATUS bullets"
-              bullets={(value.covid && value.covid.length) ? value.covid : STANDARD_COVID_BULLETS}
-              onChange={(b) => update({ covid: b })}
-            />
-          </div>
+          <BulletList
+            label="Special Needs bullets"
+            bullets={(value.specialNeeds && value.specialNeeds.length) ? value.specialNeeds : STANDARD_SPECIAL_NEEDS_BULLETS}
+            onChange={(b) => update({ specialNeeds: b })}
+          />
         </>
       )}
     </div>

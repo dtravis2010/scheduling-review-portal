@@ -1,7 +1,7 @@
 // cardBuilder.js
 // Build v12 card HTML from a structured object. Two card kinds:
 //   - SCH (Scheduling Instructions) — Order Options + Shared Entity Notes + Entity Matrix
-//                                     + STAT/ASAP/Special Needs/COVID callouts
+//                                     + STAT/ASAP/Special Needs callouts
 //   - CR  (Clinical Review Notes)   — Epic Orderables + Pertinent Tip Sheets
 //                                     + Standard CR Notes + Entity Matrix
 // Both share Header / Modality banner / Entity Matrix / Report footer.
@@ -251,6 +251,11 @@ const calloutBox = (heading, color, bullets) => {
   return `<div style="${wrap}"><div style="${head}">${esc(heading)}</div>${body}</div>`;
 };
 
+const fullWidthRow = (box) => {
+  const wrap = styleAttr('padding:20px 36px;border-bottom:1px solid #eee');
+  return `<div style="${wrap}">${box}</div>`;
+};
+
 const sideBySideRow = (leftBox, rightBox) => {
   const wrap = styleAttr('padding:20px 36px;border-bottom:1px solid #eee');
   const tbl = styleAttr('width:100%;border-collapse:collapse');
@@ -433,16 +438,13 @@ export const buildCardHTML = (data, entityLinks = null) => {
   const orange = { bg: '#fff3e0', border: '#e65100', label: '#e65100' };
   const blue = { bg: '#e3f2fd', border: '#0077c8', label: '#0077c8' };
   const green = { bg: '#f0f7f3', border: '#009543', label: '#009543' };
-  const gray = { bg: '#f5f5f5', border: '#888', label: '#555' };
 
   const statasap = sideBySideRow(
     calloutBox('STAT Orders', orange, data.stat),
     calloutBox('ASAP / Same Day / Next Day (Non-STAT)', blue, data.asap)
   );
-  const sncovid = sideBySideRow(
-    calloutBox('Special Needs', green, data.specialNeeds),
-    calloutBox('COVID STATUS', gray, data.covid)
-  );
+  // COVID STATUS callout retired Dec 2026; Special Needs now spans the full width.
+  const specialNeeds = fullWidthRow(calloutBox('Special Needs', green, data.specialNeeds));
 
   const sections = [
     headerSection(data.procedureName, data.headerImage, 'SCHEDULING INSTRUCTIONS'),
@@ -450,7 +452,7 @@ export const buildCardHTML = (data, entityLinks = null) => {
     orderOptionsSection(data.orderOptions || [], data.sharedEntityNotes || []),
     entityMatrixSection(data.entityMatrix || [], 'SCH', entityLinks),
     statasap,
-    sncovid
+    specialNeeds
   ].join('');
 
   return cardShell(sections, 'SCH');
