@@ -62,11 +62,95 @@ export const decisionRecord = ({ item, group, choice, note, by, at }) => ({
   at,
 });
 
-/** Records for "approve all remaining" in a group (only unanswered items). */
+/** Items with no saved answer at all (a Skip counts as an answer). "Approve all remaining" writes exactly these. */
+export const unansweredItems = (items, decisions) => items.filter((i) => !decisions?.[i.id]);
+
+/** Records for "approve all remaining" in a group (only items with no saved answer; skipped items stay skipped). */
 export const approveRemaining = ({ group, items, decisions, by, at }) =>
-  items
-    .filter((i) => !decisions[i.id])
+  unansweredItems(items, decisions)
     .map((item) => decisionRecord({ item, group, choice: 'approve', note: '', by, at }));
+
+// ---- Protecting saved answers ----
+
+const clean = (s) => String(s ?? '').trim();
+
+/** Names match when equal after trimming, ignoring upper/lower case. */
+export const sameName = (a, b) => clean(a).toLowerCase() === clean(b).toLowerCase();
+
+/** True when saving this answer would store exactly what is already saved (same choice, note and name). */
+export const isSameAnswer = (current, { choice, note, by }) =>
+  !!current && current.choice === choice && clean(current.note) === clean(note) && sameName(current.by, by);
+
+/**
+ * Why saving over `current` needs a yes from the reviewer first, or '' when it does not:
+ * 'other' = someone else (or an unknown name) saved it; 'note' = it would replace a typed Change/Comment.
+ */
+export const replaceReason = (current, { choice, note, by }) => {
+  if (!current) return '';
+  if (!sameName(current.by, by)) return 'other';
+  if (clean(current.note) && (current.choice !== choice || clean(current.note) !== clean(note))) return 'note';
+  return '';
+};
+
+/** The question asked before replacing a saved answer. */
+export const replaceQuestion = (current, choice, reason) => {
+  const saved = `${CHOICE_LABEL[current?.choice] || 'an answer'}${clean(current?.note) ? ` (“${clean(current.note)}”)` : ''}`;
+  const who = clean(current?.by);
+  const first = reason === 'other'
+    ? `${who || 'Someone'} already answered ${saved}.`
+    : `You already saved ${saved}.`;
+  return `${first} Replace it with your ${CHOICE_LABEL[choice] || choice}?`;
+};
+
+const PREVIOUS_FIELDS = ['choice', 'note', 'by', 'at'];
+
+/** The saved answer as kept in `previous`: one level only (never its own `previous`), no other fields. */
+export const previousOf = (current) => {
+  if (!current) return null;
+  const out = {};
+  for (const k of PREVIOUS_FIELDS) if (current[k] !== undefined && current[k] !== null) out[k] = current[k];
+  return Object.keys(out).length ? out : null;
+};
+
+/** Adds `previous` (the answer this one replaces) to a record; leaves the key out when nothing is replaced. */
+export const withPrevious = (record, current) => {
+  const previous = previousOf(current);
+  return previous ? { ...record, previous } : record;
+};
+
+/** True when two saved answers are the same answer (used to spot a change between a question and its yes). */
+export const sameSaved = (a, b) =>
+  (!a && !b) || (!!a && !!b && PREVIOUS_FIELDS.every((k) => (a[k] ?? '') === (b[k] ?? '')));
+
+/** Plain-language reason a save failed (no raw database messages). */
+export const saveErrorText = (e) => {
+  const code = String(e?.code || '');
+  if (/permission-denied|unauthenticated/.test(code)) return 'the database did not accept it';
+  if (/unavailable|deadline-exceeded|network/.test(code) || /network|offline|internet/i.test(String(e?.message || ''))) {
+    return 'the connection dropped';
+  }
+  return 'something went wrong';
+};
+
+// ---- Keeping your place ----
+
+/**
+ * Index in `items` of the item with id `itemId`. When it is not shown (High-priority filter) the next shown
+ * item after it in the group is used (else the one before); when it is gone, the old index (kept in range).
+ */
+export const positionFor = (group, items, itemId, lastIndex = 0) => {
+  if (!items.length) return 0;
+  const at = items.findIndex((i) => i.id === itemId);
+  if (at >= 0) return at;
+  const all = group?.items || [];
+  const k = all.findIndex((i) => i.id === itemId);
+  if (k >= 0) {
+    const shown = new Map(items.map((i, n) => [i.id, n]));
+    for (let j = k + 1; j < all.length; j++) if (shown.has(all[j].id)) return shown.get(all[j].id);
+    for (let j = k - 1; j >= 0; j--) if (shown.has(all[j].id)) return shown.get(all[j].id);
+  }
+  return Math.min(Math.max(Number(lastIndex) || 0, 0), items.length - 1);
+};
 
 /** Groups for one page: 'SCH' (scheduling, the default for groups without a page) or 'CR'. */
 export const groupsForPage = (groups, page = 'SCH') =>
