@@ -95,26 +95,123 @@ describe('availability summary', () => {
     const region = within(where());
     expect(region.getByText('Offered at 17 of 20 facilities.')).toBeInTheDocument();
     const items = region.getAllByRole('listitem').map((li) => li.textContent);
-    expect(items[0]).toMatch(/Transfer Entity schedules at Presby Dallas \(THD\), Kaufman \(THK\): Transfer the call/);
+    expect(items[0]).toMatch(/Transfer call Entity schedules at Presby Dallas \(THD\), Kaufman \(THK\): Transfer the call/);
     expect(items[1]).toContain('Not offered at THB.');
     expect(screen.getByText(/at Presby Dallas \(THD\)/, { selector: 'p' })).toHaveTextContent('Transfer at Presby Dallas (THD). Transfer the call');
   });
 
   it('shows an informational note on an offered facility as Offered', () => {
     show(liveExam({}, { THK: { availability: 'yes', note: 'There are No Age Limits at THK' } }), { facilityId: 'THK' });
-    expect(within(where()).getByText('Offered at all 20 facilities.')).toBeInTheDocument();
+    const region = within(where());
+    expect(region.getByText('Offered at all 20 facilities (1 has a note).')).toBeInTheDocument();
+    expect(region.getByRole('listitem')).toHaveTextContent('Offered at Kaufman (THK): There are No Age Limits at THK');
     expect(screen.getByText(/at Kaufman \(THK\)/, { selector: 'p' })).toHaveTextContent('Offered at Kaufman (THK). There are No Age Limits at THK');
+  });
+
+  it('says where else to send the patient when the chosen facility doesn’t do it', () => {
+    show(
+      liveExam({}, Object.fromEntries(codes.filter((c) => !['THA', 'THDN'].includes(c)).map((c) => [c, { availability: 'no' }]))),
+      { facilityId: 'THK' },
+    );
+    expect(screen.getByText('Offered at:').closest('p')).toHaveTextContent('Offered at: Allen (THA), Denton (THDN).');
+  });
+
+  it('shows the one-line answer near the top with a jump to the details', async () => {
+    show(liveExam({}, { THK: { availability: 'no' } }));
+    const top = document.querySelector('.avail-top');
+    expect(top).toHaveTextContent('Offered at 19 of 20 facilities.');
+    await userEvent.click(within(top).getByRole('button', { name: 'Where it’s offered' }));
+    expect(screen.getByRole('heading', { level: 3, name: 'Where it’s offered' })).toHaveFocus();
+  });
+
+  it('marks the chosen facility’s row in words, not only colour', () => {
+    show(liveExam(), { facilityId: 'THK' });
+    const row = screen.getByText('Kaufman (THK)', { selector: 'th' }).closest('tr');
+    expect(row).toHaveAttribute('aria-current', 'true');
+    expect(row).toHaveTextContent('(your facility)');
+  });
+});
+
+describe('notes from the cards', () => {
+  it('links a cut-off note to its full text, or says it is cut off', () => {
+    show(
+      liveExam({}, {
+        THF: { note: 'Only with a Stealth, Bra...', noteUrl: 'https://example.com/thf' },
+        THA: { note: 'Refer the patient to THAL...' },
+      }),
+      { facilityId: 'THF' },
+    );
+    const answer = document.querySelector('.facility-answer');
+    const link = within(answer).getByRole('link', { name: /See full note/ });
+    expect(link).toHaveAttribute('href', 'https://example.com/thf');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(within(where()).getAllByText(/cut off in the card/).length).toBeGreaterThan(0);
+  });
+
+  it('shows the Clinical Review card’s note for the chosen facility', () => {
+    show(liveExam({}, { THSW: { crNote: 'Does not image patients under 16.' } }), { facilityId: 'THSW' });
+    expect(document.querySelector('.facility-answer')).toHaveTextContent('Clinical review: Does not image patients under 16.');
+    expect(within(where()).getByText(/Offered at Southwest \(THSW\)/)).toBeInTheDocument();
+  });
+
+  it('warns on the facility answer only when the cards disagree in a way that matters', () => {
+    const exam = liveExam({}, {
+      THSW: { crAvailability: 'no' },
+      THK: { availability: 'no', crAvailability: 'yes' },
+      THD: { availability: 'no', crAvailability: 'transfer' },
+    });
+    show(exam, { facilityId: 'THSW' });
+    expect(screen.getByText(/Clinical Review card says Not offered at Southwest \(THSW\)\. Check with clinical review before booking\./)).toBeInTheDocument();
+    // No exam-wide banner.
+    expect(screen.queryByText(/cards disagree/)).toBeNull();
+    cleanup();
+    show(exam, { facilityId: 'THK' });
+    expect(document.querySelector('.facility-answer')).toHaveTextContent('Clinical Review card says Offered at Kaufman (THK). Check with clinical review before sending the patient elsewhere.');
+    cleanup();
+    show(exam, { facilityId: 'THD' });
+    expect(document.querySelector('.facility-answer')).not.toHaveTextContent('Clinical Review card');
+  });
+
+  it('shows out-of-scope transfer wording once, not on every block', () => {
+    const exams = cardsToExams(fixture);
+    const oos = exams.find((e) => e.name === 'ANAL ULTRASOUND');
+    show(oos, { exams, facilityId: 'THK' });
+    expect(screen.queryByRole('note')).toBeNull();
+    expect(document.querySelector('.avail-top')).toBeNull();
   });
 });
 
 describe('guidance formatting', () => {
-  it('shows card section labels as sub-headings, not bullets', () => {
-    show(liveExam({ scheduling: ['Book a 30-minute slot.', 'Visit types:', 'CT TEST WO (123)'], clinicalReview: ['Epic orderables:', 'CT TEST'] }));
+  it('shows lines ending in ":" as sub-headings, not bullets, and keeps repeated lines', () => {
+    show(liveExam({
+      scheduling: ['Book a 30-minute slot.', 'Visit types:', 'CT TEST WO (123)'],
+      clinicalReview: ['Eligibility:', 'Age 50 to 77.', 'Diagnosis rules:', 'Age 50 to 77.'],
+    }));
     expect(screen.getByRole('heading', { level: 4, name: 'Visit types' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 4, name: 'Epic orderables' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 4, name: 'Eligibility' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 4, name: 'Diagnosis rules' })).toBeInTheDocument();
     const bullets = screen.getAllByRole('listitem').map((li) => li.textContent);
     expect(bullets).toContain('CT TEST WO (123)');
     expect(bullets).not.toContain('Visit types:');
+    expect(bullets.filter((b) => b === 'Age 50 to 77.')).toHaveLength(2);
+  });
+
+  it('moves Epic orderables out of the clinical review and says when there are no notes', () => {
+    show(liveExam({ clinicalReview: ['Epic orderables:', 'CT TEST (CAT123)'] }));
+    const grid = document.querySelector('.guidance-grid');
+    expect(within(grid).getByText('No clinical review notes on this card.')).toBeInTheDocument();
+    expect(within(grid).queryByText('CT TEST (CAT123)')).toBeNull();
+    expect(within(document.querySelector('.matching-details')).getByText('CT TEST (CAT123)')).toBeInTheDocument();
+  });
+
+  it('links tip sheets in place of the plain list', () => {
+    show(liveExam({
+      clinicalReview: ['No contrast.', 'Pertinent tip sheets:', 'MRI Tip Sheet', 'Old Sheet'],
+      tipSheets: [{ title: 'MRI Tip Sheet', url: 'https://example.com/mri' }, { title: 'Old Sheet', url: '' }],
+    }));
+    expect(screen.getByRole('link', { name: /MRI Tip Sheet/ })).toHaveAttribute('href', 'https://example.com/mri');
+    expect(screen.getByText('Old Sheet').tagName).toBe('LI');
+    expect(screen.queryByRole('heading', { name: 'Pertinent tip sheets' })).toBeNull();
   });
 });
 
@@ -122,7 +219,8 @@ describe('needs review and review date', () => {
   it('warns when guidance needs review', () => {
     show(liveExam({ needsReview: true }));
     expect(screen.getByRole('note')).toHaveTextContent('This guidance is marked as needing review. Double-check it before booking.');
-    expect(screen.getByText('No review date recorded for this guidance.')).toBeInTheDocument();
+    // No "no review date" noise when the card has no date.
+    expect(screen.queryByText(/review date/)).toBeNull();
   });
 
   it('shows no warning otherwise', () => {
@@ -170,6 +268,25 @@ describe('Copy guidance', () => {
     expect(text).toContain('Clinical review\n- No contrast.');
     expect(text).toContain('Offered at 19 of 20 facilities.');
     expect(text).toContain('- Not offered at Kaufman (THK): Send to THA.');
+    expect(text).toContain('Offered at: Allen (THA)');
+  });
+
+  it('copies the Clinical Review note, disagreement and tip sheet links', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue();
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    show(
+      liveExam(
+        { tipSheets: [{ title: 'MRI Tip Sheet', url: 'https://example.com/mri' }] },
+        { THSW: { crAvailability: 'no', crNote: 'Under 16 not imaged.' } },
+      ),
+      { facilityId: 'THSW' },
+    );
+    await user.click(screen.getByRole('button', { name: 'Copy guidance' }));
+    const text = writeText.mock.calls[0][0];
+    expect(text).toContain('Clinical review note for Southwest (THSW): Under 16 not imaged.');
+    expect(text).toContain('Clinical Review card says Not offered at Southwest (THSW). Check with clinical review before booking.');
+    expect(text).toContain('- MRI Tip Sheet: https://example.com/mri');
   });
 
   it('fails gracefully without a clipboard', async () => {

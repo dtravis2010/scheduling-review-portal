@@ -12,7 +12,14 @@
 //                 Searched for standard exams only. A protocol's orderables are
 //                 shown for reference but never searched, so a generic order
 //                 name can't pull up a specialized protocol.
-//   facilities    availability per facility: 'yes' | 'no' | 'limited'
+//   facilities    availability per facility: 'yes' | 'no' | 'limited', with
+//                 an optional note. Optional extras, as on live cards:
+//                   crNote          the Clinical Review card's note for it
+//                   noteUrl         link to the full note (when it is cut off)
+//                   crAvailability  the Clinical Review card's answer, set
+//                                   only where it differs from this one
+//   clinicalReview  guidance lines; a line ending in ":" heads the lines after it
+//   tipSheets     optional [{ title, url }] linked from the clinical review
 
 export const FACILITIES = [
   { id: 'NGM', name: 'Northgate Medical Center' },
@@ -126,8 +133,27 @@ export const SAMPLE_EXAMS = [
       'Schedule as a 30-minute CT slot.',
       'With contrast: patient drinks oral contrast 1 hour before; tell them to arrive early.',
     ],
-    clinicalReview: ['Kidney stone questions should be without contrast.'],
-    facilities: all('yes'),
+    clinicalReview: [
+      'Kidney stone questions should be without contrast.',
+      'Pertinent tip sheets:',
+      'Contrast Tip Sheet (sample)',
+    ],
+    tipSheets: [{ title: 'Contrast Tip Sheet (sample)', url: 'https://example.com/sample-contrast-tip-sheet' }],
+    facilities: [
+      ...all('yes').filter((f) => !['LKS', 'WFH'].includes(f.facilityId)),
+      {
+        facilityId: 'LKS',
+        availability: 'yes',
+        note: 'Urogram orders go to the 2nd floor scanner; book the late afternoon slots and tell the patient to check in at...',
+        noteUrl: 'https://example.com/sample-lakeside-ct-notes',
+      },
+      {
+        facilityId: 'WFH',
+        availability: 'yes',
+        note: '',
+        crNote: 'Without and with contrast (WWO) is not done here; book with contrast only.',
+      },
+    ],
     lastReviewed: '2026-08-11',
   },
   {
@@ -141,8 +167,30 @@ export const SAMPLE_EXAMS = [
       'Schedule as a 45-minute MRI slot.',
       'Complete the MRI safety screening (implants, pacemaker, metal) before booking.',
     ],
-    clinicalReview: ['With contrast needs a reason on the order (for example a known mass).'],
-    facilities: all('yes'),
+    clinicalReview: [
+      'Eligibility:',
+      'With contrast needs a reason on the order (for example a known mass).',
+      'Without contrast is enough for headaches with no other symptoms.',
+      'Required documentation:',
+      'Kidney function result from the last 30 days for patients over 60.',
+      'Epic orderables:',
+      'MRI BRAIN WO CONTRAST (SAMPLE-1001)',
+      'MRI BRAIN WO/W CONTRAST (SAMPLE-1002)',
+    ],
+    tipSheets: [
+      { title: 'MRI Safety Tip Sheet (sample)', url: 'https://example.com/sample-mri-safety' },
+      { title: 'Sedation Tip Sheet (sample)', url: '' },
+    ],
+    facilities: [
+      ...all('yes').filter((f) => f.facilityId !== 'RBO'),
+      {
+        facilityId: 'RBO',
+        availability: 'yes',
+        note: '',
+        crAvailability: 'no',
+        crNote: 'No anesthesia support at this site; patients who need sedation go elsewhere.',
+      },
+    ],
     lastReviewed: '2026-08-28',
   },
   {
@@ -252,7 +300,7 @@ export const SAMPLE_EXAMS = [
     facilities: [
       { facilityId: 'NGM', availability: 'yes', note: '' },
       { facilityId: 'LKS', availability: 'yes', note: '' },
-      { facilityId: 'CHI', availability: 'no', note: '' },
+      { facilityId: 'CHI', availability: 'no', note: '', crAvailability: 'yes' },
       { facilityId: 'RBO', availability: 'no', note: '' },
       { facilityId: 'WFH', availability: 'yes', note: '' },
     ],

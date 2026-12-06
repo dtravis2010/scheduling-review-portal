@@ -19,14 +19,16 @@
   margin-bottom: 1rem;
 }
 
+/* Compact, so the guidance starts high on short laptop screens. */
 .lookup-header h1 {
-  font-size: 2rem;
+  font-size: 1.5rem;
   line-height: 1.2;
 }
 
 .lookup-subtitle {
   color: var(--text-muted);
-  margin-top: 0.25rem;
+  margin-top: 0.15rem;
+  font-size: 0.9rem;
 }
 
 .secondary-link {
@@ -81,11 +83,43 @@
 
 .field-clear {
   font-size: 0.85rem;
-  padding: 0 0.15rem;
+  padding: 0.2rem 0.35rem;
+  min-height: 1.75rem;
+}
+
+/* Facility: the Clear button comes after the menu in Tab order but shows
+   beside the label. */
+.field--facility {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'label clear'
+    'menu menu';
+  align-items: end;
+  column-gap: 0.5rem;
+  row-gap: 0.35rem;
+}
+
+.field--facility .field-label-row {
+  grid-area: label;
+}
+
+.field--facility select {
+  grid-area: menu;
+}
+
+.field--facility .field-clear {
+  grid-area: clear;
+  justify-self: end;
 }
 
 .key-hint {
   font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.key-hint-toggle {
+  font-size: inherit;
   color: var(--text-muted);
 }
 
@@ -108,7 +142,8 @@
   min-height: 3rem;
   padding: 0.65rem 0.9rem;
   border-radius: 0.5rem;
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  /* About 3.4:1 against the page, so the boxes are easy to find. */
+  border: 1px solid rgba(148, 163, 184, 0.6);
   background-color: var(--secondary-bg);
   color: var(--text-main);
   font: inherit;
@@ -120,7 +155,7 @@
 }
 
 .search-input::placeholder {
-  color: #7c8aa0;
+  color: #94a3b8;
 }
 
 .search-input:focus-visible,
@@ -131,13 +166,14 @@
 .back-button:focus-visible,
 .secondary-link:focus-visible,
 .matching-details summary:focus-visible,
+.key-hint-toggle:focus-visible,
 .detail-pane:focus-visible {
   outline: 3px solid #93c5fd;
   outline-offset: 2px;
 }
 
 .result-count {
-  margin: 1rem 0 0.75rem;
+  margin: 0.75rem 0 0.75rem;
   color: var(--text-muted);
   font-size: 0.95rem;
 }
@@ -198,6 +234,14 @@
 .result-item.is-selected {
   border-color: var(--accent);
   background: rgba(59, 130, 246, 0.15);
+}
+
+/* Heads the exams not offered at the chosen facility. */
+.result-divider {
+  margin-top: 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-muted);
 }
 
 .result-name {
@@ -281,8 +325,30 @@
 }
 
 .empty-state p + p,
+.hidden-note p + p,
 .hidden-note p + button {
   margin-top: 0.4rem;
+}
+
+/* A pasted order line must wrap inside the box. */
+.empty-state strong {
+  overflow-wrap: anywhere;
+}
+
+.empty-last-step {
+  margin-top: 0.75rem;
+}
+
+.hidden-note--auto {
+  margin: 0 0 0.75rem;
+  border-style: solid;
+}
+
+/* Small text buttons on their own get a bigger tap area. */
+.result-count .link-button,
+.hidden-note .link-button {
+  min-height: 2rem;
+  padding: 0.35rem 0.15rem;
 }
 
 .empty-actions {
@@ -350,7 +416,7 @@
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  margin-bottom: 1rem;
+  margin-bottom: 0.75rem;
 }
 
 .detail-head h2 {
@@ -359,7 +425,7 @@
 }
 
 .facility-answer {
-  margin-bottom: 1rem;
+  margin-bottom: 0.75rem;
   font-weight: 600;
 }
 
@@ -437,6 +503,7 @@
   cursor: pointer;
   font-weight: 600;
   color: #bfdbfe;
+  padding: 0.6rem 0;
 }
 
 .matching-grid {
@@ -509,6 +576,45 @@
   white-space: nowrap;
 }
 
+/* Big screens: use the width, so less of the guidance scrolls in its box. */
+@media (min-width: 1500px) {
+  .lookup-page {
+    max-width: 1560px;
+  }
+
+  .lookup-layout {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 2fr);
+  }
+}
+
+/* Short screens (laptops at 125-150% scaling): less space above the guidance. */
+@media (max-height: 800px) and (min-width: 861px) {
+  .lookup-page {
+    padding-top: 1rem;
+  }
+
+  .lookup-subtitle {
+    display: none;
+  }
+
+  .sample-banner {
+    margin-bottom: 0.75rem;
+  }
+
+  .search-input,
+  .field select {
+    min-height: 2.75rem;
+  }
+
+  .detail-head h2 {
+    font-size: 1.3rem;
+  }
+
+  .detail-pane {
+    padding: 1.1rem 1.25rem;
+  }
+}
+
 @media (max-width: 860px) {
   .lookup-controls {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -555,6 +661,13 @@
 
   .find-page--detail .lookup-layout {
     margin-top: 0.5rem;
+  }
+
+  /* The top result is pre-picked for the desktop guidance pane; on a phone
+     nothing is open yet, so don't make it look chosen. */
+  .find-page--list .result-item.is-selected {
+    border-color: var(--border);
+    background: var(--glass-bg);
   }
 
   /* On small screens show either the list or one exam, not both. */
@@ -623,6 +736,17 @@
   .facility-table td:last-child {
     grid-column: 1 / -1;
     font-size: 0.85rem;
+  }
+}
+
+/* Phone held sideways, or 200% zoom: a sticky search bar would cover half the
+   screen, so it scrolls away with the page. */
+@media (max-width: 860px) and (max-height: 520px) {
+  .find-page--list .lookup-controls {
+    position: static;
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
   }
 }
 
