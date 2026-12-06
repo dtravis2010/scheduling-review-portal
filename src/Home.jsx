@@ -27,7 +27,12 @@ const ReviewTools =
 const LiveLookup =
   import.meta.env.VITE_DATA_MODE === 'live' ? lazy(() => import('./lookup/LiveLookup.jsx')) : null;
 
+// One-item-at-a-time review of suggested card fixes (live builds only; reads Firestore).
+const ChangeReview =
+  import.meta.env.VITE_DATA_MODE === 'live' ? lazy(() => import('./changeReview/ChangeReview.jsx')) : null;
+
 const REVIEW_HASH = '#review';
+const CHANGE_REVIEW_HASH = '#change-review';
 
 // `nav` counts real hash navigations. Find an exam rewrites the address to
 // #find/<id> with history.replaceState (no hashchange), so the stored hash can
@@ -128,6 +133,20 @@ const Routes = () => {
 
 const LiveRoutes = () => {
   const { hash, nav } = useHashRoute();
+  if (hash === CHANGE_REVIEW_HASH && ChangeReview) {
+    return (
+      <>
+        <div className="lookup-page lookup-page--bar">
+          <BackLink />
+        </div>
+        <ErrorBoundary key="change-review">
+          <Suspense fallback={<p className="lookup-page" role="status">Loading the review…</p>}>
+            <ChangeReview />
+          </Suspense>
+        </ErrorBoundary>
+      </>
+    );
+  }
   if (hash === REVIEW_HASH) {
     return (
       <>

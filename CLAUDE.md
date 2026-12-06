@@ -56,6 +56,12 @@ src/
 - `src/botExport.js` ("Export for bot") feeds the Power Automate flow "Load THR Scheduling Knowledge (upload JSON)". Don't change its output shape without checking that flow.
 - Keep the `import.meta.env.VITE_DATA_MODE === 'live'` check inline in `Home.jsx`; moving it into a shared variable stops Vite from dropping Firebase.
 
+## Change review page (`src/changeReview/`, `#change-review`, live builds only)
+
+- One-item-at-a-time review of suggested card fixes: Approve / Change / Skip, per-group "approve all remaining".
+- Items live in Firestore `reviewItems/{groupId}` (seeded with `scripts/seedReviewItems.mjs`, dry run unless `--write`); the repo is public, so never bundle them. Answers go to `reviewDecisions/{itemId}`.
+- `reviewLogic.js` is pure (node test); `ChangeReviewView.jsx` is the testable view; `ChangeReview.jsx` wires Firestore. Keep the `VITE_DATA_MODE` check inline in `Home.jsx`.
+
 ## Supervisor editing (`src/editing/`)
 
 - Draft → preview → publish with a required change note; versions are append-only; conflict flags can be fixed or marked as intended. No second approver.

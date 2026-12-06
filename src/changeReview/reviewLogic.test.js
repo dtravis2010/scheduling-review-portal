@@ -1,0 +1,31 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { approveRemaining, nextUnanswered, progress, validateAnswer, visibleItems } from './reviewLogic.js';
+
+const group = { id: 'g', items: [
+  { id: 'a', exam: 'X', priority: 'high' },
+  { id: 'b', exam: 'Y', priority: 'low' },
+  { id: 'c', exam: 'Z', priority: 'high' },
+] };
+
+test('progress and next unanswered', () => {
+  const d = { a: { choice: 'approve' }, c: { choice: 'skip' } };
+  assert.deepEqual(progress(group.items, d), { answered: 2, total: 3, approve: 1, change: 0, skip: 1 });
+  assert.equal(nextUnanswered(group.items, d, 2), 1);
+  assert.equal(nextUnanswered(group.items, { ...d, b: { choice: 'change' } }, 0), -1);
+});
+
+test('high-only filter', () => {
+  assert.deepEqual(visibleItems(group, true).map((i) => i.id), ['a', 'c']);
+});
+
+test('answers need a name, and a change needs text', () => {
+  assert.match(validateAnswer({ choice: 'approve', by: '' }), /name/);
+  assert.match(validateAnswer({ choice: 'change', by: 'Liz', note: ' ' }), /instead/);
+  assert.equal(validateAnswer({ choice: 'skip', by: 'Liz' }), '');
+});
+
+test('approve all only fills unanswered items', () => {
+  const recs = approveRemaining({ group, items: group.items, decisions: { a: { choice: 'skip' } }, by: 'Liz', at: 't' });
+  assert.deepEqual(recs.map((r) => [r.itemId, r.choice, r.by]), [['b', 'approve', 'Liz'], ['c', 'approve', 'Liz']]);
+});
