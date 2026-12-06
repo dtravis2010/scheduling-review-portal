@@ -19,22 +19,28 @@ describe('publish badges on a card', () => {
     expect(onApprove).toHaveBeenCalledWith('Jenna Walters-Child', 'h2');
   });
 
-  test('approved for the current content', () => {
+  test('approved for the current content: ready to export', () => {
     render(<PublishBadges page="SCH" hash="h2" state={{ publishedHash: 'h1', approvedHash: 'h2', approvedBy: 'Elizabeth Flores' }} onApprove={() => {}} />);
-    expect(screen.getByText(/Approved — Elizabeth Flores/)).toBeInTheDocument();
+    expect(screen.getByText('Ready to export — approved by Elizabeth Flores')).toBeInTheDocument();
+    expect(screen.queryByText('Changed since publish')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Approve for publish' })).toBeNull();
   });
 
   test('an edit after approval voids it', () => {
     render(<PublishBadges page="SCH" hash="h3" state={{ publishedHash: 'h1', approvedHash: 'h2', approvedBy: 'Elizabeth Flores' }} onApprove={() => {}} />);
     expect(screen.getByText(/Approval void/)).toBeInTheDocument();
-    expect(screen.queryByText(/Approved —/)).toBeNull();
+    expect(screen.queryByText(/Ready to export/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Approve for publish' })).toBeInTheDocument();
   });
 
-  test('published and unchanged: no badges', () => {
+  test('published and unchanged: only the Published badge', () => {
     const { container } = render(<PublishBadges page="SCH" hash="h1" state={{ publishedHash: 'h1', approvedHash: 'h1' }} onApprove={() => {}} />);
-    expect(container.textContent).toContain('Approved');
-    expect(screen.queryByText('Changed since publish')).toBeNull();
+    expect(container.textContent).toBe('Published ✓');
+  });
+
+  test('read-only while editing: badges, no approve action', () => {
+    render(<PublishBadges page="SCH" hash="h3" readOnly state={{ publishedHash: 'h1', approvedHash: 'h2', approvedBy: 'Elizabeth Flores' }} onApprove={() => {}} />);
+    expect(screen.getByText(/Approval void/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Approve for publish' })).toBeNull();
   });
 });
