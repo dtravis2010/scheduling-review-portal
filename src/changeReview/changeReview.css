@@ -60,3 +60,14 @@
 .cr-choice-help { color: var(--text-muted); font-size: 0.85rem; line-height: 1.35; }
 .cr-btn--comment { background: #6d28d9; border-color: #6d28d9; }
 .cr-quote { margin: 0.3rem 0 0; padding: 0.4rem 0.7rem; border-left: 4px solid #a78bfa; background: rgba(167, 139, 250, 0.12); border-radius: 4px; white-space: pre-wrap; }
+.cr-pill--saving { background: #1e3a8a; color: #bfdbfe; }
+.cr-draft { color: #fcd34d; font-size: 0.88rem; font-weight: 600; }
+.cr-confirm { margin-top: 1rem; padding: 0.9rem 1rem; border-radius: 10px; border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.1); display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
+.cr-confirm p { margin: 0; flex-basis: 100%; font-weight: 600; }
+.cr-alerts { position: sticky; top: 0; z-index: 5; display: grid; gap: 0.5rem; margin-bottom: 1rem; }
+.cr-offline, .cr-failed { margin: 0; padding: 0.7rem 1rem; border-radius: 10px; font-weight: 600; }
+.cr-offline { background: #78350f; color: #fde68a; border: 1px solid #f59e0b; }
+.cr-failed { background: #7f1d1d; color: #fecaca; border: 1px solid #ef4444; display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
+.cr-failed p { margin: 0; flex-basis: 100%; }
+.cr-item h2:focus { outline: none; }
+.cr-item h2:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
