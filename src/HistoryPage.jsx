@@ -376,14 +376,15 @@ export default function HistoryPage({ initialSearch = '' }) {
   };
 
   // ─── styles ───────────────────────────────────────────────────────────
-  const containerStyle = { padding: '24px 36px', color: 'var(--text-primary, #f1f5f9)', fontFamily: 'Segoe UI, Arial, sans-serif' };
+  const containerStyle = { padding: '24px clamp(12px, 4vw, 36px)', color: 'var(--text-primary, #f1f5f9)', fontFamily: 'Segoe UI, Arial, sans-serif' };
   const headerStyle = { fontSize: '20px', fontWeight: 800, marginBottom: '6px' };
   const subStyle = { fontSize: '13px', color: 'var(--text-muted, #94a3b8)', marginBottom: '20px', maxWidth: '760px', lineHeight: 1.5 };
   const controlsStyle = { display: 'flex', gap: '10px', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap' };
-  const inputStyle = { padding: '7px 12px', fontSize: '13px', background: 'rgba(0,0,0,0.25)', color: '#f1f5f9', border: '1px solid rgba(255,255,255,0.12)', borderRadius: '6px', minWidth: '280px' };
+  const inputStyle = { padding: '7px 12px', fontSize: '13px', background: 'rgba(0,0,0,0.25)', color: '#f1f5f9', border: '1px solid rgba(255,255,255,0.12)', borderRadius: '6px', width: 'min(100%, 320px)' };
   const selectStyle = { padding: '7px 12px', fontSize: '13px', background: 'rgba(0,0,0,0.25)', color: '#f1f5f9', border: '1px solid rgba(255,255,255,0.12)', borderRadius: '6px' };
   const rowStyle = { border: '1px solid rgba(255,255,255,0.08)', background: 'rgba(255,255,255,0.04)', borderRadius: '8px', marginBottom: '8px', overflow: 'hidden' };
-  const rowHeadStyle = { display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 14px', cursor: 'pointer' };
+  // The row head is a real button (keyboard + screen reader), styled to look like the row.
+  const rowHeadStyle = { display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 14px', cursor: 'pointer', width: '100%', textAlign: 'left', background: 'none', border: 0, color: 'inherit', font: 'inherit', flexWrap: 'wrap' };
   const badge = (meta) => ({ background: meta.bg, color: meta.fg, fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', padding: '3px 9px', borderRadius: '999px', whiteSpace: 'nowrap' });
   const restoreBtn = (disabled) => ({ padding: '6px 14px', fontSize: '12px', fontWeight: 600, border: '1px solid rgba(168,85,247,0.45)', borderRadius: '6px', cursor: disabled ? 'not-allowed' : 'pointer', background: disabled ? 'rgba(255,255,255,0.08)' : 'rgba(168,85,247,0.18)', color: '#d8b4fe' });
 
@@ -395,8 +396,8 @@ export default function HistoryPage({ initialSearch = '' }) {
       </div>
 
       <div style={controlsStyle}>
-        <input type="text" placeholder="Search by procedure / entity name…" value={search} onChange={(e) => setSearch(e.target.value)} style={inputStyle} />
-        <select value={collFilter} onChange={(e) => setCollFilter(e.target.value)} style={selectStyle}>
+        <input type="search" aria-label="Search history by procedure or entity name" placeholder="Search by procedure / entity name…" value={search} onChange={(e) => setSearch(e.target.value)} style={inputStyle} />
+        <select aria-label="Show changes to" value={collFilter} onChange={(e) => setCollFilter(e.target.value)} style={selectStyle}>
           <option value="all">All areas</option>
           <option value="procedures">Procedures</option>
           <option value="reviews">Reviews</option>
@@ -425,24 +426,32 @@ export default function HistoryPage({ initialSearch = '' }) {
         const isOpen = expanded === r.id;
         const keys = changedKeys(r);
         const restorable = canRestore(r) || canUndelete(r);
+        const panelId = `hist-${String(r.id).replace(/[^A-Za-z0-9_-]/g, '_')}`;
         return (
           <div key={r.id} style={rowStyle}>
-            <div style={rowHeadStyle} onClick={() => setExpanded(isOpen ? null : r.id)}>
+            <button
+              type="button"
+              className="history-row-head"
+              style={rowHeadStyle}
+              aria-expanded={isOpen}
+              aria-controls={panelId}
+              onClick={() => setExpanded(isOpen ? null : r.id)}
+            >
               <span style={badge(meta)}>{meta.label}</span>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 700, fontSize: '14px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <span style={{ display: 'block', flex: '1 1 220px', minWidth: 0 }}>
+                <span style={{ display: 'block', fontWeight: 700, fontSize: '14px', whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
                   {r.label || r.docId}
-                </div>
-                <div style={{ fontSize: '12px', color: 'var(--text-muted, #94a3b8)', marginTop: '2px' }}>
+                </span>
+                <span style={{ display: 'block', fontSize: '12px', color: 'var(--text-muted, #94a3b8)', marginTop: '2px' }}>
                   {summarize(r)} · {COLL_LABELS[r.coll] || r.coll}
-                </div>
-              </div>
+                </span>
+              </span>
               <span style={{ fontSize: '12px', color: 'var(--text-muted, #94a3b8)', whiteSpace: 'nowrap' }}>{fmtTime(r.ts)}</span>
-              <span style={{ fontSize: '12px', color: 'var(--text-muted, #64748b)', width: '14px', textAlign: 'center' }}>{isOpen ? '▾' : '▸'}</span>
-            </div>
+              <span aria-hidden="true" style={{ fontSize: '12px', color: 'var(--text-muted, #64748b)', width: '14px', textAlign: 'center' }}>{isOpen ? '▾' : '▸'}</span>
+            </button>
 
             {isOpen && (
-              <div style={{ padding: '4px 14px 16px', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+              <div id={panelId} style={{ padding: '4px 14px 16px', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
                 {r.action === 'bulk' ? (
                   <div style={{ marginTop: '12px', fontSize: '13px', color: 'var(--text-primary, #f1f5f9)' }}>
                     {Object.entries(r.after || {}).map(([k, v]) => (
@@ -457,7 +466,7 @@ export default function HistoryPage({ initialSearch = '' }) {
 
                 {restorable && (
                   <div style={{ marginTop: '16px' }}>
-                    <button onClick={() => handleRestore(r)} disabled={busyId === r.id} style={restoreBtn(busyId === r.id)}>
+                    <button type="button" onClick={() => handleRestore(r)} disabled={busyId === r.id} style={restoreBtn(busyId === r.id)}>
                       {busyId === r.id ? 'Restoring…' : (canUndelete(r) ? '↩ Bring this back' : '↩ Restore this version')}
                     </button>
                   </div>
