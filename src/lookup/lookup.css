@@ -31,6 +31,21 @@
   font-size: 0.9rem;
 }
 
+.lookup-page--tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.lookup-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  align-items: center;
+}
+
 .secondary-link {
   color: var(--text-muted);
   font-size: 0.9rem;

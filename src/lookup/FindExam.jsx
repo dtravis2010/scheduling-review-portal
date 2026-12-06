@@ -167,6 +167,7 @@ const ResultItem = ({ match, facilityId, selected, tabStop, onSelect, onFocus })
 
 const FindExam = ({
   reviewHref,
+  extraLinks = [],
   exams: examsIn = getPublishedExams(),
   facilities: FACILITIES = SAMPLE_FACILITIES,
   categories: CATEGORIES = SAMPLE_CATEGORIES,
@@ -406,9 +407,16 @@ const FindExam = ({
           <p className="lookup-subtitle">Scheduling and clinical review guidance, by exam and facility.</p>
           {dataStatus}
         </div>
-        <a className="secondary-link" href={reviewHref}>
-          Edit / Review tools
-        </a>
+        <nav className="lookup-nav" aria-label="Tools">
+          {extraLinks.map((l) => (
+            <a key={l.href} className="secondary-link" href={l.href}>
+              {l.label}
+            </a>
+          ))}
+          <a className="secondary-link" href={reviewHref}>
+            Edit / Review tools
+          </a>
+        </nav>
       </header>
 
       {isSample && (
