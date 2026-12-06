@@ -1,10 +1,11 @@
 // ChangeReview.jsx — live wrapper for the Change review page (#change-review).
 import { useEffect, useState } from 'react';
 import ChangeReviewView from './ChangeReviewView';
+import { groupsForPage } from './reviewLogic';
 import { saveDecision, saveDecisions, watchDecisions, watchGroups } from './reviewStore';
 import './changeReview.css';
 
-const ChangeReview = () => {
+const ChangeReview = ({ page = 'SCH' }) => {
   const [groups, setGroups] = useState(null);
   const [decisions, setDecisions] = useState({});
   const [loadError, setLoadError] = useState('');
@@ -18,7 +19,8 @@ const ChangeReview = () => {
 
   return (
     <ChangeReviewView
-      groups={groups || []}
+      page={page}
+      groups={groupsForPage(groups || [], page)}
       decisions={decisions}
       loading={groups === null && !loadError}
       loadError={loadError}

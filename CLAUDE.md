@@ -58,7 +58,7 @@ src/
 
 ## Change review page (`src/changeReview/`, `#change-review`, live builds only)
 
-- One-item-at-a-time review of suggested card fixes: Approve / Change / Skip, per-group "approve all remaining".
+- One-item-at-a-time review of suggested card fixes: Approve / Change / Skip, per-group "approve all remaining". `#change-review` = scheduling groups (`page` 'SCH' or none), `#change-review/cr` = clinical review groups (`page: 'CR'`).
 - Items live in Firestore `reviewItems/{groupId}` (seeded with `scripts/seedReviewItems.mjs`, dry run unless `--write`); the repo is public, so never bundle them. Answers go to `reviewDecisions/{itemId}`.
 - `reviewLogic.js` is pure (node test); `ChangeReviewView.jsx` is the testable view; `ChangeReview.jsx` wires Firestore. Keep the `VITE_DATA_MODE` check inline in `Home.jsx`.
 
