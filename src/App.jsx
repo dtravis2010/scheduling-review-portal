@@ -347,7 +347,14 @@ export const ProcedureCard = React.memo(({ group, page, reviewData, onUpdateRevi
   const cardName = `${group.baseName}_${page}`;
   const siblingName = `${group.baseName}_${sibPage}`;
   const thisStatus = cardPublishStatus(contentHash, publishState);
-  const editorDirty = !!editorState && !sameEditorState(editorState, editStart);
+  const editorChanged = !!editorState && !sameEditorState(editorState, editStart);
+  // A card whose entity links are out of date can be saved without other edits,
+  // to refresh the links (the export notice tells supervisors to do this).
+  const linksStale = useMemo(() => {
+    if (!editStart || !item) return false;
+    try { return compareRebuild(item, entityLinks).linksChanged; } catch { return false; }
+  }, [editStart, item, entityLinks]);
+  const editorDirty = editorChanged || (!!editorState && linksStale);
 
   // Sync the local text box with the database. A remote change is adopted only
   // when this box holds no unsaved text of its own; otherwise the person's
@@ -388,12 +395,13 @@ export const ProcedureCard = React.memo(({ group, page, reviewData, onUpdateRevi
     }
   };
 
-  // Writes only the Review done flag: never the comment box, so a half-typed
-  // comment is not saved by accident (it stays marked "Unsaved changes").
+  // Writes the Review done flag. A typed but unsaved comment is saved with it:
+  // ticking moves the card to the other list, which would otherwise lose it.
   const handleToggleFinished = async () => {
     setCardError('');
     try {
-      await onUpdateReview(dbKey, { isFinished: !isFinished }, auditLabel);
+      const update = hasUnsavedComment ? { comment, isFinished: !isFinished } : { isFinished: !isFinished };
+      await onUpdateReview(dbKey, update, auditLabel);
     } catch (e) {
       setCardError(`Couldn't change Review done. ${plainError(e)}`);
     }
@@ -433,7 +441,7 @@ export const ProcedureCard = React.memo(({ group, page, reviewData, onUpdateRevi
 
   const cancelEdit = () => {
     if (savingRef.current) return;
-    if (editorDirty && !window.confirm(`Discard your unsaved changes to ${cardName}?`)) return;
+    if (editorChanged && !window.confirm(`Discard your unsaved changes to ${cardName}?`)) return;
     closeEditor();
   };
 
@@ -1770,12 +1778,12 @@ export default function App() {
       </div>
 
       <div className="procedure-list">
-        {displayedData.slice(0, 100).map((group, index) => {
+        {displayedData.slice(0, 100).map((group) => {
           const dbKey = `${group.baseName}_${activePage}`.replace(/\//g, '-');
           const sibKey = `${group.baseName}_${otherPage(activePage)}`.replace(/\//g, '-');
           return (
             <ProcedureCard
-              key={`${group.baseName}-${activePage}-${index}`}
+              key={`${group.baseName}-${activePage}`}
               group={group}
               page={activePage}
               reviewData={reviewsDB[dbKey]}

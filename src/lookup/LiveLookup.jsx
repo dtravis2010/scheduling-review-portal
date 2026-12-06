@@ -119,7 +119,12 @@ const useLiveExams = () => {
       if (now === 'loading' || now === 'slow') return;
       const stale = !saved || !isFresh(saved.savedAt);
       const retry = now === 'failed' && (event.type === 'online' || Date.now() - lastTry.current >= RETRY_GAP_MS);
-      if (now === 'failed' ? retry : stale) refresh();
+      if (now === 'failed' ? retry : stale) {
+        // focus and visibilitychange fire together; mark loading now so the
+        // second event doesn't start another full read.
+        latest.current = { ...latest.current, status: 'loading' };
+        refresh();
+      }
     };
     window.addEventListener('focus', check);
     window.addEventListener('online', check);

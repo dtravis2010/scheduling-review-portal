@@ -107,11 +107,17 @@ describe('comments and Review done', () => {
     expect(screen.getByLabelText('Reviewer comments for CT HEAD_SCH')).toHaveValue('new');
   });
 
-  test('Review done writes only the flag, never the comment box', async () => {
+  test('Review done writes only the flag when the comment box is saved', async () => {
+    const { onUpdateReview } = setup();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Review done' }));
+    expect(onUpdateReview).toHaveBeenCalledWith('CT HEAD_SCH', { isFinished: true }, 'CT HEAD_SCH');
+  });
+
+  test('Review done keeps a typed comment by saving it with the tick', async () => {
     const { onUpdateReview } = setup();
     await userEvent.type(screen.getByLabelText('Reviewer comments for CT HEAD_SCH'), 'half typed');
     await userEvent.click(screen.getByRole('checkbox', { name: 'Review done' }));
-    expect(onUpdateReview).toHaveBeenCalledWith('CT HEAD_SCH', { isFinished: true }, 'CT HEAD_SCH');
+    expect(onUpdateReview).toHaveBeenCalledWith('CT HEAD_SCH', { comment: 'half typed', isFinished: true }, 'CT HEAD_SCH');
   });
 
   test('Save Comment waits for the write and shows a failure inline', async () => {
