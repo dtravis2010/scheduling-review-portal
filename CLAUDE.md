@@ -66,6 +66,7 @@ src/
 
 ## Publishing changed cards (`src/publish/`)
 
+- `retireCovid.js`: removes the retired COVID STATUS callout from stored _SCH HTML (string surgery); `scripts/retireCovidCallout.mjs` applies it (dry run unless `--write`).
 - `canonical.js`: `canonicalHtml()` = SharePoint-canonical card HTML; `cardHash()` = SHA-256 of it (Web Crypto, browser + Node). Portal and SharePoint copies of the same card hash the same; never compare raw HTML.
 - `publishState/{procedure doc id}`: `publishedHash`, `approvedHash`, `approvedBy`, `approvedAt`. Approval is tied to a hash, so an edit voids it. "Export changes" (`changes.js`) sends only approved AND changed cards, stored HTML (no rebuild) + `ContentHash`. "Export all (full)" is for emergencies.
 - Published state is never set by a button: `scripts/verifyPublished.mjs` sets `publishedHash` from a fresh list export; `scripts/seedPublishedHashes.mjs` seeds it from a backup; `scripts/verifyBotPublished.mjs` does the same for `botPublishState` (bot RowKeys). All three are dry runs unless `--write` (and `--production` without the emulator).

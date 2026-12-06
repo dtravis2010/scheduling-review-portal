@@ -1,6 +1,6 @@
 // backfill_callouts.mjs
 // For every non-OOS SCH card in Firestore, set the four standard callout-box bullet
-// lists to the canonical text (STAT, ASAP, Special Needs, COVID), regenerate the HTML,
+// lists to the canonical text (STAT, ASAP, Special Needs), regenerate the HTML,
 // and write back. OOS cards are left alone since they don't render those sections.
 //
 // Usage: node backfill_callouts.mjs
@@ -19,8 +19,7 @@ const { buildCardHTML } = await import('./src/cardBuilder.js');
 const {
   STANDARD_STAT_BULLETS,
   STANDARD_ASAP_BULLETS,
-  STANDARD_SPECIAL_NEEDS_BULLETS,
-  STANDARD_COVID_BULLETS
+  STANDARD_SPECIAL_NEEDS_BULLETS
 } = await import('./src/standardCallouts.js');
 
 const firebaseConfig = {
@@ -65,7 +64,7 @@ for (const sch of schItems) {
   parsed.stat = [...STANDARD_STAT_BULLETS];
   parsed.asap = [...STANDARD_ASAP_BULLETS];
   parsed.specialNeeds = [...STANDARD_SPECIAL_NEEDS_BULLETS];
-  parsed.covid = [...STANDARD_COVID_BULLETS];
+  delete parsed.covid; // COVID callout retired Dec 2026
 
   const newHtml = buildCardHTML(parsed);
   toWrite.push({ proc: sch.Procedure, newHtml });
