@@ -1,0 +1,46 @@
+.cr-page { max-width: 980px; margin: 0 auto; padding: 1.5rem 1rem 4rem; color: var(--text-main); }
+.cr-header h1 { margin: 0 0 0.4rem; font-size: 1.8rem; }
+.cr-muted { color: var(--text-muted); font-size: 0.95rem; }
+.cr-controls { display: flex; flex-wrap: wrap; gap: 1rem 1.5rem; align-items: flex-end; margin: 1rem 0 1.5rem; }
+.cr-field { display: flex; flex-direction: column; gap: 0.3rem; font-weight: 600; }
+.cr-field input { min-width: 16rem; padding: 0.55rem 0.7rem; border-radius: 8px; border: 1px solid var(--border); background: var(--secondary-bg); color: var(--text-main); font-size: 1rem; }
+.cr-check { display: flex; gap: 0.5rem; align-items: center; font-weight: 600; }
+.cr-groups { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.9rem; }
+.cr-group { display: flex; gap: 1rem; align-items: center; justify-content: space-between; padding: 1rem 1.2rem; border-radius: 12px; background: var(--glass-bg); border: 1px solid var(--border); }
+.cr-group h2 { margin: 0 0 0.3rem; font-size: 1.2rem; }
+.cr-group p { margin: 0.2rem 0; }
+.cr-group-text { flex: 1; }
+.cr-bar { height: 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); overflow: hidden; margin: 0.5rem 0 0.3rem; }
+.cr-bar span { display: block; height: 100%; background: #22c55e; transition: width 0.2s; }
+.cr-item-top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.cr-item { margin-top: 1rem; padding: 1.4rem 1.5rem; border-radius: 14px; background: var(--glass-bg); border: 1px solid var(--border); }
+.cr-item h2 { margin: 0.3rem 0 0.6rem; font-size: 1.6rem; }
+.cr-issue { font-size: 1.15rem; line-height: 1.5; margin: 0 0 1rem; }
+.cr-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; }
+@media (max-width: 720px) { .cr-compare { grid-template-columns: 1fr; } }
+.cr-block { padding: 0.8rem 1rem; border-radius: 10px; background: var(--secondary-bg); border: 1px solid var(--border); margin-bottom: 0.8rem; }
+.cr-block h3 { margin: 0 0 0.35rem; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+.cr-block p { margin: 0; white-space: pre-wrap; line-height: 1.5; }
+.cr-block--fix { border-color: #22c55e; background: rgba(34, 197, 94, 0.1); }
+.cr-block--fix h3 { color: #86efac; }
+.cr-pill { display: inline-block; margin-left: 0.6rem; padding: 0.1rem 0.55rem; border-radius: 999px; font-size: 0.8rem; font-weight: 700; }
+.cr-pill--high { background: #7f1d1d; color: #fecaca; }
+.cr-pill--medium { background: #78350f; color: #fde68a; }
+.cr-pill--low { background: #334155; color: #e2e8f0; }
+.cr-pill--done { background: #14532d; color: #bbf7d0; }
+.cr-actions { display: flex; flex-wrap: wrap; gap: 0.8rem; margin-top: 1rem; }
+.cr-btn { padding: 0.6rem 1.1rem; border-radius: 10px; border: 1px solid var(--border); background: var(--secondary-bg); color: var(--text-main); font-size: 1rem; font-weight: 600; cursor: pointer; }
+.cr-btn:disabled { opacity: 0.5; cursor: default; }
+.cr-btn--primary { background: var(--accent-strong); border-color: var(--accent-strong); }
+.cr-actions .cr-btn { font-size: 1.1rem; padding: 0.8rem 1.6rem; }
+.cr-btn--approve { background: #15803d; border-color: #15803d; }
+.cr-btn--change { background: #b45309; border-color: #b45309; }
+.cr-btn--skip { background: #475569; border-color: #475569; }
+.cr-help { margin-top: 0.5rem; }
+.cr-change { display: flex; flex-direction: column; gap: 0.4rem; margin-top: 0.5rem; font-weight: 600; }
+.cr-change textarea { padding: 0.6rem; border-radius: 8px; border: 1px solid var(--border); background: var(--secondary-bg); color: var(--text-main); font-size: 1rem; font-family: inherit; }
+.cr-error { color: #fca5a5; font-weight: 600; }
+.cr-nav { display: flex; justify-content: space-between; margin-top: 1.2rem; }
+.cr-bulk { margin-top: 1.2rem; padding: 1rem; border-radius: 12px; border: 1px dashed var(--border); display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: center; }
+.cr-bulk p { margin: 0; flex-basis: 100%; }
+.cr-link { background: none; border: none; color: var(--accent); font-size: 1rem; cursor: pointer; padding: 0; }
