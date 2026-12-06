@@ -5,11 +5,60 @@
     <link rel="icon" type="image/svg+xml" href="/scheduling-review-portal/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Find an exam</title>
-    <script type="module" crossorigin src="/scheduling-review-portal/assets/index-DXPu1VdO.js"></script>
+    <!-- Styles for the loading message only; the app's own styles load with it. -->
+    <style>
+      .boot-shell {
+        max-width: 40rem;
+        margin: 3rem auto;
+        padding: 1.5rem;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        line-height: 1.5;
+        color: #f8fafc;
+        background: #1e293b;
+        border: 1px solid rgba(148, 163, 184, 0.4);
+        border-radius: 0.75rem;
+      }
+      .boot-shell h1 { font-size: 1.3rem; margin: 0 0 0.5rem; }
+      .boot-shell p { margin: 0.4rem 0 0; color: #cbd5e1; }
+      body { background: #0f172a; margin: 0; }
+    </style>
+    <script type="module" crossorigin src="/scheduling-review-portal/assets/index-Dd6esiUB.js"></script>
     <link rel="modulepreload" crossorigin href="/scheduling-review-portal/assets/jsx-runtime-BnxRlLMJ.js">
-    <link rel="stylesheet" crossorigin href="/scheduling-review-portal/assets/index-pHk3oHLg.css">
+    <link rel="stylesheet" crossorigin href="/scheduling-review-portal/assets/index-Duft7qja.css">
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Shown until the app starts (React replaces it). -->
+      <main class="boot-shell" id="boot-shell">
+        <h1 id="boot-title">Loading Find an exam…</h1>
+        <p id="boot-text">If nothing appears in a few seconds, reload the page (Ctrl+R).</p>
+        <noscript>
+          <p>This page needs JavaScript turned on. Ask your supervisor or IT for help.</p>
+        </noscript>
+      </main>
+    </div>
+    <script>
+      // If the app's code file can't load, or the app hasn't started after a
+      // while, say so instead of leaving a loading message forever.
+      (function () {
+        var failed = function () {
+          var title = document.getElementById('boot-title');
+          var text = document.getElementById('boot-text');
+          if (!title || !text) return; // the app has started
+          title.textContent = 'Find an exam didn’t load';
+          text.textContent =
+            'Reload the page (Ctrl+R). Still not working? Check your connection or tell your supervisor.';
+        };
+        window.addEventListener(
+          'error',
+          function (e) {
+            var t = e && e.target;
+            if (t && t.tagName === 'SCRIPT') failed();
+          },
+          true,
+        );
+        setTimeout(failed, 20000);
+      })();
+    </script>
   </body>
 </html>
