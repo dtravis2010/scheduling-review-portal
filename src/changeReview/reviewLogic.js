@@ -65,3 +65,37 @@ export const approveRemaining = ({ group, items, decisions, by, at }) =>
 /** Groups for one page: 'SCH' (scheduling, the default for groups without a page) or 'CR'. */
 export const groupsForPage = (groups, page = 'SCH') =>
   (groups || []).filter((g) => (g.page || 'SCH') === page);
+
+/** True when the suggested "fix" is a question for the reviewer, not text to put on the card. */
+export const isQuestion = (item) => /\?\s*$/.test(String(item?.fix || '').trim());
+
+/** What each button does for this item, in plain words. */
+export const choiceHelp = (item) => (isQuestion(item)
+  ? {
+    approve: 'The new card is right. Leave it as it is.',
+    change: 'Type the answer. We will update the card to match it.',
+    skip: 'Not sure, or not yours to answer. Nothing changes and it stays open.',
+  }
+  : {
+    approve: item?.fix ? 'Put the suggested fix on the card.' : 'Fix the problem described above.',
+    change: 'Type what the card should say instead. We will use your words.',
+    skip: 'Not sure, or leave it for later. Nothing changes on the card.',
+  });
+
+/**
+ * Preview of the card text after a choice.
+ * kind: 'replace' (before → after), 'add' (new text, nothing there now),
+ * 'same' (card stays as it is), 'described' (fix is the action described in the issue).
+ */
+export const previewFor = (item, choice, note = '') => {
+  const now = String(item?.now || '').trim();
+  const typed = String(note || '').trim();
+  if (choice === 'skip') return { kind: 'same', before: now, after: now, message: 'Nothing changes. The card stays as it is now.' };
+  if (choice === 'change') {
+    if (!typed) return { kind: 'empty', before: now, after: '', message: 'Type below and the preview updates as you go.' };
+    return { kind: now ? 'replace' : 'add', before: now, after: typed, message: 'Your words go on the card.' };
+  }
+  if (isQuestion(item)) return { kind: 'same', before: now, after: now, message: 'Nothing changes. You are saying the card is already right.' };
+  if (!item?.fix) return { kind: 'described', before: now, after: '', message: 'The problem described above gets fixed on the card.' };
+  return { kind: now ? 'replace' : 'add', before: now, after: String(item.fix).trim(), message: now ? 'The suggested fix replaces what the card says now.' : 'The suggested fix is added to the card.' };
+};

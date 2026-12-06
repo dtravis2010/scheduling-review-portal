@@ -3,8 +3,8 @@
 // so it can be tested without a database.
 import { useEffect, useMemo, useState } from 'react';
 import {
-  CHOICE_LABEL, PRIORITY_LABEL, approveRemaining, decisionRecord, nextUnanswered,
-  progress, validateAnswer, visibleItems,
+  CHOICE_LABEL, PRIORITY_LABEL, approveRemaining, choiceHelp, decisionRecord, isQuestion,
+  nextUnanswered, previewFor, progress, validateAnswer, visibleItems,
 } from './reviewLogic';
 
 const NAME_KEY = 'changeReviewName';
@@ -15,11 +15,44 @@ const ProgressBar = ({ done, total }) => (
   </div>
 );
 
-const Block = ({ title, text, tone }) => (
+const Block = ({ title, hint, text, tone, empty = 'Nothing on record.' }) => (
   <section className={`cr-block${tone ? ` cr-block--${tone}` : ''}`}>
     <h3>{title}</h3>
-    <p>{text || <em>Nothing on record.</em>}</p>
+    {hint && <p className="cr-hint">{hint}</p>}
+    <p>{text || <em>{empty}</em>}</p>
   </section>
+);
+
+const Preview = ({ preview, choice }) => (
+  <section className="cr-block cr-preview" aria-live="polite" aria-label="Preview of the card after your answer">
+    <h3>Preview: the card after you pick {CHOICE_LABEL[choice]}</h3>
+    <p className="cr-hint">{preview.message}</p>
+    {preview.kind === 'replace' && (
+      <p>
+        <del className="cr-del" aria-label="Removed">{preview.before}</del>
+        <ins className="cr-ins" aria-label="Added">{preview.after}</ins>
+      </p>
+    )}
+    {preview.kind === 'add' && (
+      <p><ins className="cr-ins" aria-label="Added">{preview.after}</ins></p>
+    )}
+    {preview.kind === 'same' && <p className="cr-same">{preview.before || <em>(nothing on the card for this)</em>}</p>}
+  </section>
+);
+
+const HowItWorks = () => (
+  <details className="cr-how">
+    <summary>How this works</summary>
+    <ul>
+      <li><strong>Old SharePoint page</strong> is what the old per-hospital row said. Those rows are being retired.</li>
+      <li><strong>New card</strong> is what schedulers see today on the new card.</li>
+      <li><strong>Suggested fix</strong> is what we would put on the card. If it is a question, we need your answer instead.</li>
+      <li><strong>Approve</strong> uses the suggested fix (for a question, it means the card is already right).
+        <strong> Change</strong> lets you type what it should say. <strong>Skip</strong> changes nothing.</li>
+      <li>The preview shows the card before and after your answer: <del className="cr-del">removed</del> <ins className="cr-ins">added</ins>.</li>
+      <li>Clicking only saves your answer. Nothing on the live SharePoint list changes until the answers are turned into card edits, checked, and published.</li>
+    </ul>
+  </details>
 );
 
 const GroupList = ({ groups, decisions, highOnly, onOpen }) => (
@@ -53,7 +86,12 @@ const ItemView = ({ group, items, index, setIndex, decisions, name, onSave, onSa
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [confirmAll, setConfirmAll] = useState(false);
+  const [look, setLook] = useState(null); // which choice the preview shows
   const p = progress(items, decisions);
+  const question = isQuestion(item);
+  const help = choiceHelp(item);
+  const shown = mode === 'change' ? 'change' : look || current?.choice || 'approve';
+  const preview = previewFor(item, shown, mode === 'change' ? note : current?.note);
   const remaining = p.total - p.answered;
 
   useEffect(() => {
@@ -61,6 +99,7 @@ const ItemView = ({ group, items, index, setIndex, decisions, name, onSave, onSa
     setNote(current?.note || '');
     setError('');
     setConfirmAll(false);
+    setLook(null);
   }, [item.id, current?.choice, current?.note]);
 
   const answer = async (choice) => {
@@ -110,27 +149,44 @@ const ItemView = ({ group, items, index, setIndex, decisions, name, onSave, onSa
         <h2 id="cr-exam">{item.exam}</h2>
         <p className="cr-issue">{item.issue}</p>
         <div className="cr-compare">
-          <Block title="Old SharePoint row says" text={item.old} />
-          <Block title="New card says" text={item.now} />
+          <Block title="Old SharePoint page said" hint="The old per-hospital row (being retired)." text={item.old} />
+          <Block title="New card says now" hint="What schedulers see today." text={item.now} empty="Nothing about this on the new card yet." />
         </div>
-        <Block title="Suggested fix" text={item.fix} tone="fix" />
+        {question
+          ? <Block title="Question for you" hint="We could not tell from the records. Answer with Change, or Approve if the new card is right." text={item.fix} tone="question" />
+          : <Block title="Suggested fix" hint="What we would put on the card if you approve." text={item.fix} tone="fix" empty="Fix the problem described above." />}
+
+        <Preview preview={preview} choice={shown} />
 
         {mode === 'change' && (
           <div className="cr-change">
-            <label htmlFor="cr-note">What should it say instead?</label>
-            <textarea id="cr-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
+            <label htmlFor="cr-note">{question ? 'Your answer' : 'What should it say instead?'}</label>
+            <textarea id="cr-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)}
+              placeholder={question ? 'e.g. Use SON8541238 for this exam' : 'Type the words the card should show'} />
           </div>
         )}
         {error && <p className="cr-error" role="alert">{error}</p>}
 
         <div className="cr-actions">
-          <button type="button" className="cr-btn cr-btn--approve" disabled={saving} onClick={() => answer('approve')}>Approve</button>
-          {mode === 'change'
-            ? <button type="button" className="cr-btn cr-btn--change" disabled={saving} onClick={() => answer('change')}>Save change</button>
-            : <button type="button" className="cr-btn cr-btn--change" disabled={saving} onClick={() => setMode('change')}>Change…</button>}
-          <button type="button" className="cr-btn cr-btn--skip" disabled={saving} onClick={() => answer('skip')}>Skip</button>
+          <div className="cr-choice" onMouseEnter={() => mode !== 'change' && setLook('approve')} onMouseLeave={() => setLook(null)}>
+            <button type="button" className="cr-btn cr-btn--approve" disabled={saving} onFocus={() => mode !== 'change' && setLook('approve')}
+              onClick={() => answer('approve')}>{question ? 'Approve (card is right)' : 'Approve'}</button>
+            <span className="cr-choice-help">{help.approve}</span>
+          </div>
+          <div className="cr-choice">
+            {mode === 'change'
+              ? <button type="button" className="cr-btn cr-btn--change" disabled={saving} onClick={() => answer('change')}>{question ? 'Save answer' : 'Save change'}</button>
+              : <button type="button" className="cr-btn cr-btn--change" disabled={saving} onClick={() => setMode('change')}>Change…</button>}
+            <span className="cr-choice-help">{help.change}</span>
+            {mode === 'change' && <button type="button" className="cr-link" onClick={() => setMode(null)}>Cancel</button>}
+          </div>
+          <div className="cr-choice" onMouseEnter={() => mode !== 'change' && setLook('skip')} onMouseLeave={() => setLook(null)}>
+            <button type="button" className="cr-btn cr-btn--skip" disabled={saving} onFocus={() => mode !== 'change' && setLook('skip')}
+              onClick={() => answer('skip')}>Skip</button>
+            <span className="cr-choice-help">{help.skip}</span>
+          </div>
         </div>
-        <p className="cr-muted cr-help">Approve = use the suggested fix. Change = tell us what it should say. Skip = leave the card as it is.</p>
+        <p className="cr-muted cr-help">Point at a button to preview it. Your answer saves when you click, and you can come back and change it.</p>
 
         <div className="cr-nav">
           <button type="button" className="cr-btn" disabled={index === 0} onClick={() => setIndex(index - 1)}>← Previous</button>
@@ -142,7 +198,7 @@ const ItemView = ({ group, items, index, setIndex, decisions, name, onSave, onSa
         <div className="cr-bulk">
           {confirmAll ? (
             <>
-              <p>Approve the suggested fix for all {remaining} unanswered item{remaining === 1 ? '' : 's'} in “{group.name}”? Items you already answered stay as they are.</p>
+              <p>Approve the suggested fix for all {remaining} unanswered item{remaining === 1 ? '' : 's'} in “{group.name}”? For items that are questions, Approve means the card is already right. Items you already answered stay as they are.</p>
               <button type="button" className="cr-btn cr-btn--approve" disabled={saving} onClick={approveAll}>Yes, approve {remaining}</button>
               <button type="button" className="cr-btn" onClick={() => setConfirmAll(false)}>Cancel</button>
             </>
@@ -202,6 +258,7 @@ const ChangeReviewView = ({ page = 'SCH', groups, decisions, loading, loadError,
           {text.intro} Go one item at a time: Approve, Change or Skip. Your answers save as you go,
           so you can stop and come back.
         </p>
+        <HowItWorks />
         <div className="cr-controls">
           <label className="cr-field">
             Your name
