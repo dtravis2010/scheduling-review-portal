@@ -35,6 +35,8 @@ test('live build reads real cards and keeps the Edit / Review tools and bot expo
   assert.ok(code.includes('Export for bot'), 'Export for bot button missing');
   assert.ok(code.includes('Load THR Scheduling Knowledge (upload JSON)'));
   assert.ok(code.includes('oosProcedures'));
+  assert.ok(code.includes('Export changes'), 'Export changes button missing');
+  assert.ok(code.includes('publishState'));
 });
 
 test('deploy workflow builds the live site', () => {
