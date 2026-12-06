@@ -35,3 +35,25 @@ test('groups are split by page; groups without a page are scheduling', () => {
   assert.deepEqual(groupsForPage(gs, 'SCH').map((g) => g.id), ['a', 'c']);
   assert.deepEqual(groupsForPage(gs, 'CR').map((g) => g.id), ['b']);
 });
+
+import { isQuestion, previewFor } from './reviewLogic.js';
+
+test('isQuestion spots question-style fixes', () => {
+  assert.equal(isQuestion({ fix: 'What is the correct orderable?' }), true);
+  assert.equal(isQuestion({ fix: 'THSW does not image patients under 16.' }), false);
+  assert.equal(isQuestion({}), false);
+});
+
+test('previewFor shows what each choice does to the card', () => {
+  const item = { now: 'old words', fix: 'new words' };
+  assert.deepEqual(
+    [previewFor(item, 'approve').kind, previewFor(item, 'approve').after],
+    ['replace', 'new words'],
+  );
+  assert.equal(previewFor({ now: '', fix: 'x' }, 'approve').kind, 'add');
+  assert.equal(previewFor(item, 'skip').kind, 'same');
+  assert.equal(previewFor(item, 'change', '').kind, 'empty');
+  assert.equal(previewFor(item, 'change', ' typed ').after, 'typed');
+  assert.equal(previewFor({ now: 'a', fix: 'Is this right?' }, 'approve').kind, 'same');
+  assert.equal(previewFor({ now: 'a' }, 'approve').kind, 'described');
+});

@@ -44,3 +44,17 @@
 .cr-bulk { margin-top: 1.2rem; padding: 1rem; border-radius: 12px; border: 1px dashed var(--border); display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: center; }
 .cr-bulk p { margin: 0; flex-basis: 100%; }
 .cr-link { background: none; border: none; color: var(--accent); font-size: 1rem; cursor: pointer; padding: 0; }
+.cr-hint { color: var(--text-muted); font-size: 0.88rem; margin: 0 0 0.4rem !important; }
+.cr-block--question { border-color: #f59e0b; background: rgba(245, 158, 11, 0.1); }
+.cr-block--question h3 { color: #fcd34d; }
+.cr-preview { border-color: #60a5fa; background: rgba(96, 165, 250, 0.08); }
+.cr-preview h3 { color: #93c5fd; }
+.cr-del { display: block; color: #fca5a5; background: rgba(239, 68, 68, 0.15); text-decoration: line-through; padding: 0.2rem 0.4rem; border-radius: 4px; margin-bottom: 0.4rem; white-space: pre-wrap; }
+.cr-ins { display: block; color: #bbf7d0; background: rgba(34, 197, 94, 0.18); text-decoration: none; padding: 0.2rem 0.4rem; border-radius: 4px; white-space: pre-wrap; }
+.cr-how .cr-del, .cr-how .cr-ins { display: inline; }
+.cr-same { opacity: 0.85; }
+.cr-how { margin: 0.6rem 0 0; padding: 0.6rem 0.9rem; border-radius: 10px; border: 1px solid var(--border); background: var(--secondary-bg); }
+.cr-how summary { cursor: pointer; font-weight: 700; }
+.cr-how ul { margin: 0.5rem 0 0.2rem; padding-left: 1.2rem; line-height: 1.6; }
+.cr-choice { display: flex; flex-direction: column; gap: 0.35rem; max-width: 15rem; }
+.cr-choice-help { color: var(--text-muted); font-size: 0.85rem; line-height: 1.35; }

@@ -16,7 +16,7 @@ describe('ChangeReviewView', () => {
     render(<ChangeReviewView groups={groups} decisions={{}} onSave={onSave} onSaveMany={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Start' }));
     expect(screen.getByRole('heading', { name: 'CT HEAD' })).toBeInTheDocument();
-    expect(screen.getByText('fix one')).toBeInTheDocument();
+    expect(screen.getAllByText('fix one').length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
     expect(onSave.mock.calls[0][0]).toMatchObject({ itemId: 'i1', choice: 'approve', by: 'Liz', groupId: '01-g' });
@@ -50,5 +50,37 @@ describe('ChangeReviewView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Yes, approve 1' }));
     await waitFor(() => expect(onSaveMany).toHaveBeenCalledTimes(1));
     expect(onSaveMany.mock.calls[0][0].map((r) => r.itemId)).toEqual(['i2']);
+  });
+});
+
+describe('ChangeReviewView preview', () => {
+  afterEach(cleanup);
+  const qGroups = [{ id: '02-q', order: 2, name: 'Questions', description: '', items: [
+    { id: 'q1', exam: 'US PELVIS WALL', priority: 'high', issue: 'Wrong orderable?', old: '', now: 'SON8541213', fix: 'What is the correct orderable?' },
+  ] }];
+
+  test('shows the fix replacing what the card says now', () => {
+    render(<ChangeReviewView groups={groups} decisions={{}} onSave={vi.fn()} onSaveMany={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    const preview = screen.getByRole('region', { name: /Preview of the card/ });
+    expect(preview).toHaveTextContent('new text');
+    expect(preview).toHaveTextContent('fix one');
+    expect(preview.querySelector('ins')).toHaveTextContent('fix one');
+  });
+
+  test('preview follows what you type in Change', () => {
+    render(<ChangeReviewView groups={groups} decisions={{}} onSave={vi.fn()} onSaveMany={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Change…' }));
+    fireEvent.change(screen.getByLabelText('What should it say instead?'), { target: { value: 'Under 14' } });
+    expect(screen.getByRole('region', { name: /Preview of the card/ }).querySelector('ins')).toHaveTextContent('Under 14');
+  });
+
+  test('a question item says Approve keeps the card', () => {
+    render(<ChangeReviewView page="CR" groups={qGroups.map((g) => ({ ...g, page: 'CR' }))} decisions={{}} onSave={vi.fn()} onSaveMany={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    expect(screen.getByRole('heading', { name: 'Question for you' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Approve (card is right)' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: /Preview of the card/ })).toHaveTextContent('Nothing changes');
   });
 });
