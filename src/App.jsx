@@ -12,8 +12,7 @@ import { toDocId, isValidDocId } from './docIds';
 import {
   STANDARD_STAT_BULLETS,
   STANDARD_ASAP_BULLETS,
-  STANDARD_SPECIAL_NEEDS_BULLETS,
-  STANDARD_COVID_BULLETS
+  STANDARD_SPECIAL_NEEDS_BULLETS
 } from './standardCallouts';
 import { buildBotPayload, downloadJson } from './botExport';
 import { applyPerforms, changedPerforms } from './performsSync';
@@ -876,8 +875,7 @@ export default function App() {
         entityMatrix: defaultEntityMatrix,
         stat: [...STANDARD_STAT_BULLETS],
         asap: [...STANDARD_ASAP_BULLETS],
-        specialNeeds: [...STANDARD_SPECIAL_NEEDS_BULLETS],
-        covid: [...STANDARD_COVID_BULLETS]
+        specialNeeds: [...STANDARD_SPECIAL_NEEDS_BULLETS]
       };
       const schHtml = buildCardHTML(schData, entityLinks);
       const schProc = `${baseName}_SCH`;
