@@ -16,6 +16,11 @@ import {
   STANDARD_COVID_BULLETS
 } from './standardCallouts';
 import { buildBotPayload, downloadJson } from './botExport';
+import { cardHash, portalCardHtml } from './publish/canonical';
+import { buildChangesExport, cardPublishStatus, formatManifest } from './publish/changes';
+import PublishBadges from './publish/PublishBadges';
+import { compareRebuild, fullExportHtml } from './publish/roundTrip';
+import { changedBotPayload } from './publish/botHash';
 
 // Site reads ONLY from Firestore — legacy bundled JSON loading was removed so old layouts
 // can't leak into the UI. Use "+ Upload JSON Batch" to seed Firestore.
@@ -242,7 +247,7 @@ const HtmlContent = React.memo(({ html }) => {
 });
 
 // Component for an individual Procedure item
-const ProcedureCard = React.memo(({ group, page, reviewData, onUpdateReview, onSaveProcedureContent, onDeleteProcedure, onViewHistory, entityLinks, tipSheetsBank }) => {
+const ProcedureCard = React.memo(({ group, page, reviewData, onUpdateReview, onSaveProcedureContent, onDeleteProcedure, onViewHistory, entityLinks, tipSheetsBank, contentHash, publishState, onApprove }) => {
   const [comment, setComment] = useState('');
   const [savedStatus, setSavedStatus] = useState(false);
   const [editMode, setEditMode] = useState(false);
@@ -398,6 +403,14 @@ const ProcedureCard = React.memo(({ group, page, reviewData, onUpdateReview, onS
         <div className="procedure-tags">
           <span className="tag">Entity {group.Entity0Id}</span>
           <span className="tag">{MODALITY_MAP[group.ModalityId] || `Modality ${group.ModalityId}`}</span>
+          {!editMode && onApprove && (
+            <PublishBadges
+              page={page}
+              hash={contentHash}
+              state={publishState}
+              onApprove={(who, hash) => onApprove(item.Procedure, who, hash)}
+            />
+          )}
           {canEdit && (
             <button
               type="button"
@@ -542,6 +555,9 @@ export default function App() {
   const [entityLinks, setEntityLinks] = useState({}); // { THA: {sch, cr}, ... }
   const [oosProcedures, setOosProcedures] = useState({}); // { 'CT BIOPSIES': {name, modalityId}, ... }
   const [tipSheetsBank, setTipSheetsBank] = useState([]); // [{ id, displayName, category, filename, url }]
+  const [publishState, setPublishState] = useState({}); // procedure doc id → { publishedHash, approvedHash, approvedBy, approvedAt }
+  const [botPublishState, setBotPublishState] = useState({}); // bot RowKey → { publishedHash }
+  const [cardHashes, setCardHashes] = useState({}); // procedure doc id → cardHash of the stored card
   const [isUploading, setIsUploading] = useState(false);
   const [showNewModal, setShowNewModal] = useState(false);
   const [isLoading, setIsLoading] = useState(true); // true until the first server-backed procedures snapshot lands
@@ -618,7 +634,26 @@ export default function App() {
       console.error("Error reading tipSheets from Firebase:", error);
     });
 
+    // Per-card publish state ("Export changes"): publishedHash is set by
+    // scripts/verifyPublished.mjs from a fresh list export, approvals here.
+    const unsubPublish = onSnapshot(collection(db, "publishState"), (snapshot) => {
+      const map = {};
+      snapshot.forEach(d => { map[d.id] = d.data(); });
+      setPublishState(map);
+    }, (error) => {
+      console.error("Error reading publishState from Firebase:", error);
+    });
+    const unsubBotPublish = onSnapshot(collection(db, "botPublishState"), (snapshot) => {
+      const map = {};
+      snapshot.forEach(d => { map[d.id] = d.data(); });
+      setBotPublishState(map);
+    }, (error) => {
+      console.error("Error reading botPublishState from Firebase:", error);
+    });
+
     return () => {
+      unsubPublish();
+      unsubBotPublish();
       unsubReviews();
       unsubProcedures();
       unsubEntityLinks();
@@ -626,6 +661,21 @@ export default function App() {
       unsubTips();
     };
   }, []);
+
+  // Content hash of every stored card (SharePoint-canonical HTML, SHA-256).
+  // Recomputed when a snapshot changes; a stale run is discarded.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const next = {};
+      for (const p of dbProcedures) {
+        if (!p?.Procedure || !/_(SCH|CR)$/.test(p.Procedure)) continue;
+        next[toDocId(p.Procedure)] = await cardHash(portalCardHtml(p));
+      }
+      if (!cancelled) setCardHashes(next);
+    })().catch((e) => console.error('Card hashing failed:', e));
+    return () => { cancelled = true; };
+  }, [dbProcedures]);
 
   const handleFileUpload = async (event) => {
     const file = event.target.files[0];
@@ -759,6 +809,18 @@ export default function App() {
     const cleanId = procedureName.replace(/\//g, '-');
     await auditedSet('procedures', cleanId, { [fieldName]: newHTML }, { label: procedureName });
   }, []);
+
+  // Approve a card for publish: ties the approver's name to the card's current
+  // content hash. Name-only (the live portal has no sign-in).
+  const approveForPublish = useCallback(async (procedureName, approvedBy, hash) => {
+    const id = toDocId(procedureName);
+    await auditedSet('publishState', id, {
+      procedure: procedureName,
+      approvedHash: hash,
+      approvedBy,
+      approvedAt: new Date().toISOString(),
+    }, { label: `${procedureName} (approve for publish)`, before: publishState[id] ?? null });
+  }, [publishState]);
 
   // Build default v12 SCH/CR HTML for a brand-new procedure and write to Firestore.
   const createNewProcedure = useCallback(async ({ baseName, modalityId, makeSCH, makeCR }) => {
@@ -996,69 +1058,36 @@ export default function App() {
   // (the store the THR Connect bot reads). Upload the file to the Power Automate
   // flow "Load THR Scheduling Knowledge (upload JSON)". Rules / reference terms /
   // sites in that list are untouched by this export.
-  const exportForBot = () => {
+  // changedOnly: keep only rows whose content hash differs from the one recorded
+  // for that RowKey (botPublishState, set by scripts/verifyBotPublished.mjs).
+  const exportForBot = async (changedOnly = false) => {
     if (dbProcedures.length === 0) {
       alert("No procedures in the database yet. Upload a JSON Batch first.");
       return;
     }
-    const { payload, stats } = buildBotPayload({ dbProcedures, oosProcedures });
+    const built = buildBotPayload({ dbProcedures, oosProcedures });
+    const { stats } = built;
+    let payload = built.payload;
+    let unchangedNote = '';
+    if (changedOnly) {
+      const changed = await changedBotPayload({ rows: built.rows, payload, botPublishState });
+      payload = changed.payload;
+      unchangedNote = `\n${changed.unchanged} unchanged row${changed.unchanged === 1 ? '' : 's'} left out.`;
+    }
     if (payload.length === 0) {
-      alert('Nothing to export for the bot.');
+      alert(changedOnly ? `No bot rows changed since the last verified load.${unchangedNote}` : 'Nothing to export for the bot.');
       return;
     }
-    downloadJson(payload, `Bot_Rows_${stats.exportDate}.json`);
+    downloadJson(payload, `Bot_Rows_${changedOnly ? 'changes_' : ''}${stats.exportDate}.json`);
     const skipped = stats.skipped.length ? `\n\nSkipped ${stats.skipped.length}:\n${stats.skipped.slice(0, 8).join('\n')}${stats.skipped.length > 8 ? '\n…' : ''}` : '';
-    alert(`Bot export ready: ${stats.exams} exams, ${stats.outOfScope} out-of-scope rows (${stats.needsReview} marked Needs review).\n\nUpload the file to the flow "Load THR Scheduling Knowledge (upload JSON)".${skipped}`);
+    const head = changedOnly
+      ? `Bot export (changes only) ready: ${payload.length} row${payload.length === 1 ? '' : 's'}.${unchangedNote}`
+      : `Bot export ready: ${stats.exams} exams, ${stats.outOfScope} out-of-scope rows (${stats.needsReview} marked Needs review).`;
+    alert(`${head}\n\nUpload the file to the flow "Load THR Scheduling Knowledge (upload JSON)", then record what landed with scripts/verifyBotPublished.mjs.${skipped}`);
   };
 
-  // Export current procedures (filtered by active page = SCH or CR) as a Power Automate update JSON.
-  const exportPowerAutomateJSON = () => {
-    if (dbProcedures.length === 0) {
-      alert("No procedures in the database yet. Upload a JSON Batch first.");
-      return;
-    }
-    const suffix = activePage === 'SCH' ? '_SCH' : '_CR';
-    // The Power Automate flow ("Upsert Consolidated Scheduling Reference") writes
-    // EVERY card's HTML into the SharePoint Scheduling_x0020_Instructions column,
-    // regardless of whether it's SCH or CR — the _SCH / _CR suffix on Procedure
-    // is what tells them apart. The Clinical_x0020_Review_x0020_Notes column is
-    // a legacy field that must always be empty in the upload payload, otherwise
-    // the flow ignores the CR HTML stored there and silently writes blanks.
-    // Rebuild HTML on export using current entityLinks. Ensures hyperlinks
-    // on entity abbreviations reflect the latest URLs even if the user forgot
-    // to run "Regenerate All Cards" after editing entity links. Falls back
-    // to the stored HTML if a card can't be parsed.
-    const items = dbProcedures
-      .filter(p => p.Procedure && p.Procedure.endsWith(suffix))
-      .map(p => {
-        const isCR = p.Procedure.endsWith('_CR');
-        const storedHtml = isCR
-          ? (p.Clinical_x0020_Review_x0020_Notes || p.Scheduling_x0020_Instructions || '')
-          : (p.Scheduling_x0020_Instructions || '');
-        let html = storedHtml;
-        try {
-          const parsed = isCR ? parseCRCard(storedHtml) : parseCard(storedHtml);
-          html = isCR ? buildCRCardHTML(parsed, entityLinks) : buildCardHTML(parsed, entityLinks);
-        } catch (err) {
-          console.warn(`Export: could not rebuild ${p.Procedure}, using stored HTML`, err);
-        }
-        return {
-          Entity0Id: p.Entity0Id ?? 24,
-          ModalityId: p.ModalityId,
-          Procedure: p.Procedure,
-          Scheduling_x0020_Instructions: html,
-          Clinical_x0020_Review_x0020_Notes: ''
-        };
-      });
-
-    if (items.length === 0) {
-      alert(`No ${activePage} procedures found in the database to export.`);
-      return;
-    }
-
-    const stamp = new Date().toISOString().slice(0, 10);
-    const fileName = `Update_${activePage}_${stamp}.json`;
-    const blob = new Blob([JSON.stringify(items, null, 2)], { type: 'application/json' });
+  const downloadPrettyJson = (obj, fileName) => {
+    const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -1068,6 +1097,102 @@ export default function App() {
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
   };
+
+  const exportPageOrWarn = () => {
+    if (activePage !== 'SCH' && activePage !== 'CR') {
+      alert('Open the Scheduling or Clinical Review tab first — the export is for the cards on that tab.');
+      return null;
+    }
+    if (dbProcedures.length === 0) {
+      alert("No procedures in the database yet. Upload a JSON Batch first.");
+      return null;
+    }
+    return activePage;
+  };
+
+  // "Export changes": only cards that are approved AND changed since publish,
+  // stored HTML in SharePoint-canonical form plus ContentHash (flow v2 writes it
+  // to a hidden list column). Published state is recorded afterwards by
+  // scripts/verifyPublished.mjs from a fresh list export — not by this button.
+  const exportChangesJSON = () => {
+    const page = exportPageOrWarn();
+    if (!page) return;
+    const { rows, manifest } = buildChangesExport({ procedures: dbProcedures, page, hashes: cardHashes, publishState });
+    // Stored HTML is sent as approved; flag cards whose entity links are out of
+    // date so they can be regenerated (and re-approved) if that matters.
+    if (Object.keys(entityLinks).length > 0) {
+      manifest.staleLinks = rows
+        .filter((r) => {
+          const c = compareRebuild(dbProcedures.find((p) => p.Procedure === r.Procedure), entityLinks);
+          return c.linksChanged && !c.textChanged;
+        })
+        .map((r) => r.Procedure);
+    }
+    const stamp = new Date().toISOString().slice(0, 10);
+    const fileName = `Update_${page}_changes_${stamp}.json`;
+    if (rows.length === 0) {
+      alert(`Nothing to publish on ${page === 'SCH' ? 'Scheduling' : 'Clinical Review'}: no card is both approved and changed.\n\n${formatManifest(manifest)}`);
+      return;
+    }
+    downloadPrettyJson(rows, fileName);
+    alert(`${formatManifest(manifest, fileName)}\n\nUpload the file to the flow, then run scripts/verifyPublished.mjs on a fresh list export to record what was published.`);
+  };
+
+  // "Export all (full)" — every card on the page. For emergencies and the one
+  // controlled canonical republish: the flow rewrites every row it gets.
+  // Sends the stored HTML (a rebuild loses text on some cards) unless a rebuild
+  // only refreshes entity links. The Clinical_x0020_Review_x0020_Notes column is
+  // a legacy field that must always be empty in the upload payload, otherwise
+  // the flow ignores the CR HTML stored there and silently writes blanks.
+  const exportPowerAutomateJSON = async () => {
+    const page = exportPageOrWarn();
+    if (!page) return;
+    const suffix = `_${page}`;
+    const cards = dbProcedures.filter(p => p.Procedure && p.Procedure.endsWith(suffix));
+    if (cards.length === 0) {
+      alert(`No ${page} procedures found in the database to export.`);
+      return;
+    }
+    if (!window.confirm(`Export ALL ${cards.length} ${page} cards?\n\nThe flow will rewrite every one of them in SharePoint. Use "Export changes" for normal publishing.`)) return;
+    let rebuilt = 0;
+    const items = [];
+    for (const p of cards) {
+      let html;
+      try {
+        const out = fullExportHtml(p, entityLinks);
+        html = out.html;
+        if (out.source === 'rebuilt') rebuilt++;
+      } catch (err) {
+        console.warn(`Export: could not check ${p.Procedure}, using stored HTML`, err);
+        html = portalCardHtml(p);
+      }
+      items.push({
+        Entity0Id: p.Entity0Id ?? 24,
+        ModalityId: p.ModalityId,
+        Procedure: p.Procedure,
+        Scheduling_x0020_Instructions: html,
+        Clinical_x0020_Review_x0020_Notes: '',
+        ContentHash: await cardHash(html),
+      });
+    }
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadPrettyJson(items, `Update_${page}_${stamp}.json`);
+    if (rebuilt > 0) console.info(`Full export: ${rebuilt} card(s) rebuilt to refresh entity links.`);
+  };
+
+  // Counts for the publish summary line under the Pending / Finished tabs.
+  const publishSummary = useMemo(() => {
+    const out = { changed: 0, ready: 0, approvalVoid: 0 };
+    for (const p of dbProcedures) {
+      if (!p?.Procedure?.endsWith(`_${activePage}`)) continue;
+      const id = toDocId(p.Procedure);
+      const st = cardPublishStatus(cardHashes[id], publishState[id]);
+      if (st.changed) out.changed++;
+      if (st.ready) out.ready++;
+      if (st.approvalVoid) out.approvalVoid++;
+    }
+    return out;
+  }, [dbProcedures, activePage, cardHashes, publishState]);
 
   return (
     <div className="app-container">
@@ -1113,11 +1238,17 @@ export default function App() {
           <button className="btn" onClick={exportCommentsToCSV} title="Export reviewer comments + finished status as CSV" style={{ background: 'rgba(255,255,255,0.08)', color: 'var(--text-primary)' }}>
             Comments CSV
           </button>
-          <button className="btn btn-primary" onClick={exportPowerAutomateJSON} title="Download all current procedures as a Power Automate update JSON">
-            ↓ Export Power Automate JSON
+          <button className="btn btn-primary" onClick={exportChangesJSON} title="Download only the cards on this tab that are approved AND changed since the last publish (with ContentHash), for the Power Automate flow">
+            ↓ Export changes
           </button>
-          <button className="btn" onClick={exportForBot} title="Download every card + the OOS list as rows for the THR Scheduling Knowledge list (what the THR Connect bot reads)" style={{ background: 'rgba(96,165,250,0.18)', border: '1px solid rgba(96,165,250,0.4)', color: '#bfdbfe', fontWeight: 600 }}>
+          <button className="btn" onClick={exportPowerAutomateJSON} title="Emergency only: download EVERY card on this tab; the flow rewrites all of them" style={{ background: 'rgba(255,255,255,0.08)', color: 'var(--text-primary)' }}>
+            Export all (full)
+          </button>
+          <button className="btn" onClick={() => exportForBot(false)} title="Download every card + the OOS list as rows for the THR Scheduling Knowledge list (what the THR Connect bot reads)" style={{ background: 'rgba(96,165,250,0.18)', border: '1px solid rgba(96,165,250,0.4)', color: '#bfdbfe', fontWeight: 600 }}>
             ↓ Export for bot
+          </button>
+          <button className="btn" onClick={() => exportForBot(true)} title="Bot rows that changed since the last verified load only (same row shape)" style={{ background: 'rgba(96,165,250,0.08)', border: '1px solid rgba(96,165,250,0.3)', color: '#bfdbfe' }}>
+            Bot: changes only
           </button>
         </div>
       </div>
@@ -1230,6 +1361,11 @@ export default function App() {
         </TabButton>
       </div>
 
+      <div style={{ marginTop: '-0.75rem', marginBottom: '1rem', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+        Publish: {publishSummary.changed} changed since publish · {publishSummary.ready} approved and ready for <strong>Export changes</strong>
+        {publishSummary.approvalVoid > 0 && ` · ${publishSummary.approvalVoid} edited after approval`}
+      </div>
+
       <div className="procedure-list">
         {displayedData.slice(0, 100).map((group, index) => {
           const dbKey = `${group.baseName}_${activePage}`.replace(/\//g, '-');
@@ -1245,6 +1381,9 @@ export default function App() {
               onViewHistory={viewHistoryFor}
               entityLinks={entityLinks}
               tipSheetsBank={tipSheetsBank}
+              contentHash={cardHashes[dbKey]}
+              publishState={publishState[dbKey]}
+              onApprove={approveForPublish}
             />
           );
         })}
