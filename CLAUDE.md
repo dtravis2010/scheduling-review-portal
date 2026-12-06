@@ -17,7 +17,8 @@ Scheduling Review Portal — a React web app for medical professionals to review
 npm run dev        # Start dev server
 npm run build      # Production build to dist/
 npm run lint       # ESLint (js/jsx)
-npm test           # Node test runner (search, build guard) + Vitest (src/**/*.spec.*: editing)
+npm test           # Node test runner (search, publish, build guard) + Vitest (src/**/*.spec.*: editing, publish)
+PUBLISH_DATA_DIR=<data dir> npm run check:roundtrip  # parse→rebuild text check over a full procedures.json snapshot
 npm run test:emulator  # Security rules + Firestore store on the local emulator (Java needed)
 npm run dev:emulator   # Dev server with editing on the local emulator, seeded with sample data
 npm run preview    # Preview production build
@@ -63,12 +64,19 @@ src/
 - `VITE_EDITING_BACKEND=emulator`: `emulatorBackend.js`, email-link sign-in, project `demo-scheduling-review` (offline-only). Keep that env check inline in `EditingContext.jsx` so Firebase stays out of preview builds.
 - `firestore.rules` covers only the editing collections (`exams`, `examVersions`, `examDrafts`, `supervisors`). Never deploy it to the production project as-is.
 
+## Publishing changed cards (`src/publish/`)
+
+- `canonical.js`: `canonicalHtml()` = SharePoint-canonical card HTML; `cardHash()` = SHA-256 of it (Web Crypto, browser + Node). Portal and SharePoint copies of the same card hash the same; never compare raw HTML.
+- `publishState/{procedure doc id}`: `publishedHash`, `approvedHash`, `approvedBy`, `approvedAt`. Approval is tied to a hash, so an edit voids it. "Export changes" (`changes.js`) sends only approved AND changed cards, stored HTML (no rebuild) + `ContentHash`. "Export all (full)" is for emergencies.
+- Published state is never set by a button: `scripts/verifyPublished.mjs` sets `publishedHash` from a fresh list export; `scripts/seedPublishedHashes.mjs` seeds it from a backup; `scripts/verifyBotPublished.mjs` does the same for `botPublishState` (bot RowKeys). All three are dry runs unless `--write` (and `--production` without the emulator).
+
 ## Firebase / Firestore
 
 - Project: `scheduling-review`
 - Collections:
   - `reviews` — procedure review data (`comment`, `isFinished`)
   - `procedures` — uploaded procedure data
+  - `publishState` / `botPublishState` — publish and approval hashes (see above)
 - Uses `onSnapshot()` for real-time updates, `writeBatch()` for bulk uploads (chunked at 400 ops)
 - Procedure names sanitized to remove `/` characters (prevents Firestore subcollection issues)
 
