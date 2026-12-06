@@ -78,9 +78,9 @@ if (!write) {
 
 const { doc, writeBatch, collection, serverTimestamp } = await import('firebase/firestore');
 const db = await openDb();
-for (let i = 0; i < changes.length; i += 200) {
+for (let i = 0; i < changes.length; i += 40) {
   const batch = writeBatch(db);
-  for (const c of changes.slice(i, i + 200)) {
+  for (const c of changes.slice(i, i + 40)) {
     const before = backup.find((b) => b.id === c.id).Scheduling_x0020_Instructions;
     batch.set(doc(db, 'procedures', c.id), { Scheduling_x0020_Instructions: c.newHtml }, { merge: true });
     batch.set(doc(collection(db, 'auditLog')), {
