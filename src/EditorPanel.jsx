@@ -2,7 +2,7 @@
 // Structured editor for SCH and CR cards. Pass `kind="SCH"` or `kind="CR"`.
 // Receives a `value` (parsed structure) and an `onChange(updated)` callback.
 
-import React, { useState, useMemo, useId } from 'react';
+import React, { useState, useMemo, useId, useRef } from 'react';
 import {
   STANDARD_STAT_BULLETS,
   STANDARD_ASAP_BULLETS,
@@ -14,9 +14,51 @@ import {
   modalityFieldToBucket
 } from './orderablesBank';
 
-const fieldLabel = (text) => (
-  <div style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--accent-blue, #60a5fa)', fontWeight: 700, marginBottom: 6 }}>{text}</div>
+const fieldLabelStyle = { display: 'block', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--accent-blue, #60a5fa)', fontWeight: 700, marginBottom: 6 };
+
+// A section heading. With `htmlFor` it is a real <label> for that field;
+// without it (sections holding several fields) it is a plain heading whose
+// `id` names the section's group.
+const FieldLabel = ({ htmlFor, id, children }) => (
+  htmlFor
+    ? <label htmlFor={htmlFor} id={id} style={fieldLabelStyle}>{children}</label>
+    : <div id={id} style={fieldLabelStyle}>{children}</div>
 );
+
+// Layout rules that need media queries (inline styles can't have them).
+// Class names are prefixed `ep-` so they only touch this editor.
+const EDITOR_CSS = `
+.ep-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.ep-entity-row {
+  display: grid; gap: 8px; align-items: center;
+  grid-template-columns: 90px auto minmax(0, 1fr) 32px;
+  grid-template-areas: "code status notes del";
+}
+.ep-entity-code { grid-area: code; }
+.ep-entity-status { grid-area: status; }
+.ep-entity-notes { grid-area: notes; min-width: 0; }
+.ep-entity-del { grid-area: del; }
+.ep-table { width: 100%; border-collapse: collapse; }
+.ep-table td { padding: 4px; }
+.ep-add-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+@media (max-width: 760px) {
+  .ep-pair { grid-template-columns: 1fr; }
+  .ep-entity-row {
+    grid-template-columns: auto 1fr auto;
+    grid-template-areas: "code status del" "notes notes notes";
+    padding-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+}
+@media (max-width: 560px) {
+  .ep-table, .ep-table tbody, .ep-table tr, .ep-table td { display: block; width: 100% !important; min-width: 0 !important; }
+  .ep-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .ep-table tr { padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,0.1); }
+  .ep-table td[data-label]::before {
+    content: attr(data-label); display: block; font-size: 0.7rem; text-transform: uppercase;
+    letter-spacing: 0.05em; color: var(--text-muted, #94a3b8); font-weight: 700; margin-bottom: 2px;
+  }
+}
+`;
 
 const sectionWrap = {
   background: 'rgba(255,255,255,0.03)',
@@ -60,13 +102,14 @@ const BulletList = ({ label, bullets, onChange }) => {
   };
   const add = () => onChange([...bullets, '']);
   const remove = (i) => onChange(bullets.filter((_, idx) => idx !== i));
+  const headingId = useId();
   return (
-    <div style={sectionWrap}>
-      {fieldLabel(label)}
+    <div style={sectionWrap} role="group" aria-labelledby={headingId}>
+      <FieldLabel id={headingId}>{label}</FieldLabel>
       {(bullets || []).map((b, i) => (
         <div key={i} style={{ display: 'flex', gap: 6, marginBottom: 6 }}>
-          <textarea style={{ ...textareaStyle, minHeight: 44 }} value={b} onChange={(e) => update(i, e.target.value)} />
-          <button type="button" style={{ ...dangerBtnStyle, alignSelf: 'flex-start' }} onClick={() => remove(i)} title="Delete bullet">&#10005;</button>
+          <textarea style={{ ...textareaStyle, minHeight: 44 }} aria-label={`${label}, bullet ${i + 1}`} value={b} onChange={(e) => update(i, e.target.value)} />
+          <button type="button" style={{ ...dangerBtnStyle, alignSelf: 'flex-start' }} onClick={() => remove(i)} aria-label={`Delete bullet ${i + 1} from ${label}`} title="Delete this bullet"><span aria-hidden="true">&#10005;</span></button>
         </div>
       ))}
       <button type="button" style={btnStyle} onClick={add}>+ Add bullet</button>
@@ -82,11 +125,12 @@ const OrderOptionsTable = ({ rows, onChange }) => {
   const add = () => onChange([...rows, { visitType: '', code: '', cpt: '', contrast: '', instructions: '' }]);
   const remove = (i) => onChange(rows.filter((_, idx) => idx !== i));
   const headerCell = { padding: '0.5rem', textAlign: 'left', fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted, #94a3b8)', fontWeight: 700, borderBottom: '1px solid rgba(255,255,255,0.1)' };
+  const headingId = useId();
   return (
-    <div style={sectionWrap}>
-      {fieldLabel('Order Options')}
+    <div style={sectionWrap} role="group" aria-labelledby={headingId}>
+      <FieldLabel id={headingId}>Order Options</FieldLabel>
       <div style={{ overflowX: 'auto' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 800 }}>
+        <table className="ep-table" style={{ minWidth: 800 }}>
           <thead>
             <tr>
               <th style={headerCell}>Visit Type</th>
@@ -100,12 +144,12 @@ const OrderOptionsTable = ({ rows, onChange }) => {
           <tbody>
             {(rows || []).map((r, i) => (
               <tr key={i}>
-                <td style={{ padding: 4 }}><input style={inputStyle} value={r.visitType} onChange={(e) => update(i, 'visitType', e.target.value)} /></td>
-                <td style={{ padding: 4 }}><input style={inputStyle} value={r.code} onChange={(e) => update(i, 'code', e.target.value)} /></td>
-                <td style={{ padding: 4 }}><input style={inputStyle} value={r.cpt} onChange={(e) => update(i, 'cpt', e.target.value)} /></td>
-                <td style={{ padding: 4 }}><input style={inputStyle} value={r.contrast} onChange={(e) => update(i, 'contrast', e.target.value)} /></td>
-                <td style={{ padding: 4 }}><textarea style={{ ...textareaStyle, minHeight: 40 }} value={r.instructions} onChange={(e) => update(i, 'instructions', e.target.value)} /></td>
-                <td style={{ padding: 4, verticalAlign: 'top' }}><button type="button" style={dangerBtnStyle} onClick={() => remove(i)} title="Delete row">&#10005;</button></td>
+                <td data-label="Visit Type"><input style={inputStyle} aria-label={`Visit type, row ${i + 1}`} value={r.visitType} onChange={(e) => update(i, 'visitType', e.target.value)} /></td>
+                <td data-label="Code"><input style={inputStyle} aria-label={`Code, row ${i + 1}`} value={r.code} onChange={(e) => update(i, 'code', e.target.value)} /></td>
+                <td data-label="CPT Codes"><input style={inputStyle} aria-label={`CPT codes, row ${i + 1}`} value={r.cpt} onChange={(e) => update(i, 'cpt', e.target.value)} /></td>
+                <td data-label="Contrast"><input style={inputStyle} aria-label={`Contrast, row ${i + 1}`} value={r.contrast} onChange={(e) => update(i, 'contrast', e.target.value)} /></td>
+                <td data-label="Instructions"><textarea style={{ ...textareaStyle, minHeight: 40 }} aria-label={`Instructions, row ${i + 1}`} value={r.instructions} onChange={(e) => update(i, 'instructions', e.target.value)} /></td>
+                <td style={{ verticalAlign: 'top' }}><button type="button" style={dangerBtnStyle} onClick={() => remove(i)} aria-label={`Delete order option row ${i + 1}`} title="Delete this row"><span aria-hidden="true">&#10005;</span></button></td>
               </tr>
             ))}
           </tbody>
@@ -157,10 +201,10 @@ const EpicOrderablesTable = ({ rows, onChange, modality }) => {
   const remove = (i) => onChange(rows.filter((_, idx) => idx !== i));
   const headerCell = { padding: '0.5rem', textAlign: 'left', fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted, #94a3b8)', fontWeight: 700, borderBottom: '1px solid rgba(255,255,255,0.1)' };
   return (
-    <div style={sectionWrap}>
-      {fieldLabel('Epic Orderables / Exam Variants')}
+    <div style={sectionWrap} role="group" aria-labelledby={`${datalistId}-heading`}>
+      <FieldLabel id={`${datalistId}-heading`}>Epic Orderables / Exam Variants</FieldLabel>
       <div style={{ overflowX: 'auto' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 600 }}>
+        <table className="ep-table" style={{ minWidth: 600 }}>
           <thead>
             <tr>
               <th style={headerCell}>Orderable Name</th>
@@ -172,18 +216,19 @@ const EpicOrderablesTable = ({ rows, onChange, modality }) => {
           <tbody>
             {(rows || []).map((r, i) => (
               <tr key={i}>
-                <td style={{ padding: 4 }}>
+                <td data-label="Orderable Name">
                   <input
                     style={inputStyle}
+                    aria-label={`Orderable name, row ${i + 1}`}
                     list={datalistId}
                     placeholder="Type to search Epic LPF…"
                     value={r.orderableName}
                     onChange={(e) => onNameChange(i, e.target.value)}
                   />
                 </td>
-                <td style={{ padding: 4 }}><input style={inputStyle} value={r.contrast} onChange={(e) => update(i, 'contrast', e.target.value)} /></td>
-                <td style={{ padding: 4 }}><input style={inputStyle} value={r.epicId} onChange={(e) => update(i, 'epicId', e.target.value)} /></td>
-                <td style={{ padding: 4, verticalAlign: 'top' }}><button type="button" style={dangerBtnStyle} onClick={() => remove(i)} title="Delete row">&#10005;</button></td>
+                <td data-label="Contrast"><input style={inputStyle} aria-label={`Contrast, orderable row ${i + 1}`} value={r.contrast} onChange={(e) => update(i, 'contrast', e.target.value)} /></td>
+                <td data-label="Epic ID"><input style={inputStyle} aria-label={`Epic ID, row ${i + 1}`} value={r.epicId} onChange={(e) => update(i, 'epicId', e.target.value)} /></td>
+                <td style={{ verticalAlign: 'top' }}><button type="button" style={dangerBtnStyle} onClick={() => remove(i)} aria-label={`Delete orderable row ${i + 1}`} title="Delete this row"><span aria-hidden="true">&#10005;</span></button></td>
               </tr>
             ))}
           </tbody>
@@ -202,7 +247,7 @@ const EpicOrderablesTable = ({ rows, onChange, modality }) => {
           {bucket
             ? `Bank: ${filteredBank.length} ${scopeAll ? 'orderables (all modalities)' : `${bucket} orderables`}`
             : `Bank: ${filteredBank.length} orderables`}
-          {' — type in Orderable Name to search; Contrast + Epic ID auto-fill on pick.'}
+          {' — start typing an orderable name to search; Contrast and Epic ID fill in when you pick one.'}
         </span>
         {bucket && (
           <label style={{ fontSize: '0.72rem', color: 'var(--text-muted, #94a3b8)', display: 'inline-flex', gap: 6, alignItems: 'center', cursor: 'pointer' }}>
@@ -240,11 +285,12 @@ const TipSheetsTable = ({ rows, onChange, bank = [] }) => {
     return order.filter((k) => map[k]).concat(Object.keys(map).filter((k) => !order.includes(k))).map((k) => [k, map[k]]);
   })();
   const headerCell = { padding: '0.5rem', textAlign: 'left', fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted, #94a3b8)', fontWeight: 700, borderBottom: '1px solid rgba(255,255,255,0.1)' };
+  const headingId = useId();
   return (
-    <div style={sectionWrap}>
-      {fieldLabel('Pertinent Tip Sheets')}
+    <div style={sectionWrap} role="group" aria-labelledby={headingId}>
+      <FieldLabel id={headingId}>Pertinent Tip Sheets</FieldLabel>
       <div style={{ overflowX: 'auto' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 500 }}>
+        <table className="ep-table" style={{ minWidth: 500 }}>
           <thead>
             <tr>
               <th style={headerCell}>Title</th>
@@ -255,9 +301,9 @@ const TipSheetsTable = ({ rows, onChange, bank = [] }) => {
           <tbody>
             {(rows || []).map((r, i) => (
               <tr key={i}>
-                <td style={{ padding: 4 }}><input style={inputStyle} value={r.title} onChange={(e) => update(i, 'title', e.target.value)} /></td>
-                <td style={{ padding: 4 }}><input style={inputStyle} placeholder="https://..." value={r.link} onChange={(e) => update(i, 'link', e.target.value)} /></td>
-                <td style={{ padding: 4, verticalAlign: 'top' }}><button type="button" style={dangerBtnStyle} onClick={() => remove(i)} title="Delete tip sheet">&#10005;</button></td>
+                <td data-label="Title"><input style={inputStyle} aria-label={`Tip sheet title, row ${i + 1}`} value={r.title} onChange={(e) => update(i, 'title', e.target.value)} /></td>
+                <td data-label="Link (URL)"><input style={inputStyle} aria-label={`Tip sheet link, row ${i + 1}`} placeholder="https://..." value={r.link} onChange={(e) => update(i, 'link', e.target.value)} /></td>
+                <td style={{ verticalAlign: 'top' }}><button type="button" style={dangerBtnStyle} onClick={() => remove(i)} aria-label={`Delete tip sheet ${r.title ? `"${r.title}"` : `row ${i + 1}`}`} title="Delete this tip sheet"><span aria-hidden="true">&#10005;</span></button></td>
               </tr>
             ))}
           </tbody>
@@ -270,9 +316,10 @@ const TipSheetsTable = ({ rows, onChange, bank = [] }) => {
             style={{ ...inputStyle, width: 'auto', maxWidth: 380 }}
             value=""
             onChange={(e) => { if (e.target.value) { addFromBank(e.target.value); e.target.value = ''; } }}
-            title="Pick a tip sheet from the shared bank — title and link auto-fill"
+            aria-label="Add a tip sheet from the shared list"
+            title="Pick a tip sheet from the shared list; the title and link fill in"
           >
-            <option value="">+ Add from bank…</option>
+            <option value="">+ Add from shared list…</option>
             {bankByCategory.map(([cat, items]) => (
               <optgroup key={cat} label={cat}>
                 {items.map((b) => (
@@ -287,14 +334,77 @@ const TipSheetsTable = ({ rows, onChange, bank = [] }) => {
   );
 };
 
+// `label` is what a screen reader hears; the visible text stays YES / NO / OOS.
 const STATUS_PILLS = [
-  { key: 'YES', activeBg: 'rgba(34,197,94,0.2)', activeColor: '#86efac', activeBorder: '#22c55e' },
-  { key: 'NO', activeBg: 'rgba(239,68,68,0.2)', activeColor: '#fca5a5', activeBorder: '#ef4444' },
-  { key: 'OOS', activeBg: 'rgba(255,102,0,0.2)', activeColor: '#fdba74', activeBorder: '#f97316' }
+  { key: 'YES', label: 'Yes, performs this exam', activeBg: 'rgba(34,197,94,0.2)', activeColor: '#86efac', activeBorder: '#22c55e' },
+  { key: 'NO', label: 'No, does not perform this exam', activeBg: 'rgba(239,68,68,0.2)', activeColor: '#fca5a5', activeBorder: '#ef4444' },
+  { key: 'OOS', label: 'Out of scope for central scheduling', activeBg: 'rgba(255,102,0,0.2)', activeColor: '#fdba74', activeBorder: '#f97316' }
 ];
+
+// Selected state is shown by a check mark, solid heavier border and full
+// opacity, not by colour alone (unselected: dashed border, dimmed).
+const pillStyle = (active, color) => ({
+  padding: '0.25rem 0.6rem',
+  border: active ? '2px solid' : '1px dashed',
+  borderColor: active ? color.activeBorder : 'rgba(255,255,255,0.3)',
+  borderRadius: '0.375rem',
+  background: active ? color.activeBg : 'rgba(0,0,0,0.2)',
+  color: active ? color.activeColor : 'var(--text-muted, #94a3b8)',
+  opacity: active ? 1 : 0.75,
+  fontWeight: active ? 800 : 600,
+  fontSize: '0.72rem',
+  cursor: 'pointer',
+  whiteSpace: 'nowrap'
+});
+
+// One entity's YES / NO / OOS choice as a radio group: Tab reaches the
+// selected option, arrow keys move and select (standard radio behaviour).
+const PerformsChoice = ({ entity, value, onChange }) => {
+  const refs = useRef([]);
+  const selectedIdx = STATUS_PILLS.findIndex((p) => p.key === value);
+  const tabStop = selectedIdx >= 0 ? selectedIdx : 0;
+  const onKeyDown = (e, i) => {
+    let next = null;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (i + 1) % STATUS_PILLS.length;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (i - 1 + STATUS_PILLS.length) % STATUS_PILLS.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = STATUS_PILLS.length - 1;
+    if (next === null) return;
+    e.preventDefault();
+    onChange(STATUS_PILLS[next].key);
+    refs.current[next]?.focus();
+  };
+  return (
+    <div className="ep-entity-status" role="radiogroup" aria-label={`Does ${entity} perform this exam?`} style={{ display: 'flex', gap: 4 }}>
+      {STATUS_PILLS.map((p, i) => {
+        const active = value === p.key;
+        return (
+          <button
+            key={p.key}
+            ref={(el) => { refs.current[i] = el; }}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            aria-label={`${entity}: ${p.label}`}
+            title={p.label}
+            tabIndex={i === tabStop ? 0 : -1}
+            style={pillStyle(active, p)}
+            onClick={() => onChange(p.key)}
+            onKeyDown={(e) => onKeyDown(e, i)}
+          >
+            {active && <span aria-hidden="true">&#10003; </span>}{p.key}
+          </button>
+        );
+      })}
+    </div>
+  );
+};
 
 const EntityMatrixTable = ({ rows, onChange }) => {
   const [newEntity, setNewEntity] = useState('');
+  const [addError, setAddError] = useState('');
+  const headingId = useId();
+  const newEntityId = useId();
 
   const update = (i, field, v) => {
     const next = rows.map((r, idx) => idx === i ? { ...r, [field]: v } : r);
@@ -305,11 +415,12 @@ const EntityMatrixTable = ({ rows, onChange }) => {
     const code = newEntity.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (!code) return;
     if (rows.some(r => r.entity.toUpperCase() === code)) {
-      alert(`Entity ${code} already exists in the matrix.`);
+      setAddError(`${code} is already on this card.`);
       return;
     }
     onChange([...rows, { entity: code, performs: 'YES', notes: '' }]);
     setNewEntity('');
+    setAddError('');
   };
   const handleKey = (e) => {
     if (e.key === 'Enter') {
@@ -318,53 +429,44 @@ const EntityMatrixTable = ({ rows, onChange }) => {
     }
   };
 
-  const pillStyle = (active, color) => ({
-    padding: '0.25rem 0.65rem',
-    border: '1px solid',
-    borderColor: active ? color.activeBorder : 'rgba(255,255,255,0.15)',
-    borderRadius: '0.375rem',
-    background: active ? color.activeBg : 'rgba(0,0,0,0.2)',
-    color: active ? color.activeColor : 'var(--text-muted, #94a3b8)',
-    fontWeight: 700,
-    fontSize: '0.72rem',
-    cursor: 'pointer'
-  });
-
   return (
-    <div style={sectionWrap}>
-      {fieldLabel(`Entity Matrix (${rows?.length || 0} entities)`)}
+    <div style={sectionWrap} role="group" aria-labelledby={headingId}>
+      <FieldLabel id={headingId}>{`Entity Matrix (${rows?.length || 0} entities)`}</FieldLabel>
+      <div style={{ fontSize: '0.72rem', color: 'var(--text-muted, #94a3b8)', marginBottom: 8 }}>
+        For each entity: YES = performs this exam, NO = does not, OOS = out of scope for central scheduling. The chosen answer has a &#10003;.
+      </div>
       <div style={{ display: 'grid', gap: 8 }}>
         {(rows || []).map((r, i) => (
-          <div key={r.entity || i} style={{ display: 'grid', gridTemplateColumns: '90px 170px 1fr 32px', gap: 8, alignItems: 'center' }}>
-            <div style={{ fontWeight: 700, color: 'var(--accent-blue, #60a5fa)', fontSize: '0.85rem' }}>{r.entity}</div>
-            <div style={{ display: 'flex', gap: 4 }}>
-              {STATUS_PILLS.map(p => (
-                <button
-                  key={p.key}
-                  type="button"
-                  style={pillStyle(r.performs === p.key, p)}
-                  onClick={() => update(i, 'performs', p.key)}
-                >
-                  {p.key}
-                </button>
-              ))}
-            </div>
-            <textarea style={{ ...textareaStyle, minHeight: 36 }} placeholder="Entity-specific notes (leave blank for none)" value={r.notes} onChange={(e) => update(i, 'notes', e.target.value)} />
-            <button type="button" style={dangerBtnStyle} onClick={() => remove(i)} title={`Remove ${r.entity} from this card`}>&#10005;</button>
+          <div key={r.entity || i} className="ep-entity-row">
+            <div className="ep-entity-code" style={{ fontWeight: 700, color: 'var(--accent-blue, #60a5fa)', fontSize: '0.85rem' }}>{r.entity}</div>
+            <PerformsChoice entity={r.entity} value={r.performs} onChange={(v) => update(i, 'performs', v)} />
+            <textarea
+              className="ep-entity-notes"
+              style={{ ...textareaStyle, minHeight: 36 }}
+              aria-label={`${r.entity} notes`}
+              placeholder="Notes for this entity (leave blank for none)"
+              value={r.notes}
+              onChange={(e) => update(i, 'notes', e.target.value)}
+            />
+            <button type="button" className="ep-entity-del" style={dangerBtnStyle} onClick={() => remove(i)} aria-label={`Remove ${r.entity} from this card`} title={`Remove ${r.entity} from this card`}><span aria-hidden="true">&#10005;</span></button>
           </div>
         ))}
       </div>
 
-      <div style={{ marginTop: '0.75rem', display: 'flex', gap: 6, alignItems: 'center', borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '0.75rem' }}>
+      <div className="ep-add-row" style={{ marginTop: '0.75rem', borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '0.75rem' }}>
+        <label htmlFor={newEntityId} style={{ fontSize: '0.75rem', color: 'var(--text-muted, #94a3b8)', fontWeight: 600 }}>New entity code</label>
         <input
-          style={{ ...inputStyle, width: 180, textTransform: 'uppercase' }}
-          placeholder="New entity code (e.g. THXYZ)"
+          id={newEntityId}
+          style={{ ...inputStyle, width: 'min(100%, 180px)', textTransform: 'uppercase' }}
+          placeholder="e.g. THXYZ"
           value={newEntity}
-          onChange={(e) => setNewEntity(e.target.value)}
+          onChange={(e) => { setNewEntity(e.target.value); setAddError(''); }}
           onKeyDown={handleKey}
+          aria-invalid={addError ? true : undefined}
+          aria-describedby={addError ? `${newEntityId}-err` : undefined}
         />
         <button type="button" style={btnStyle} onClick={addEntity}>+ Add entity</button>
-        <span style={{ fontSize: '0.72rem', color: 'var(--text-muted, #94a3b8)' }}>YES / NO / OOS — three-state</span>
+        {addError && <span id={`${newEntityId}-err`} role="alert" style={{ fontSize: '0.75rem', color: '#fca5a5' }}>{addError}</span>}
       </div>
     </div>
   );
@@ -372,6 +474,7 @@ const EntityMatrixTable = ({ rows, onChange }) => {
 
 const OutOfScopeToggle = ({ value, onChange }) => {
   const isOOS = !!value.outOfScope;
+  const reasonId = useId();
   const wrapStyle = {
     background: isOOS ? 'rgba(249,115,22,0.12)' : 'rgba(255,255,255,0.03)',
     border: `1px solid ${isOOS ? 'rgba(249,115,22,0.5)' : 'rgba(255,255,255,0.08)'}`,
@@ -402,8 +505,9 @@ const OutOfScopeToggle = ({ value, onChange }) => {
       </label>
       {isOOS && (
         <div style={{ marginTop: '0.75rem' }}>
-          {fieldLabel('Reason / instruction shown on the OOS banner')}
+          <FieldLabel htmlFor={reasonId}>Reason / instruction shown on the Out of Scope banner</FieldLabel>
           <textarea
+            id={reasonId}
             style={{ ...textareaStyle, minHeight: 60 }}
             placeholder="This procedure is Out of Scope for all entities. Transfer to entities."
             value={value.outOfScopeReason || ''}
@@ -417,27 +521,28 @@ const OutOfScopeToggle = ({ value, onChange }) => {
 
 const HeaderFields = ({ value, onChange }) => {
   const update = (patch) => onChange({ ...value, ...patch });
+  const id = useId();
   return (
     <>
       <div style={sectionWrap}>
-        {fieldLabel('Procedure Name')}
-        <input style={inputStyle} value={value.procedureName || ''} onChange={(e) => update({ procedureName: e.target.value })} />
+        <FieldLabel htmlFor={`${id}-name`}>Procedure Name</FieldLabel>
+        <input id={`${id}-name`} style={inputStyle} value={value.procedureName || ''} onChange={(e) => update({ procedureName: e.target.value })} />
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+      <div className="ep-pair">
         <div style={sectionWrap}>
-          {fieldLabel('Modality (short)')}
-          <input style={inputStyle} placeholder="CT, MRI, etc." value={value.modality || ''} onChange={(e) => update({ modality: e.target.value })} />
+          <FieldLabel htmlFor={`${id}-modality`}>Modality (short)</FieldLabel>
+          <input id={`${id}-modality`} style={inputStyle} placeholder="CT, MRI, etc." value={value.modality || ''} onChange={(e) => update({ modality: e.target.value })} />
         </div>
         <div style={sectionWrap}>
-          {fieldLabel('Header Image URL (optional)')}
-          <input style={inputStyle} placeholder="/sites/.../my-image.jpg" value={value.headerImage || ''} onChange={(e) => update({ headerImage: e.target.value })} />
+          <FieldLabel htmlFor={`${id}-image`}>Header Image URL (optional)</FieldLabel>
+          <input id={`${id}-image`} style={inputStyle} placeholder="/sites/.../my-image.jpg" value={value.headerImage || ''} onChange={(e) => update({ headerImage: e.target.value })} />
         </div>
       </div>
 
       <div style={sectionWrap}>
-        {fieldLabel('Modality / Description blurb')}
-        <textarea style={textareaStyle} placeholder="e.g. CCTA utilizes contrast dye to visualize coronary arteries..." value={value.modalityDescription || ''} onChange={(e) => update({ modalityDescription: e.target.value })} />
+        <FieldLabel htmlFor={`${id}-blurb`}>Modality / Description blurb</FieldLabel>
+        <textarea id={`${id}-blurb`} style={textareaStyle} placeholder="e.g. CCTA utilizes contrast dye to visualize coronary arteries..." value={value.modalityDescription || ''} onChange={(e) => update({ modalityDescription: e.target.value })} />
       </div>
     </>
   );
@@ -455,7 +560,7 @@ const SCHEditor = ({ value, onChange }) => {
           <OrderOptionsTable rows={value.orderOptions || []} onChange={(rows) => update({ orderOptions: rows })} />
           <BulletList label="Shared Entity Notes (apply to all performing entities)" bullets={value.sharedEntityNotes || []} onChange={(b) => update({ sharedEntityNotes: b })} />
           <EntityMatrixTable rows={value.entityMatrix || []} onChange={(rows) => update({ entityMatrix: rows })} />
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+          <div className="ep-pair">
             <BulletList
               label="STAT Orders bullets"
               bullets={(value.stat && value.stat.length) ? value.stat : STANDARD_STAT_BULLETS}
@@ -481,6 +586,7 @@ const SCHEditor = ({ value, onChange }) => {
 const CREditor = ({ value, onChange, tipSheetsBank }) => {
   const update = (patch) => onChange({ ...value, ...patch });
   const isOOS = !!value.outOfScope;
+  const id = useId();
   return (
     <div>
       <OutOfScopeToggle value={value} onChange={onChange} />
@@ -488,15 +594,15 @@ const CREditor = ({ value, onChange, tipSheetsBank }) => {
       {!isOOS && (
         <>
           <div style={sectionWrap}>
-            {fieldLabel('Description / Overview')}
-            <textarea style={{ ...textareaStyle, minHeight: 80 }} placeholder="A brief description of the exam..." value={value.description || ''} onChange={(e) => update({ description: e.target.value })} />
+            <FieldLabel htmlFor={`${id}-desc`}>Description / Overview</FieldLabel>
+            <textarea id={`${id}-desc`} style={{ ...textareaStyle, minHeight: 80 }} placeholder="A brief description of the exam..." value={value.description || ''} onChange={(e) => update({ description: e.target.value })} />
           </div>
           <EpicOrderablesTable rows={value.epicOrderables || []} onChange={(rows) => update({ epicOrderables: rows })} modality={value.modality} />
           <TipSheetsTable rows={value.tipSheets || []} onChange={(rows) => update({ tipSheets: rows })} bank={tipSheetsBank || []} />
           <div style={sectionWrap}>
-            {fieldLabel('Standard CR Notes')}
-            <textarea style={{ ...textareaStyle, minHeight: 100 }} value={value.standardCRNotes || ''} onChange={(e) => update({ standardCRNotes: e.target.value })} />
-            <div style={{ fontSize: 11, color: '#9aa5b1', marginTop: 6 }}>
+            <FieldLabel htmlFor={`${id}-notes`}>Standard CR Notes</FieldLabel>
+            <textarea id={`${id}-notes`} aria-describedby={`${id}-notes-tip`} style={{ ...textareaStyle, minHeight: 100 }} value={value.standardCRNotes || ''} onChange={(e) => update({ standardCRNotes: e.target.value })} />
+            <div id={`${id}-notes-tip`} style={{ fontSize: 11, color: '#9aa5b1', marginTop: 6 }}>
               Tip: blank lines make paragraph breaks. Start a line with{' '}
               <code style={{ background: '#1f2937', color: '#e2e8f0', padding: '1px 5px', borderRadius: 3 }}>- </code>{' '}
               or{' '}
@@ -511,11 +617,13 @@ const CREditor = ({ value, onChange, tipSheetsBank }) => {
   );
 };
 
-const EditorPanel = ({ value, onChange, kind = 'SCH', tipSheetsBank = [] }) => {
-  if (kind === 'CR') {
-    return <CREditor value={value} onChange={onChange} tipSheetsBank={tipSheetsBank} />;
-  }
-  return <SCHEditor value={value} onChange={onChange} />;
-};
+const EditorPanel = ({ value, onChange, kind = 'SCH', tipSheetsBank = [] }) => (
+  <>
+    <style>{EDITOR_CSS}</style>
+    {kind === 'CR'
+      ? <CREditor value={value} onChange={onChange} tipSheetsBank={tipSheetsBank} />
+      : <SCHEditor value={value} onChange={onChange} />}
+  </>
+);
 
 export default EditorPanel;
