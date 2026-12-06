@@ -10,7 +10,7 @@ const group = { id: 'g', items: [
 
 test('progress and next unanswered', () => {
   const d = { a: { choice: 'approve' }, c: { choice: 'skip' } };
-  assert.deepEqual(progress(group.items, d), { answered: 2, total: 3, approve: 1, change: 0, skip: 1 });
+  assert.deepEqual(progress(group.items, d), { answered: 2, total: 3, approve: 1, change: 0, comment: 0, skip: 1 });
   assert.equal(nextUnanswered(group.items, d, 2), 1);
   assert.equal(nextUnanswered(group.items, { ...d, b: { choice: 'change' } }, 0), -1);
 });
@@ -56,4 +56,13 @@ test('previewFor shows what each choice does to the card', () => {
   assert.equal(previewFor(item, 'change', ' typed ').after, 'typed');
   assert.equal(previewFor({ now: 'a', fix: 'Is this right?' }, 'approve').kind, 'same');
   assert.equal(previewFor({ now: 'a' }, 'approve').kind, 'described');
+});
+
+test('comment answers need text and preview as instructions', () => {
+  assert.match(validateAnswer({ choice: 'comment', note: '', by: 'Liz' }), /comment/);
+  assert.equal(validateAnswer({ choice: 'comment', note: 'SCH only', by: 'Liz' }), '');
+  const pv = previewFor({ now: 'x', fix: 'y' }, 'comment', 'only on scheduling');
+  assert.equal(pv.kind, 'review');
+  assert.match(pv.message, /instructions/);
+  assert.equal(progress([{ id: 'a' }], { a: { choice: 'comment' } }).comment, 1);
 });

@@ -7,6 +7,7 @@ import {
   nextUnanswered, previewFor, progress, validateAnswer, visibleItems,
 } from './reviewLogic';
 
+const TEXT_MODES = ['change', 'comment'];
 const NAME_KEY = 'changeReviewName';
 
 const ProgressBar = ({ done, total }) => (
@@ -36,6 +37,9 @@ const Preview = ({ preview, choice }) => (
     {preview.kind === 'add' && (
       <p><ins className="cr-ins" aria-label="Added">{preview.after}</ins></p>
     )}
+    {preview.kind === 'review' && preview.after && (
+      <blockquote className="cr-quote">Your comment: {preview.after}</blockquote>
+    )}
     {preview.kind === 'same' && <p className="cr-same">{preview.before || <em>(nothing on the card for this)</em>}</p>}
   </section>
 );
@@ -48,7 +52,9 @@ const HowItWorks = () => (
       <li><strong>New card</strong> is what schedulers see today on the new card.</li>
       <li><strong>Suggested fix</strong> is what we would put on the card. If it is a question, we need your answer instead.</li>
       <li><strong>Approve</strong> uses the suggested fix (for a question, it means the card is already right).
-        <strong> Change</strong> lets you type what it should say. <strong>Skip</strong> changes nothing.</li>
+        <strong> Change</strong> lets you type the exact words for the card. <strong>Comment</strong> is for instructions
+        (for example "this belongs only on the scheduling card"): we work out the edit and show it before anything is written.
+        <strong> Skip</strong> changes nothing.</li>
       <li>The preview shows the card before and after your answer: <del className="cr-del">removed</del> <ins className="cr-ins">added</ins>.</li>
       <li>Clicking only saves your answer. Nothing on the live SharePoint list changes until the answers are turned into card edits, checked, and published.</li>
     </ul>
@@ -90,12 +96,13 @@ const ItemView = ({ group, items, index, setIndex, decisions, name, onSave, onSa
   const p = progress(items, decisions);
   const question = isQuestion(item);
   const help = choiceHelp(item);
-  const shown = mode === 'change' ? 'change' : look || current?.choice || 'approve';
-  const preview = previewFor(item, shown, mode === 'change' ? note : current?.note);
+  const typing = TEXT_MODES.includes(mode);
+  const shown = typing ? mode : look || current?.choice || 'approve';
+  const preview = previewFor(item, shown, typing ? note : current?.note);
   const remaining = p.total - p.answered;
 
   useEffect(() => {
-    setMode(current?.choice === 'change' ? 'change' : null);
+    setMode(TEXT_MODES.includes(current?.choice) ? current.choice : null);
     setNote(current?.note || '');
     setError('');
     setConfirmAll(false);
@@ -103,11 +110,12 @@ const ItemView = ({ group, items, index, setIndex, decisions, name, onSave, onSa
   }, [item.id, current?.choice, current?.note]);
 
   const answer = async (choice) => {
-    const msg = validateAnswer({ choice, note: choice === 'change' ? note : '', by: name });
+    const withNote = TEXT_MODES.includes(choice);
+    const msg = validateAnswer({ choice, note: withNote ? note : '', by: name });
     if (msg) { setError(msg); return; }
     setSaving(true);
     try {
-      const rec = decisionRecord({ item, group, choice, note: choice === 'change' ? note : '', by: name, at: new Date().toISOString() });
+      const rec = decisionRecord({ item, group, choice, note: withNote ? note : '', by: name, at: new Date().toISOString() });
       await onSave(rec);
       const after = { ...decisions, [item.id]: rec };
       const next = nextUnanswered(items, after, index + 1);
@@ -165,11 +173,18 @@ const ItemView = ({ group, items, index, setIndex, decisions, name, onSave, onSa
               placeholder={question ? 'e.g. Use SON8541238 for this exam' : 'Type the words the card should show'} />
           </div>
         )}
+        {mode === 'comment' && (
+          <div className="cr-change">
+            <label htmlFor="cr-note">Your comment (instructions for us, not card text)</label>
+            <textarea id="cr-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)}
+              placeholder='e.g. This only belongs on the scheduling card, not clinical review' />
+          </div>
+        )}
         {error && <p className="cr-error" role="alert">{error}</p>}
 
         <div className="cr-actions">
-          <div className="cr-choice" onMouseEnter={() => mode !== 'change' && setLook('approve')} onMouseLeave={() => setLook(null)}>
-            <button type="button" className="cr-btn cr-btn--approve" disabled={saving} onFocus={() => mode !== 'change' && setLook('approve')}
+          <div className="cr-choice" onMouseEnter={() => !typing && setLook('approve')} onMouseLeave={() => setLook(null)}>
+            <button type="button" className="cr-btn cr-btn--approve" disabled={saving} onFocus={() => !typing && setLook('approve')}
               onClick={() => answer('approve')}>{question ? 'Approve (card is right)' : 'Approve'}</button>
             <span className="cr-choice-help">{help.approve}</span>
           </div>
@@ -180,8 +195,15 @@ const ItemView = ({ group, items, index, setIndex, decisions, name, onSave, onSa
             <span className="cr-choice-help">{help.change}</span>
             {mode === 'change' && <button type="button" className="cr-link" onClick={() => setMode(null)}>Cancel</button>}
           </div>
-          <div className="cr-choice" onMouseEnter={() => mode !== 'change' && setLook('skip')} onMouseLeave={() => setLook(null)}>
-            <button type="button" className="cr-btn cr-btn--skip" disabled={saving} onFocus={() => mode !== 'change' && setLook('skip')}
+          <div className="cr-choice">
+            {mode === 'comment'
+              ? <button type="button" className="cr-btn cr-btn--comment" disabled={saving} onClick={() => answer('comment')}>Save comment</button>
+              : <button type="button" className="cr-btn cr-btn--comment" disabled={saving} onClick={() => setMode('comment')}>Comment…</button>}
+            <span className="cr-choice-help">{help.comment}</span>
+            {mode === 'comment' && <button type="button" className="cr-link" onClick={() => setMode(null)}>Cancel</button>}
+          </div>
+          <div className="cr-choice" onMouseEnter={() => !typing && setLook('skip')} onMouseLeave={() => setLook(null)}>
+            <button type="button" className="cr-btn cr-btn--skip" disabled={saving} onFocus={() => !typing && setLook('skip')}
               onClick={() => answer('skip')}>Skip</button>
             <span className="cr-choice-help">{help.skip}</span>
           </div>
@@ -255,7 +277,7 @@ const ChangeReviewView = ({ page = 'SCH', groups, decisions, loading, loadError,
       <header className="cr-header">
         <h1>{text.title}</h1>
         <p className="cr-muted">
-          {text.intro} Go one item at a time: Approve, Change or Skip. Your answers save as you go,
+          {text.intro} Go one item at a time: Approve, Change, Comment or Skip. Your answers save as you go,
           so you can stop and come back.
         </p>
         <HowItWorks />

@@ -84,3 +84,20 @@ describe('ChangeReviewView preview', () => {
     expect(screen.getByRole('region', { name: /Preview of the card/ })).toHaveTextContent('Nothing changes');
   });
 });
+
+describe('ChangeReviewView comments', () => {
+  afterEach(cleanup);
+  test('a comment is saved as instructions, not card text', async () => {
+    window.localStorage.setItem('changeReviewName', 'Dustin');
+    const onSave = vi.fn().mockResolvedValue();
+    render(<ChangeReviewView groups={groups} decisions={{}} onSave={onSave} onSaveMany={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Comment…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save comment' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('comment');
+    fireEvent.change(screen.getByLabelText(/Your comment/), { target: { value: 'Only on the scheduling card' } });
+    expect(screen.getByRole('region', { name: /Preview of the card/ })).toHaveTextContent('read as instructions');
+    fireEvent.click(screen.getByRole('button', { name: 'Save comment' }));
+    await waitFor(() => expect(onSave.mock.calls[0][0]).toMatchObject({ choice: 'comment', note: 'Only on the scheduling card' }));
+  });
+});
