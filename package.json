@@ -11,6 +11,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "node --test \"src/**/*.test.js\" && vitest run",
+    "check:roundtrip": "vitest run src/publish/roundTrip.spec.js -t \"every real card\" --silent=false",
     "test:emulator": "npx -y firebase-tools@15 emulators:exec --only firestore --project demo-scheduling-review \"vitest run -c vitest.emulator.config.js\"",
     "dev:emulator": "npx -y firebase-tools@15 emulators:exec --only auth,firestore --project demo-scheduling-review \"node scripts/seedEmulator.mjs && VITE_EDITING_BACKEND=emulator vite --port 5173 --strictPort\""
   },
