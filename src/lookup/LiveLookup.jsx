@@ -201,7 +201,7 @@ const DataStatus = ({ savedAt, status, failure, onRefresh }) => {
   );
 };
 
-const LiveLookup = ({ reviewHref, initialExamId, navKey = initialExamId }) => {
+const LiveLookup = ({ reviewHref, extraLinks, initialExamId, navKey = initialExamId }) => {
   const { data, status, failure, refresh } = useLiveExams();
   const exams = data?.exams;
   // Only exam types that have exams.
@@ -240,6 +240,7 @@ const LiveLookup = ({ reviewHref, initialExamId, navKey = initialExamId }) => {
     <FindExam
       key={navKey}
       reviewHref={reviewHref}
+      extraLinks={extraLinks}
       exams={exams}
       facilities={LIVE_FACILITIES}
       categories={categories}

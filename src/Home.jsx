@@ -34,6 +34,24 @@ const ChangeReview =
 const REVIEW_HASH = '#review';
 const CHANGE_REVIEW_HASH = '#change-review';
 const CHANGE_REVIEW_CR_HASH = '#change-review/cr';
+// Shown in live builds next to "Edit / Review tools" and on the review pages.
+const CHANGE_REVIEW_LINKS = [
+  { href: CHANGE_REVIEW_HASH, label: 'Review changes: Scheduling' },
+  { href: CHANGE_REVIEW_CR_HASH, label: 'Review changes: Clinical review' },
+];
+
+const ToolLinks = ({ current }) => (
+  <nav className="lookup-nav" aria-label="Tools">
+    {CHANGE_REVIEW_LINKS.map((l) => (
+      <a key={l.href} className="secondary-link" href={l.href} aria-current={current === l.href ? 'page' : undefined}>
+        {l.label}
+      </a>
+    ))}
+    <a className="secondary-link" href={REVIEW_HASH} aria-current={current === REVIEW_HASH ? 'page' : undefined}>
+      Edit / Review tools
+    </a>
+  </nav>
+);
 
 // `nav` counts real hash navigations. Find an exam rewrites the address to
 // #find/<id> with history.replaceState (no hashchange), so the stored hash can
@@ -137,8 +155,9 @@ const LiveRoutes = () => {
   if ((hash === CHANGE_REVIEW_HASH || hash === CHANGE_REVIEW_CR_HASH) && ChangeReview) {
     return (
       <>
-        <div className="lookup-page lookup-page--bar">
+        <div className="lookup-page lookup-page--bar lookup-page--tools">
           <BackLink />
+          <ToolLinks current={hash} />
         </div>
         <ErrorBoundary key="change-review">
           <Suspense fallback={<p className="lookup-page" role="status">Loading the review…</p>}>
@@ -151,8 +170,9 @@ const LiveRoutes = () => {
   if (hash === REVIEW_HASH) {
     return (
       <>
-        <div className="lookup-page lookup-page--bar">
+        <div className="lookup-page lookup-page--bar lookup-page--tools">
           <BackLink />
+          <ToolLinks current={hash} />
         </div>
         <ErrorBoundary key="review">
           <Suspense fallback={<p className="lookup-page" role="status">Loading edit and review tools…</p>}>
@@ -167,7 +187,7 @@ const LiveRoutes = () => {
   return (
     <ErrorBoundary key="find">
       <Suspense fallback={<p className="lookup-page" role="status">Loading exam guidance…</p>}>
-        <LiveLookup reviewHref={REVIEW_HASH} initialExamId={parseFindHash(hash)} navKey={nav} />
+        <LiveLookup reviewHref={REVIEW_HASH} extraLinks={CHANGE_REVIEW_LINKS} initialExamId={parseFindHash(hash)} navKey={nav} />
       </Suspense>
     </ErrorBoundary>
   );

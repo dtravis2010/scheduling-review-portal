@@ -292,4 +292,10 @@ describe('Find an exam', () => {
     show();
     expect(screen.getByRole('main')).toBeInTheDocument();
   });
+
+  it('shows extra tool links next to Edit / Review tools', () => {
+    show({ extraLinks: [{ href: '#change-review', label: 'Review changes: Scheduling' }] });
+    expect(screen.getByRole('link', { name: 'Review changes: Scheduling' })).toHaveAttribute('href', '#change-review');
+    expect(screen.getByRole('link', { name: 'Edit / Review tools' })).toHaveAttribute('href', '#review');
+  });
 });
