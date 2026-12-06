@@ -1387,7 +1387,7 @@ export default function App() {
     downloadJson(payload, fileName);
     const skipped = stats.skipped.length ? `\n\nSkipped ${stats.skipped.length}:\n${stats.skipped.slice(0, 8).join('\n')}${stats.skipped.length > 8 ? '\n…' : ''}` : '';
     const listed = (label, items) => (items?.length ? `\n\n${label} ${items.length}:\n${items.slice(0, 8).join('\n')}${items.length > 8 ? '\n…' : ''}` : '');
-    const extra = changedOnly ? '' : listed('Kept as separate rows (different cards that share a mapped name):', stats.separated) + listed('Combined (same name twice):', stats.merges);
+    const extra = listed('Kept as separate rows (different cards that share a mapped name):', stats.separated) + listed('Combined (same name twice):', stats.merges);
     const head = changedOnly
       ? `Bot export (changes only) downloaded: ${fileName}, ${payload.length} row${payload.length === 1 ? '' : 's'}.${unchangedNote}`
       : `Bot export downloaded: ${fileName}, ${stats.exams} exams, ${stats.outOfScope} out-of-scope rows (${stats.needsReview} marked Needs review).`;
