@@ -52,7 +52,7 @@ describe('card editor', () => {
       siblingHash: 'c1', siblingPublishState: { publishedHash: 'c0', approvedHash: 'c1', approvedBy: 'Priscilla Adjamine' },
     });
     await userEvent.click(screen.getByRole('button', { name: 'Edit CT HEAD_SCH' }));
-    const noButtons = screen.getAllByRole('button', { name: /^(✓\s*)?NO$/ });
+    const noButtons = screen.getAllByRole('radio', { name: /: No, does not perform/ });
     await userEvent.click(noButtons[0]); // THA
     await userEvent.click(screen.getByRole('button', { name: /Save & close/ }));
     expect(window.confirm).toHaveBeenCalledTimes(1);
@@ -70,7 +70,7 @@ describe('card editor', () => {
     });
     await userEvent.click(screen.getByRole('button', { name: 'Edit CT HEAD_SCH' }));
     expect(screen.getByText(/Saving any change voids this approval/)).toBeInTheDocument();
-    await userEvent.click(screen.getAllByRole('button', { name: /^(✓\s*)?NO$/ })[1]);
+    await userEvent.click(screen.getAllByRole('radio', { name: /: No, does not perform/ })[1]);
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(window.confirm.mock.calls[0][0]).toContain('approved for publish by Elizabeth Flores');
     expect(onSaveProcedureContent).not.toHaveBeenCalled();
@@ -80,7 +80,7 @@ describe('card editor', () => {
     const { onSaveProcedureContent } = setup();
     onSaveProcedureContent.mockResolvedValueOnce().mockRejectedValueOnce(Object.assign(new Error('offline'), { code: 'unavailable' }));
     await userEvent.click(screen.getByRole('button', { name: 'Edit CT HEAD_SCH' }));
-    await userEvent.click(screen.getAllByRole('button', { name: /^(✓\s*)?NO$/ })[0]);
+    await userEvent.click(screen.getAllByRole('radio', { name: /: No, does not perform/ })[0]);
     await userEvent.click(screen.getByRole('button', { name: /Save & close/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/Saved this card, but couldn't update the matching Clinical Review card \(CT HEAD_CR\)/);
     // Still in the editor, Save still available for a retry.

@@ -179,7 +179,7 @@ export default function EntityLinksPage({ entityLinks }) {
   //   4. Matrices end up sorted alphabetically.
   // Skips procedure-level OOS docs (their matrix doesn't render anyway).
   const regenerateAllCards = async () => {
-    if (!confirm('Rebuild HTML for ALL ~452 procedure docs using current entity list and URLs? This may take ~30–60 seconds.')) return;
+    if (!confirm('Rebuild EVERY Scheduling and Clinical Review card with the current entity list and links?\n\nAny card whose text changes loses its approval and will need to be approved again before "Export changes" includes it. This takes about a minute.\n\nOnly do this after changing entities or entity links.')) return;
     setRegenInProgress(true);
     setRegenStatus('Loading all procedures...');
     try {

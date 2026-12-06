@@ -158,6 +158,12 @@ const splitClinical = (exam) => {
     else if (s.heading && tipSheets.length && TIP_SHEETS_HEADING.test(s.heading)) continue;
     else review.push(s);
   }
+  // Live exams carry the CR card's Epic orderables as their own field.
+  for (const o of Array.isArray(exam.epicOrderables) ? exam.epicOrderables : []) {
+    const extra = [o.contrast, o.epicId && `Epic ID ${o.epicId}`].filter(Boolean).join(', ');
+    const text = [o.name, extra && `(${extra})`].filter(Boolean).join(' ');
+    if (text && !orderables.includes(text)) orderables.push(text);
+  }
   return { review, orderables, tipSheets };
 };
 
