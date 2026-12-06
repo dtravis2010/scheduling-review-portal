@@ -31,3 +31,19 @@ export const botRowHash = (row) => sha256Hex(botHashInput(row));
 
 /** Firestore doc id for a RowKey in `botPublishState` (RowKeys are A–Z, 0–9 and dashes). */
 export const botStateId = (rowKey) => String(rowKey || '').replace(/\//g, '-');
+
+/**
+ * Changed-only bot export: keep the payload entries whose row hash differs from
+ * botPublishState[RowKey].publishedHash (or that were never published). Row
+ * shape is untouched; `rows` and `payload` are buildBotPayload's, same order.
+ */
+export const changedBotPayload = async ({ rows, payload, botPublishState }) => {
+  const keep = [];
+  let unchanged = 0;
+  for (let i = 0; i < rows.length; i++) {
+    const hash = await botRowHash(rows[i]);
+    if (botPublishState?.[botStateId(rows[i].RowKey)]?.publishedHash === hash) unchanged++;
+    else keep.push(payload[i]);
+  }
+  return { payload: keep, unchanged };
+};

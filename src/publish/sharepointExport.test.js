@@ -22,3 +22,20 @@ test('bot row hash ignores export-date fields and list-side representations', as
   assert.equal(await botRowHash(portal), await botRowHash(list));
   assert.notEqual(await botRowHash(portal), await botRowHash({ ...portal, OfferedAt: ['THA'] }));
 });
+
+test('changed-only bot export keeps new and changed rows, same shape', async () => {
+  const { changedBotPayload } = await import('./botHash.js');
+  const rows = [
+    { RowKey: 'EXAM-A', Title: 'A', RecordType: 'Exam' },
+    { RowKey: 'EXAM-B', Title: 'B', RecordType: 'Exam' },
+    { RowKey: 'OOS-C', Title: 'C', RecordType: 'Out of scope' },
+  ];
+  const payload = rows.map((r) => ({ k: r.RowKey, t: r.Title, b: JSON.stringify(r) }));
+  const botPublishState = {
+    'EXAM-A': { publishedHash: await botRowHash(rows[0]) },
+    'EXAM-B': { publishedHash: await botRowHash({ ...rows[1], Title: 'old' }) },
+  };
+  const out = await changedBotPayload({ rows, payload, botPublishState });
+  assert.equal(out.unchanged, 1);
+  assert.deepEqual(out.payload, [payload[1], payload[2]]);
+});
