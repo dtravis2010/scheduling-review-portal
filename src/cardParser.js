@@ -10,10 +10,22 @@ export const DEFAULT_ENTITIES = [
   'THFW', 'THHEB', 'THK', 'THP', 'THPPIC', 'THPS', 'THRW', 'THS', 'THSW', 'THWP'
 ];
 
+// Stored card HTML is parsed in a separate, inert document (no browsing
+// context), never in the page itself: an <img onerror> or similar handler in
+// a stored card cannot run, and no image or other resource is fetched. The
+// fragment is parsed exactly as before (a <div>'s innerHTML), so the editor
+// sees the same structure.
+let inertDoc = null;
+const inertDiv = (html) => {
+  if (!inertDoc) inertDoc = document.implementation.createHTMLDocument('');
+  const div = inertDoc.createElement('div');
+  div.innerHTML = html;
+  return div;
+};
+
 const stripTags = (html) => {
   if (!html) return '';
-  const tmp = document.createElement('div');
-  tmp.innerHTML = html;
+  const tmp = inertDiv(html);
   return (tmp.textContent || tmp.innerText || '').replace(/\s+/g, ' ').trim();
 };
 
@@ -292,8 +304,7 @@ const readPreservedData = (root) => {
 // ─────────── Public parsers ───────────
 
 export const parseCard = (htmlString) => {
-  const tmp = document.createElement('div');
-  tmp.innerHTML = htmlString || '';
+  const tmp = inertDiv(htmlString || '');
   removeModalityWarnings(tmp);
   const { modality, modalityDescription } = parseModality(tmp);
   const oos = parseOutOfScope(tmp);
@@ -324,8 +335,7 @@ export const parseCard = (htmlString) => {
 };
 
 export const parseCRCard = (htmlString) => {
-  const tmp = document.createElement('div');
-  tmp.innerHTML = htmlString || '';
+  const tmp = inertDiv(htmlString || '');
   removeModalityWarnings(tmp);
   const { modality, modalityDescription } = parseModality(tmp);
   const oos = parseOutOfScope(tmp);
