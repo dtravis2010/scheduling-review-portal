@@ -462,8 +462,11 @@ test('shorthand stays narrow', () => {
   assert.deepEqual(short('ct kub'), ['CT ABDOMEN & PELVIS']);
   // "nm" is only left out on a nuclear medicine card: no US thyroid for "nm thyroid".
   assert.deepEqual(short('nm thyroid'), ['THYROID UPTAKE']);
-  // "ct" without PE wording still never means CTA.
-  assert.ok(!short('ct chest').includes('CTA CHEST'));
+  // "ct" without PE wording finds a CTA card only below every CT card.
+  const ctChest = short('ct chest');
+  const firstCta = ctChest.findIndex((n) => n.startsWith('CTA'));
+  assert.equal(ctChest[0], 'CT CHEST');
+  assert.ok(ctChest.slice(firstCta).every((n) => n.startsWith('CTA')), ctChest.join(', '));
   // No X-ray cards: chest X-ray shorthand finds nothing rather than a CT.
   assert.deepEqual(short('cxr'), []);
   assert.deepEqual(short('chest xray'), []);

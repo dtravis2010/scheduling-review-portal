@@ -14,6 +14,10 @@ const MATCH_LABEL = {
   orderable: 'Order name',
 };
 
+// Shown on a result found only by forgiving a spelling mistake, so a near miss
+// ("ct pelivs" -> CT PELVIS) isn't read as an exact hit.
+const TYPO_LABEL = 'Close spelling match';
+
 // The chosen facility is remembered in this browser between visits. Storage can
 // be blocked (private windows, locked-down PCs), so every access is guarded and
 // a stored value that is not in today's facility list is ignored.
@@ -38,8 +42,8 @@ const storeFacility = (id) => {
 };
 
 // Shareable links: keep the address bar on #find/<id> for the open exam.
-// replaceState (not location.hash) so no hashchange fires — Home remounts the
-// lookup on hashchange, which would wipe the search.
+// replaceState (not location.hash) so no hashchange fires — Home treats a
+// hashchange as a followed link.
 const setExamUrl = (id) => {
   const { pathname, search, hash } = window.location;
   const next = id ? `#find/${encodeURIComponent(id)}` : '#find';
@@ -51,6 +55,34 @@ const setExamUrl = (id) => {
   } catch {
     // Some embedded browsers refuse; the page still works without it.
   }
+};
+
+// On a phone, opening an exam from the list adds a history entry, so the
+// phone's Back button returns to the list instead of leaving the page.
+const DETAIL_STATE = 'findExamDetail';
+const pushExamUrl = (id) => {
+  const { pathname, search } = window.location;
+  try {
+    window.history.pushState({ ...(window.history.state || {}), [DETAIL_STATE]: true }, '', `${pathname}${search}#find/${encodeURIComponent(id)}`);
+    return true;
+  } catch {
+    return false;
+  }
+};
+const cameFromList = () => {
+  try {
+    return !!window.history.state?.[DETAIL_STATE];
+  } catch {
+    return false;
+  }
+};
+
+// The exam a link names: exact id first, then the same id in other letter case
+// (links typed or pasted by hand: "#find/EXAM-CT-HEAD").
+const findLinkedExam = (exams, id) => {
+  if (!id) return null;
+  const lower = String(id).toLowerCase();
+  return exams.find((e) => e.id === id) || exams.find((e) => String(e.id).toLowerCase() === lower) || null;
 };
 
 const PAGE_TITLE = 'Find an exam';
@@ -137,7 +169,7 @@ const isTypingTarget = (el) =>
   !!el && (el.isContentEditable || ['INPUT', 'TEXTAREA'].includes(el.tagName));
 
 const ResultItem = ({ match, facilityId, selected, tabStop, onSelect, onFocus }) => {
-  const { exam, matchedOn, matchedText } = match;
+  const { exam, matchedOn, matchedText, typo } = match;
   return (
     <li>
       <button
@@ -155,7 +187,9 @@ const ResultItem = ({ match, facilityId, selected, tabStop, onSelect, onFocus })
           {exam.needsReview && <span className="pill pill--review">Needs review</span>}
           {facilityId && <AvailabilityBadge availability={availabilityAt(exam, facilityId).availability} compact />}
         </span>
-        {MATCH_LABEL[matchedOn] && (
+        {typo ? (
+          <span className="result-why result-why--typo">{TYPO_LABEL}</span>
+        ) : MATCH_LABEL[matchedOn] && (
           <span className="result-why">
             {MATCH_LABEL[matchedOn]}: “{matchedText}”
           </span>
@@ -173,26 +207,50 @@ const FindExam = ({
   categories: CATEGORIES = SAMPLE_CATEGORIES,
   isSample = true,
   initialExamId = '',
+  // Changes on every followed link (Home counts hash changes), so a link to
+  // the exam already named in the address still opens it.
+  navKey = 0,
   renderExamFooter,
   dataStatus,
 }) => {
   const exams = useMemo(() => examsIn.filter((e) => e.active !== false), [examsIn]);
-  // A #find/<id> link to an exam that isn't in the list (old, mistyped or
-  // retired) shows the list with a note instead of opening some other exam.
-  const linkMissed = !!initialExamId && !exams.some((e) => e.id === initialExamId);
-  // ...and fills the search with the old exam's name, when the link carries it.
-  const [missedQuery] = useState(() => (linkMissed ? missedLinkQuery(exams, initialExamId) : ''));
+  // The link this page was opened with (or last followed): the exam it names,
+  // or, for a link to an exam that isn't in the list (old, mistyped or
+  // retired), a note instead of opening some other exam, with the search
+  // filled from the old exam's name when the link carries it.
+  const readLink = (id) => {
+    const exam = findLinkedExam(exams, id);
+    const missed = !!id && !exam;
+    return { id: exam?.id || id, missed, missedQuery: missed ? missedLinkQuery(exams, id) : '' };
+  };
+  const [link, setLink] = useState(() => ({ ...readLink(initialExamId), navKey }));
+  const linkMissed = link.missed;
+  const missedQuery = link.missedQuery;
   const [query, setQuery] = useState(missedQuery);
   const [slashOn, setSlashOn] = useState(readSlashOn);
   // The result that Tab lands on (the list is one Tab stop; arrows move in it).
   const [focusId, setFocusId] = useState('');
   const [facilityId, setFacilityIdState] = useState(() => readStoredFacility(FACILITIES));
   const [category, setCategory] = useState('');
-  const [selectedId, setSelectedIdState] = useState(initialExamId);
+  const [selectedId, setSelectedIdState] = useState(link.id);
   const [showHidden, setShowHidden] = useState(false);
-  const [mobileView, setMobileView] = useState(initialExamId && !linkMissed ? 'detail' : 'list');
+  const [mobileView, setMobileView] = useState(link.id && !linkMissed ? 'detail' : 'list');
   // Where focus goes after the next render ('search' or 'selected').
   const focusAfter = useRef(null);
+
+  // A link followed while the page is open (or the browser's Back / Forward):
+  // open the exam it names, or go back to the list, keeping the search.
+  if (navKey !== link.navKey) {
+    const next = { ...readLink(initialExamId), navKey };
+    setLink(next);
+    if (!initialExamId) {
+      setMobileView('list');
+    } else {
+      setSelectedIdState(next.id);
+      setMobileView(next.missed ? 'list' : 'detail');
+      if (next.missed) setQuery(next.missedQuery);
+    }
+  }
   const detailRef = useRef(null);
   const resultsRef = useRef(null);
   const searchRef = useRef(null);
@@ -209,7 +267,7 @@ const FindExam = ({
   const showingHidden = showHidden || autoShowHidden;
   const visible = showingHidden ? [...results, ...notOfferedAtFacility] : results;
   // Changing the search or filters clears selectedId (top result shows again).
-  const showMissedNote = linkMissed && selectedId === initialExamId;
+  const showMissedNote = linkMissed && selectedId === link.id;
   const selected = showMissedNote ? null : pickShownExam(exams, selectedId, visible);
   const picked = selectedId && selected?.id === selectedId ? selected : null;
   const facilityName = FACILITIES.find((f) => f.id === facilityId)?.name;
@@ -245,7 +303,10 @@ const FindExam = ({
   };
 
   const openExam = (id) => {
-    setSelectedId(id);
+    // From the list on a phone: a new history entry, so Back returns here.
+    const pushed = mobileView === 'list' && isNarrow() && pushExamUrl(id);
+    if (pushed) setSelectedIdState(id);
+    else setSelectedId(id);
     setMobileView('detail');
     // Move focus to the guidance so keyboard and screen-reader users land on it,
     // starting at the top of the new exam without jumping the page on desktop.
@@ -259,6 +320,12 @@ const FindExam = ({
   };
 
   const backToResults = () => {
+    // Opened from the list on this page: step back in history, so the
+    // browser's Back button doesn't land on the exam again.
+    if (cameFromList()) {
+      window.history.back();
+      return;
+    }
     setMobileView('list');
     // Land back on the exam that was open, so the place in the list is kept.
     focusAfter.current = 'selected';
@@ -278,6 +345,17 @@ const FindExam = ({
       searchRef.current?.focus();
     }
   });
+
+  // Back to the list after a followed link (the phone's Back button): land on
+  // the exam that was open, so the place in the list is kept.
+  const firstNavKey = useRef(link.navKey);
+  useEffect(() => {
+    if (link.navKey === firstNavKey.current || link.id) return;
+    const item = resultsRef.current?.querySelector('.result-item.is-selected');
+    if (!item) return;
+    item.focus();
+    item.scrollIntoView?.({ block: 'nearest' });
+  }, [link]);
 
   const clearQuery = () => {
     setQuery('');
@@ -468,7 +546,7 @@ const FindExam = ({
               aria-keyshortcuts={slashOn ? '/ Control+K' : 'Control+K'}
               autoComplete="off"
               enterKeyHint="search"
-              autoFocus={!initialExamId || linkMissed}
+              autoFocus={!link.id || linkMissed}
             />
           </div>
         </div>

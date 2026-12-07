@@ -23,6 +23,22 @@ const GROUP_LABEL = {
 // Shown on out-of-scope exams (the entities schedule them themselves).
 const OUT_OF_SCOPE_TEXT = 'We don’t schedule this exam. Transfer to the entity schedulers.';
 
+// An exam that is both an exam card and on the out-of-scope list.
+const SCOPE_CONFLICT_TEXT = {
+  card: 'This exam is also on the out-of-scope list. Check with a supervisor.',
+  outOfScope: 'This exam also has an exam card with scheduling instructions. Check with a supervisor.',
+};
+const scopeConflictText = (exam) => (exam.outOfScope ? SCOPE_CONFLICT_TEXT.outOfScope : SCOPE_CONFLICT_TEXT.card);
+
+// The Clinical Review card's overview paragraphs (live exams).
+const aboutOf = (exam) => (Array.isArray(exam.about) ? exam.about : [exam.about]).filter((t) => typeof t === 'string' && t);
+
+// A card whose visit-type table has a CPT code in the code column.
+const SHIFTED_COLUMNS_TEXT = 'Visit type columns look shifted on this card; check with a supervisor.';
+
+// A card with no scheduling instructions at all.
+const NO_SCHEDULING_TEXT = 'No scheduling instructions on this card yet.';
+
 // A line of card text that ends with ":" is a sub-heading for the lines after
 // it ("Visit types:", "Eligibility:"). These card section labels (written by
 // the bot export) also get the small capitals style.
@@ -179,12 +195,14 @@ const sectionLines = (sections) => {
   return out;
 };
 
-const bullets = (items) => (items?.length ? sectionLines(sectionsOf(items)) : ['- No guidance recorded.']);
+const bullets = (items, empty = 'No guidance recorded.') => (items?.length ? sectionLines(sectionsOf(items)) : [`- ${empty}`]);
 
 // Plain text for "Copy guidance": what a supervisor would paste into a message.
 const guidanceText = ({ exam, facilities, facilityId, parent, protocols, summary, facilityName, selectedAvailability }) => {
   const out = [exam.name];
   if (exam.outOfScope) out.push(OUT_OF_SCOPE_TEXT);
+  if (exam.scopeConflict) out.push(`NOTE: ${scopeConflictText(exam)}`);
+  if (exam.columnsShifted) out.push(`NOTE: ${SHIFTED_COLUMNS_TEXT}`);
   if (exam.needsReview) out.push('NOTE: This guidance is marked as needing review. Double-check before booking.');
   if (parent) out.push(`Special protocol, ordered as ${parent.name}. It has its own rules; check availability before booking.`);
   if (protocols.length) out.push(`Has a special protocol with different rules: ${protocols.map((p) => p.name).join(', ')}.`);
@@ -202,7 +220,9 @@ const guidanceText = ({ exam, facilities, facilityId, parent, protocols, summary
     if (conflict) out.push(conflict);
   }
   const { review, orderables, tipSheets } = splitClinical(exam);
-  out.push('', 'Scheduling', ...bullets(exam.scheduling));
+  const about = aboutOf(exam);
+  if (about.length) out.push('', 'About this exam', ...about);
+  out.push('', 'Scheduling', ...bullets(exam.scheduling, NO_SCHEDULING_TEXT));
   out.push('', 'Clinical review', ...(review.length ? sectionLines(review) : ['- No clinical review notes on this card.']));
   if (tipSheets.length) {
     out.push('Tip sheets:', ...tipSheets.map((t) => (t.url ? `- ${t.title}: ${t.url}` : `- ${t.title}`)));
@@ -263,10 +283,10 @@ const Sections = ({ sections }) =>
     </div>
   ));
 
-const GuidanceList = ({ title, items }) => (
+const GuidanceList = ({ title, items, empty = 'No guidance recorded.' }) => (
   <section className="guidance-block">
     <h3>{title}</h3>
-    {items?.length ? <Sections sections={sectionsOf(items)} /> : <p className="muted">No guidance recorded.</p>}
+    {items?.length ? <Sections sections={sectionsOf(items)} /> : <p className="muted">{empty}</p>}
   </section>
 );
 
@@ -343,6 +363,21 @@ const FacilityAnswer = ({ exam, facilities, facilityId, facilityName, availabili
       )}
     </div>
   );
+};
+
+// What the "Order names" list means. A protocol's order names are never
+// searched; say they are shared with the routine exam only when they are.
+const orderNamesNote = (exam, parent) => {
+  if (!parent) return 'How it appears on the order. Searching these also finds this exam.';
+  const own = exam.orderables || [];
+  const shared = own.filter((o) => (parent.orderables || []).includes(o)).length;
+  if (own.length && shared === own.length) {
+    return `How it appears on the order. These are shared with ${parent.name}, so searching them shows ${parent.name}, not this protocol.`;
+  }
+  if (shared) {
+    return `How it appears on the order. Some are shared with ${parent.name}; searching order names doesn’t find this protocol, so search its own name.`;
+  }
+  return 'How it appears on the order. Searching order names doesn’t find a special protocol; search its own name.';
 };
 
 const ExamDetail = ({ exam, exams, facilities, facilityId, onOpenExam, footer = null }) => {
@@ -494,8 +529,33 @@ const ExamDetail = ({ exam, exams, facilities, facilityId, onOpenExam, footer = 
         </div>
       )}
 
+      {exam.scopeConflict && (
+        <div className="callout callout--review" role="note">
+          <p>
+            <strong>{scopeConflictText(exam)}</strong>
+          </p>
+        </div>
+      )}
+
+      {exam.columnsShifted && (
+        <div className="callout callout--review" role="note">
+          <p>
+            <strong>{SHIFTED_COLUMNS_TEXT}</strong>
+          </p>
+        </div>
+      )}
+
+      {aboutOf(exam).length > 0 && (
+        <section className="guidance-block about-exam">
+          <h3>About this exam</h3>
+          {aboutOf(exam).map((t, i) => (
+            <p key={i}>{t}</p>
+          ))}
+        </section>
+      )}
+
       <div className="guidance-grid">
-        <GuidanceList title="Scheduling" items={exam.scheduling} />
+        <GuidanceList title="Scheduling" items={exam.scheduling} empty={NO_SCHEDULING_TEXT} />
         <ClinicalReview review={review} tipSheets={tipSheets} />
       </div>
 
@@ -560,11 +620,7 @@ const ExamDetail = ({ exam, exams, facilities, facilityId, onOpenExam, footer = 
           </div>
           <div>
             <h4>Order names</h4>
-            <p className="muted">
-              {parent
-                ? `How it appears on the order. These are shared with ${parent.name}, so searching them shows ${parent.name}, not this protocol.`
-                : 'How it appears on the order. Searching these also finds this exam.'}
-            </p>
+            <p className="muted">{orderNamesNote(exam, parent)}</p>
             <ul className="chip-list chip-list--mono">
               {(exam.orderables || []).map((o) => (
                 <li key={o}>{o}</li>

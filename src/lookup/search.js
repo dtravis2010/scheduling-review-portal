@@ -18,13 +18,24 @@
 //   - Body parts and shorthand find the card wording they belong to: "knee"
 //     finds a field with "lower extremity", "head" finds "brain", "ap" finds
 //     "abdomen pelvis", "pe" finds "cta chest" (see CONCEPTS).
+//   - A card word of 4+ letters that is the start of a longer typed word
+//     matches it, ranked like a body part ("elastography" finds "US
+//     ELASTOGRAPH", "biophysical" finds "BIOPHYS").
+//   - "ct" also finds a CTA card, ranked like a body part, so a CT card with the
+//     same words still comes first.
+//   - "lower" / "upper" typed with "extremity" also find an extremity card that
+//     names no side (US DOP VEIN EXT BIL), as "le" / "ue" do.
 //   - One typo is forgiven in words of 5+ letters ("extremty", or a misspelled
 //     card word like "IMPEDENCE" found by "impedance"), and one missing
 //     letter in 4-letter words ("lowr", "mamo"). Typo matches rank below
 //     every correctly spelled match.
+//   - A typo in a body part still finds the cards it belongs to ("mri sholder",
+//     "ct anckle"), ranked as a typo.
 //   - Filler words ("scan", "exam", "study", "test", "imaging", "protocol")
-//     and order modifiers ("w", "wo", "contrast", "left", "rt", "bilateral")
-//     may be left unmatched as long as the other words match.
+//     and order modifiers ("w", "wo", "wwo", "non con", "contrast", "gad", "iv",
+//     "oral", "left", "r", "bilateral") may be left unmatched as long as the
+//     other words match. A 4-5 digit code typed with other words ("ct head
+//     70450") is ignored.
 //   - "nm" / "nuclear" and "pet" may be left unmatched on an exam of that type
 //     ("nm hida" finds HEPATOBILIARY SCAN (HIDA), an NM card).
 //   - Accents and pasted characters are folded ("ÇT héad", full-width letters,
@@ -37,7 +48,12 @@
 // modifier word. A word that matches the parent in ANY way (abbreviation, body
 // part, typo) is the parent's. So "CT lower extremity", "ct ext lower", "CT
 // knee", "ct ankle" or "ct lowr extremity" never surface MAKO or another
-// protocol, but "MAKO" does. Protocol orderables are never searched.
+// protocol, but "MAKO" does. Protocol orderables are never searched. Once a
+// distinctive word is there, words that only fit the parent may be left
+// unmatched ("ct lumbar mazor" finds CT SPINE MAZOR).
+//
+// Ties (same score) go to in-scope exams first, then to the exam whose name
+// has the fewest words the query didn't match, then by name.
 
 const STOP_WORDS = new Set(['and', 'or', 'of', 'the', 'a', 'an', 'with', 'for']);
 
@@ -54,13 +70,15 @@ const SYNONYM_GROUPS = [
   ['mammogram', 'mammo', 'mammography', 'mamm'],
   ['xray', 'xr', 'radiograph'],
   ['without', 'wo'],
-  ['contrast', 'con', 'cont', 'contr'],
+  ['contrast', 'con', 'cont', 'contr', 'gad', 'gadolinium'],
   ['mri', 'mr'],
-  ['left', 'lt'],
-  ['right', 'rt'],
+  ['left', 'lt', 'l'],
+  ['right', 'rt', 'r'],
+  ['intravenous', 'iv'],
+  ['oral'],
   ['bilateral', 'bilat', 'bil', 'both'],
   ['unilateral', 'uni'],
-  ['doppler', 'dop', 'dopp', 'doplr', 'dolpr'],
+  ['doppler', 'dop', 'dopp', 'doplr', 'dolpr', 'duplex'],
   ['joint', 'jnt'],
   ['tissue', 'tiss'],
   ['pelvis', 'pelvic', 'pel', 'pelv', 'plv'],
@@ -85,6 +103,18 @@ const SYNONYM_GROUPS = [
   ['esophagus', 'esophagram', 'esophagogram'],
   ['gallbladder', 'gb'],
   ['dexa', 'dxa'],
+  // Everyday wording with one meaning on these cards.
+  ['heart', 'cardiac'],
+  ['colonoscopy', 'colonography'],
+  ['echogram', 'echocardiogram'],
+  ['density', 'densitometry'],
+  ['map', 'mapping'],
+  ['barium', 'ba'],
+  ['lumbar', 'lumbosacral'],
+  ['bronchoscopy', 'bronch'],
+  ['navigation', 'nav', 'navigational'],
+  ['biophysical', 'biophys', 'bpp'],
+  ['determination', 'determ'],
 ];
 
 const CANONICAL = new Map(SYNONYM_GROUPS.flatMap((group) => group.map((w) => [w, group[0]])));
@@ -127,11 +157,32 @@ const CONCEPTS = new Map([
   ['stone', [['ct', 'abdomen', 'pelvis', '!chest']]],
   ['sbft', [['small', 'bowel']]],
   ['vcug', [['cystourethrogram', 'voiding']]],
+  ['lp', [['lumbar', 'puncture']]],
+  ['ges', [['gastric', 'emptying']]],
+]);
+
+// Body parts long enough to forgive a typo in ("sholder", "anckle", "knnee").
+const TYPO_CONCEPTS = [...CONCEPTS.keys()].filter((w) => w.length >= 4);
+
+// "lower" / "upper" typed together with "extremity" also find an extremity
+// card that names no side, the way "le" / "ue" do.
+const SIDE_WITH_EXTREMITY = new Map([
+  ['lower', LOWER_EXT_ANY],
+  ['upper', UPPER_EXT_ANY],
 ]);
 
 // Multi-word phrases written as one idea, rewritten before splitting into words.
 const PHRASES = [
   [/\bw\/o\b/g, ' wo '], // "w/o" (without) is written "WO" on orders
+  [/\bwwo\b/g, ' w wo '],
+  [/\bnon[\s-]?con(?:trast)?\b/g, ' wo contrast '],
+  [/\bh\/n\b/g, ' head neck '],
+  [/\bv\/q\b/g, ' vq '],
+  [/\bl\/?s[\s-]+spine\b/g, ' lumbar spine '],
+  [/\bctpa\b/g, ' cta chest pe '],
+  [/\bfmri\b/g, ' functional mri '],
+  [/\bbrainlab\b/g, ' brain lab '],
+  [/\bsuper[\s-]?dimension\b/g, ' super d '],
   [/\bc\/a\/p\b/g, ' chest abdomen pelvis '],
   [/\ba\/p\b/g, ' abdomen pelvis '],
   [/\bx[\s-]?rays?\b/g, ' xray '],
@@ -237,22 +288,48 @@ const fieldInfo = (text) => {
 
 const QUALITY = { exact: 3, concept: 2, typo: 1 };
 
+// A card word of 4+ letters that starts a longer typed word: card "ELASTOGRAPH"
+// for "elastography", "BIOPHYS" for "biophysical".
+// The card word must be most of the typed word, so a whole short word ("COLON")
+// doesn't catch a longer misspelled one ("colonscopy").
+const cardWordStarts = (q, f) =>
+  f.length >= 4 && q.length > f.length && (q.length - f.length <= 3 || f.length >= q.length * 0.6) && q.startsWith(f);
+
+// The body-part alternatives a typed word stands for (see CONCEPTS), with the
+// words typed alongside it as context (`queryKeys`, for "lower extremity").
+const conceptsOf = (queryWord, queryKeys) => {
+  const own = CONCEPTS.get(singular(queryWord)) || CONCEPTS.get(queryWord);
+  const side = queryKeys?.has('extremity') ? SIDE_WITH_EXTREMITY.get(keyOf(queryWord)) : null;
+  if (own && side) return [...own, ...side];
+  return own || side || null;
+};
+
+const hasAll = (info) => (words) =>
+  words.every((w) => (w.startsWith('!') ? !info.all.has(w.slice(1)) : info.all.has(w)));
+
 // 'exact' | 'concept' | 'typo' | null for one typed word against one field.
-const wordInField = (queryWord, info) => {
+// `queryKeys` holds the key of every word typed (context for some concepts).
+const wordInField = (queryWord, info, queryKeys = null) => {
   const qForms = formsOf(queryWord);
   if (info.words.some((forms) => qForms.some((q) => forms.some((f) => prefixMatch(q, f))))) return 'exact';
-  const alternatives = CONCEPTS.get(singular(queryWord)) || CONCEPTS.get(queryWord);
-  const has = (w) => (w.startsWith('!') ? !info.all.has(w.slice(1)) : info.all.has(w));
-  if (alternatives?.some((words) => words.every(has))) return 'concept';
+  if (conceptsOf(queryWord, queryKeys)?.some(hasAll(info))) return 'concept';
   const typed = [queryWord, singular(queryWord)];
+  if (info.words.some((forms) => typed.some((q) => forms.some((f) => cardWordStarts(q, f))))) return 'concept';
+  // A CT order can be booked as a CTA card; ranked below the CT cards.
+  if (keyOf(queryWord) === 'ct' && info.all.has('cta')) return 'concept';
   if (info.typo.some((forms) => forms.some((f) => typed.some((q) => typoMatch(q, f))))) return 'typo';
+  // A misspelled body part ("sholder") still finds the cards it belongs to.
+  const near = TYPO_CONCEPTS.filter((c) => typed.some((q) => typoMatch(q, c)));
+  if (near.some((c) => CONCEPTS.get(c).some(hasAll(info)))) return 'typo';
   return null;
 };
 
 // Order modifiers (contrast and side) are also optional, so "ct leg w/o
 // contrast" finds CT Lower Extremity by its "ct leg" wording. They still count
 // when they do match but never make a protocol distinctive.
-const MODIFIER_KEYS = new Set(['w', 'without', 'contrast', 'left', 'right', 'bilateral', 'unilateral']);
+const MODIFIER_KEYS = new Set([
+  'w', 'without', 'contrast', 'left', 'right', 'bilateral', 'unilateral', 'intravenous', 'oral',
+]);
 
 const isFiller = (w) => FILLER_WORDS.has(w) || MODIFIER_KEYS.has(keyOf(w));
 
@@ -265,9 +342,10 @@ const requiredWords = (queryWords) => {
 // The weakest word match for the whole query against one field, or null.
 const fieldMatch = (queryWords, fieldText) => {
   const info = fieldInfo(fieldText);
+  const queryKeys = new Set(queryWords.map(keyOf));
   let quality = 'exact';
   for (const q of requiredWords(queryWords)) {
-    const m = wordInField(q, info);
+    const m = wordInField(q, info, queryKeys);
     if (!m) return null;
     if (QUALITY[m] < QUALITY[quality]) quality = m;
   }
@@ -298,16 +376,39 @@ const SCORE = {
   aliasConcept: 50,
   orderable: 40,
   orderableConcept: 35,
-  // Typo matches always rank below correctly spelled ones.
+  // Typo matches always rank below correctly spelled ones; a typo match with
+  // every name word matched ("ct pelivs" -> CT PELVIS) leads them.
+  nameTypoExact: 32,
   nameTypo: 30,
   aliasTypo: 25,
   orderableTypo: 15,
 };
 
+// How many of a field's words (filler, modifiers and words in brackets aside)
+// no typed word matches in any way. Fewer means a closer match ("ct neck" is
+// closer to CT NECK SOFT TISS than to CT NECK PARATHYROID 4D).
+export const extraWordCount = (queryWords, fieldText) => {
+  const info = fieldInfo(String(fieldText || '').replace(/\([^()]*\)/g, ' '));
+  const queryKeys = new Set(queryWords.map(keyOf));
+  const conceptWords = new Set(
+    queryWords.flatMap((q) => [
+      ...(conceptsOf(q, queryKeys) || []).flat(),
+      ...TYPO_CONCEPTS.filter((c) => typoMatch(q, c) || typoMatch(singular(q), c)).flatMap((c) => CONCEPTS.get(c).flat()),
+    ]),
+  );
+  let extra = 0;
+  info.words.forEach((forms, i) => {
+    if (forms.some((f) => FILLER_WORDS.has(f) || MODIFIER_KEYS.has(f) || conceptWords.has(f))) return;
+    const one = { words: [forms], all: new Set(forms), typo: [info.typo[i]] };
+    if (!queryWords.some((q) => wordInField(q, one, queryKeys))) extra += 1;
+  });
+  return extra;
+};
+
 const scoreName = (queryWords, name) => {
   const m = fieldMatch(queryWords, name);
   if (!m) return 0;
-  if (m === 'typo') return SCORE.nameTypo;
+  if (m === 'typo') return extraWordCount(queryWords, name) === 0 ? SCORE.nameTypoExact : SCORE.nameTypo;
   if (m === 'concept') return SCORE.nameConcept;
   if (sameWords(queryWords, name)) return SCORE.nameExact;
   if (startsWithWords(queryWords, name)) return SCORE.nameStart;
@@ -330,17 +431,24 @@ const scoreOrderable = (queryWords, orderable) => {
 
 // A query word is distinctive when it matches the protocol's own wording
 // directly (spelled right) and nothing of the parent's in any way.
-const hasDistinctiveWord = (queryWords, exam, byId) => {
-  // `alsoUnder` lists other routine exams the protocol can be ordered under
-  // (CT SPINE MAZOR under each CT SPINE card); their wording is generic too.
+// `alsoUnder` lists other routine exams the protocol can be ordered under
+// (CT SPINE MAZOR under each CT SPINE card); their wording is generic too.
+const protocolFields = (exam, byId) => {
   const parents = [exam.parentId, ...(exam.alsoUnder || [])].map((id) => byId.get(id)).filter(Boolean);
-  const parentFields = parents.flatMap((p) => [p.name, ...p.aliases, ...p.orderables]).map(fieldInfo);
-  const ownFields = [exam.name, ...exam.aliases].map(fieldInfo);
+  return {
+    parentFields: parents.flatMap((p) => [p.name, ...(p.aliases || []), ...(p.orderables || [])]).map(fieldInfo),
+    ownFields: [exam.name, ...(exam.aliases || [])].map(fieldInfo),
+  };
+};
+
+const hasDistinctiveWord = (queryWords, exam, byId) => {
+  const { parentFields, ownFields } = protocolFields(exam, byId);
+  const queryKeys = new Set(queryWords.map(keyOf));
   return queryWords.some(
     (q) =>
       !isFiller(q) &&
-      ownFields.some((info) => wordInField(q, info) === 'exact') &&
-      !parentFields.some((info) => wordInField(q, info)),
+      ownFields.some((info) => wordInField(q, info, queryKeys) === 'exact') &&
+      !parentFields.some((info) => wordInField(q, info, queryKeys)),
   );
 };
 
@@ -355,34 +463,60 @@ const withoutImpliedModality = (queryWords, exam) => {
   return kept.length ? kept : queryWords;
 };
 
+// A CPT-style code typed along with words ("ct head 70450"): the words are
+// searched and the code left out. A code alone is kept (it finds nothing, and
+// the page says codes aren't searchable).
+const CODE_WORD = /^\d{4,5}$/;
+const withoutCodes = (words) => {
+  const kept = words.filter((w) => !CODE_WORD.test(w) && w !== 'cpt');
+  return kept.length ? kept : words;
+};
+
 // Words typed in the search box, as compared. A PE study is a CTA, so "ct chest
 // pe" also finds CTA CHEST ("ct" alone is a whole word and misses "cta").
 export const queryWordsOf = (query) => {
-  const words = tokenize(query);
+  const words = withoutCodes(tokenize(query));
   return words.includes('pe') ? words.map((w) => (w === 'ct' ? 'cta' : w)) : words;
+};
+
+// Two names with the same words, in any order, compared the way search compares
+// them ("RECTAL US" and "US RECTAL"; "ANAL ULTRASOUND" and "US ANAL").
+export const sameNameWords = (a, b) => {
+  const keys = (text) => tokenize(text).filter((w) => !FILLER_WORDS.has(w)).map(keyOf).sort().join(' ');
+  const ka = keys(a);
+  return !!ka && ka === keys(b);
 };
 
 // Best match for one exam, or null. `typo: true` marks a match that needed a
 // typo to be forgiven.
 export const matchExam = (exam, typedWords, byId) => {
-  const queryWords = withoutImpliedModality(typedWords, exam);
+  let queryWords = withoutImpliedModality(typedWords, exam);
   const isProtocol = exam.kind === 'protocol';
-  if (isProtocol && !hasDistinctiveWord(queryWords, exam, byId)) return null;
+  if (isProtocol) {
+    if (!hasDistinctiveWord(queryWords, exam, byId)) return null;
+    // Words that only fit the routine exam ("lumbar" in "ct lumbar mazor") may
+    // be left unmatched on the protocol.
+    const { parentFields, ownFields } = protocolFields(exam, byId);
+    const queryKeys = new Set(queryWords.map(keyOf));
+    const fits = (q, fields) => fields.some((info) => wordInField(q, info, queryKeys));
+    queryWords = queryWords.filter((q) => fits(q, ownFields) || !fits(q, parentFields));
+  }
 
   let best = null;
   const consider = (score, matchedOn, matchedText) => {
     if (score > 0 && (!best || score > best.score)) {
-      best = { score, matchedOn, matchedText, typo: score <= SCORE.nameTypo };
+      best = { score, matchedOn, matchedText, typo: score <= SCORE.nameTypoExact };
     }
   };
 
   consider(scoreName(queryWords, exam.name), 'name', exam.name);
-  for (const alias of exam.aliases) consider(scoreAlias(queryWords, alias), 'alias', alias);
+  for (const alias of exam.aliases || []) consider(scoreAlias(queryWords, alias), 'alias', alias);
   if (!isProtocol) {
-    for (const o of exam.orderables) {
+    for (const o of exam.orderables || []) {
       consider(scoreOrderable(queryWords, o), 'orderable', o);
     }
   }
+  if (best) best.extra = extraWordCount(queryWords, exam.name);
   return best;
 };
 
@@ -407,7 +541,7 @@ export const searchExams = (exams, { query = '', facilityId = '', category = '' 
 
   let matches;
   if (queryWords.length === 0) {
-    matches = exams.map((exam) => ({ exam, score: 0, matchedOn: null, matchedText: null, typo: false }));
+    matches = exams.map((exam) => ({ exam, score: 0, matchedOn: null, matchedText: null, typo: false, extra: 0 }));
   } else {
     matches = [];
     for (const exam of exams) {
@@ -424,7 +558,12 @@ export const searchExams = (exams, { query = '', facilityId = '', category = '' 
     matches = matches.filter((m) => isOffered(m.exam, facilityId));
   }
 
-  const byRank = (a, b) => b.score - a.score || a.exam.name.localeCompare(b.exam.name);
+  // Same score: in-scope exams first, then the name with the fewest words the
+  // query didn't match, then by name. With no search words the list stays in
+  // name order.
+  const outOfScope = (m) => (queryWords.length && m.exam.outOfScope ? 1 : 0);
+  const byRank = (a, b) =>
+    b.score - a.score || a.extra - b.extra || outOfScope(a) - outOfScope(b) || a.exam.name.localeCompare(b.exam.name);
   return {
     results: matches.sort(byRank),
     notOfferedAtFacility: notOfferedAtFacility.sort(byRank),

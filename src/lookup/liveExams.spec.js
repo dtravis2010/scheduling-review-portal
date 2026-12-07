@@ -308,7 +308,12 @@ describe('clinical review, tip sheets and Epic orderables from the CR card', () 
 
   test('a card without notes has an empty clinical review (no Epic IDs or tip-sheet titles in it)', () => {
     const procedures = fixture.procedures.map((p) => (p.Procedure === 'MRI BRAIN_CR'
-      ? { ...p, Clinical_x0020_Review_x0020_Notes: p.Clinical_x0020_Review_x0020_Notes.replace(/Standard CR Notes/g, 'Other heading') }
+      ? {
+        ...p,
+        Clinical_x0020_Review_x0020_Notes: p.Clinical_x0020_Review_x0020_Notes
+          .replace(/Standard CR Notes/g, 'Other heading')
+          .replace(/data-modality-warning="1"/g, ''),
+      }
       : p));
     const mri = cardsToExams({ procedures, oosProcedures: {} }).find((e) => e.name === 'MRI BRAIN');
     expect(mri.clinicalReview).toEqual([]);
