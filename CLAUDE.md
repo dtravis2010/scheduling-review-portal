@@ -9,7 +9,7 @@ Scheduling Review Portal — a React web app for medical professionals to review
 - **Framework:** React 19 (JSX, no TypeScript)
 - **Build:** Vite 8
 - **Backend:** Firebase Firestore
-- **Deployment:** GitHub Pages via `gh-pages`
+- **Deployment:** GitHub Pages via the GitHub Actions workflow `.github/workflows/deploy.yml`
 
 ## Commands
 
@@ -22,7 +22,7 @@ PUBLISH_DATA_DIR=<data dir> npm run check:roundtrip  # parse→rebuild text chec
 npm run test:emulator  # Security rules + Firestore store on the local emulator (Java needed)
 npm run dev:emulator   # Dev server with editing on the local emulator, seeded with sample data
 npm run preview    # Preview production build
-npm run deploy     # Build + deploy to GitHub Pages
+# No deploy script: deploys run in GitHub Actions (deploy.yml), see Deployment
 ```
 
 ## Project Structure
@@ -55,6 +55,12 @@ src/
 - `VITE_DATA_MODE=live` (what `deploy.yml` builds): Find an exam reads the real cards from Firestore `procedures` + `oosProcedures`, read-only, via `src/lookup/liveExams.js` (reuses `botExport.js`), and adds the Edit / Review tools, which read/write production Firestore. Supervisor sign-in/drafts (`src/editing`) are not shown in live builds yet.
 - `src/botExport.js` ("Export for bot") feeds the Power Automate flow "Load THR Scheduling Knowledge (upload JSON)". Don't change its output shape without checking that flow.
 - Keep the `import.meta.env.VITE_DATA_MODE === 'live'` check inline in `Home.jsx`; moving it into a shared variable stops Vite from dropping Firebase.
+
+## Edit / Review tools (`App.jsx`, `#review`)
+
+- Card saves, the YES / NO / OOS sibling sync, New Procedure and Regenerate All Cards wait until the `entityLinks` listener has delivered a server snapshot (the builder takes its entity list and links from it). Listener errors for `entityLinks` / `publishState` show a banner.
+- Cards with an open editor or unsaved comment stay on screen through filters and Review done; leaving the tab asks first, and closing the page warns (`beforeunload`).
+- `cardParser.js` parses stored HTML in an inert document; check `npm run check:roundtrip` and the bot export output stay identical when touching it.
 
 ## Change review page (`src/changeReview/`, `#change-review`, live builds only)
 
@@ -91,4 +97,5 @@ src/
 
 - GitHub Pages at path `/scheduling-review-portal/`
 - Vite `base` config set accordingly in `vite.config.js`
-- `npm run deploy` handles build + push to `gh-pages` branch
+- Deploys happen only through the GitHub Actions workflow `.github/workflows/deploy.yml`: on every push to `main` (or a manual "Run workflow") it runs `npm ci`, builds with `VITE_DATA_MODE=live`, and publishes `dist/` to the `gh-pages` branch (peaceiris/actions-gh-pages).
+- There is no `npm run deploy`: a local `npm run build` is the sample build, and pushing it to `gh-pages` would replace the live site with fictional data.

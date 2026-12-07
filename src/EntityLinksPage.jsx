@@ -24,10 +24,27 @@ import { buildCardHTML, buildCRCardHTML } from './cardBuilder';
 
 const ENTITY_CODE_RE = /^[A-Z][A-Z0-9]{1,9}$/;
 
+// A link must be a full web address (https:// or http://). Anything else
+// (javascript:, a bare path, a typo) is refused before it can reach a card.
+// Returns '' when the value is fine (blank means "no link").
+const linkError = (value) => {
+  const v = String(value || '').trim();
+  if (!v) return '';
+  let url;
+  try { url = new URL(v); } catch { url = null; }
+  if (!url || (url.protocol !== 'https:' && url.protocol !== 'http:')) {
+    return 'Enter a full web address starting with https:// (or http://), or leave it blank.';
+  }
+  return '';
+};
+
 // Read by screen readers, not shown.
 const srOnly = { position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0 };
 
-export default function EntityLinksPage({ entityLinks }) {
+// `linksLoaded` is false until the entityLinks listener has delivered the real
+// list (and stays false if it failed): Regenerate All would otherwise rebuild
+// every card against an empty list and strip all entity links.
+export default function EntityLinksPage({ entityLinks, linksLoaded = true }) {
   // Canonical list = sorted keys of entityLinks. If the collection is empty
   // (e.g., brand-new install), seed the visual list from DEFAULT_ENTITIES so
   // the user has something to start from. Once a row is saved the actual
@@ -85,6 +102,16 @@ export default function EntityLinksPage({ entityLinks }) {
     return d;
   }, [entityLinks, draft, seededEntities]);
 
+  const rowErrors = useMemo(() => {
+    const out = {};
+    for (const e of seededEntities) {
+      const sch = linkError(draft[e]?.sch);
+      const cr = linkError(draft[e]?.cr);
+      if (sch || cr) out[e] = { sch, cr };
+    }
+    return out;
+  }, [draft, seededEntities]);
+
   const updateField = (entity, side, value) => {
     setDraftOverrides((prev) => {
       const current = entityLinks?.[entity] || {};
@@ -94,6 +121,7 @@ export default function EntityLinksPage({ entityLinks }) {
   };
 
   const saveRow = async (entity) => {
+    if (rowErrors[entity]) return;
     setSavingRow(entity);
     try {
       const payload = { sch: (draft[entity]?.sch || '').trim(), cr: (draft[entity]?.cr || '').trim() };
@@ -118,7 +146,7 @@ export default function EntityLinksPage({ entityLinks }) {
 
   const saveAllDirty = async () => {
     for (const e of seededEntities) {
-      if (dirty[e]) await saveRow(e);
+      if (dirty[e] && !rowErrors[e]) await saveRow(e);
     }
   };
 
@@ -179,6 +207,7 @@ export default function EntityLinksPage({ entityLinks }) {
   //   4. Matrices end up sorted alphabetically.
   // Skips procedure-level OOS docs (their matrix doesn't render anyway).
   const regenerateAllCards = async () => {
+    if (!linksLoaded) return;
     if (!confirm('Rebuild EVERY Scheduling and Clinical Review card with the current entity list and links?\n\nAny card whose text changes loses its approval and will need to be approved again before "Export changes" includes it. This takes about a minute.\n\nOnly do this after changing entities or entity links.')) return;
     setRegenInProgress(true);
     setRegenStatus('Loading all procedures...');
@@ -314,7 +343,14 @@ export default function EntityLinksPage({ entityLinks }) {
                   placeholder="https://…"
                   value={draft[e]?.sch || ''}
                   onChange={(ev) => updateField(e, 'sch', ev.target.value)}
+                  aria-invalid={rowErrors[e]?.sch ? true : undefined}
+                  aria-describedby={rowErrors[e]?.sch ? `${newEntityInputId}-${e}-sch-err` : undefined}
                 />
+                {rowErrors[e]?.sch && (
+                  <div id={`${newEntityInputId}-${e}-sch-err`} role="alert" style={{ color: '#fca5a5', fontSize: '12px', marginTop: '4px' }}>
+                    {rowErrors[e].sch}
+                  </div>
+                )}
               </td>
               <td style={tdStyle}>
                 <input
@@ -324,7 +360,14 @@ export default function EntityLinksPage({ entityLinks }) {
                   placeholder="https://…"
                   value={draft[e]?.cr || ''}
                   onChange={(ev) => updateField(e, 'cr', ev.target.value)}
+                  aria-invalid={rowErrors[e]?.cr ? true : undefined}
+                  aria-describedby={rowErrors[e]?.cr ? `${newEntityInputId}-${e}-cr-err` : undefined}
                 />
+                {rowErrors[e]?.cr && (
+                  <div id={`${newEntityInputId}-${e}-cr-err`} role="alert" style={{ color: '#fca5a5', fontSize: '12px', marginTop: '4px' }}>
+                    {rowErrors[e].cr}
+                  </div>
+                )}
               </td>
               <td style={tdStyle}>
                 <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
@@ -332,8 +375,8 @@ export default function EntityLinksPage({ entityLinks }) {
                   type="button"
                   aria-label={savedRow === e ? `${e} links saved` : `Save ${e} links`}
                   onClick={() => saveRow(e)}
-                  disabled={!dirty[e] || savingRow === e}
-                  style={btnStyle(dirty[e] ? '#0077c8' : 'rgba(255,255,255,0.08)', !dirty[e] || savingRow === e)}
+                  disabled={!dirty[e] || savingRow === e || !!rowErrors[e]}
+                  style={btnStyle(dirty[e] && !rowErrors[e] ? '#0077c8' : 'rgba(255,255,255,0.08)', !dirty[e] || savingRow === e || !!rowErrors[e])}
                 >
                   {savedRow === e ? 'Saved ✓' : savingRow === e ? 'Saving…' : 'Save'}
                 </button>
@@ -357,18 +400,24 @@ export default function EntityLinksPage({ entityLinks }) {
       <div style={{ marginTop: '20px', display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
         <button
           onClick={saveAllDirty}
-          disabled={!Object.values(dirty).some(Boolean)}
-          style={btnStyle('#009543', !Object.values(dirty).some(Boolean))}
+          disabled={!seededEntities.some((e) => dirty[e] && !rowErrors[e])}
+          style={btnStyle('#009543', !seededEntities.some((e) => dirty[e] && !rowErrors[e]))}
         >
           Save all unsaved rows
         </button>
         <button
           onClick={regenerateAllCards}
-          disabled={regenInProgress}
-          style={{ ...btnStyle('#e65100', regenInProgress), cursor: regenInProgress ? 'wait' : 'pointer' }}
+          disabled={regenInProgress || !linksLoaded}
+          title={linksLoaded ? undefined : 'Waiting for the entity list to load'}
+          style={{ ...btnStyle('#e65100', regenInProgress || !linksLoaded), cursor: regenInProgress ? 'wait' : (linksLoaded ? 'pointer' : 'not-allowed') }}
         >
           {regenInProgress ? 'Regenerating…' : 'Regenerate All Cards'}
         </button>
+        {!linksLoaded && (
+          <span role="status" style={{ fontSize: '13px', color: '#fca5a5' }}>
+            Regenerate All Cards is off until the entity list has loaded.
+          </span>
+        )}
         {regenStatus && (
           <span style={{ fontSize: '13px', color: 'var(--text-muted, #94a3b8)' }}>{regenStatus}</span>
         )}

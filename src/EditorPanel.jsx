@@ -94,7 +94,10 @@ const btnStyle = {
 
 const dangerBtnStyle = { ...btnStyle, background: 'rgba(248,113,113,0.18)', borderColor: 'rgba(248,113,113,0.4)', color: '#fca5a5' };
 
-const BulletList = ({ label, bullets, onChange }) => {
+// `standard`: the standard bullets for this box (STAT / ASAP / Special Needs).
+// An empty list is shown as empty, because that is what the card will show;
+// "Use standard bullets" fills it in on purpose.
+const BulletList = ({ label, bullets, onChange, standard }) => {
   const update = (i, v) => {
     const next = [...bullets];
     next[i] = v;
@@ -106,13 +109,25 @@ const BulletList = ({ label, bullets, onChange }) => {
   return (
     <div style={sectionWrap} role="group" aria-labelledby={headingId}>
       <FieldLabel id={headingId}>{label}</FieldLabel>
+      {standard && !(bullets && bullets.length) && (
+        <p style={{ fontSize: '0.8rem', color: '#fdba74', margin: '0 0 8px' }}>
+          No bullets: this box will be empty on the card.
+        </p>
+      )}
       {(bullets || []).map((b, i) => (
         <div key={i} style={{ display: 'flex', gap: 6, marginBottom: 6 }}>
           <textarea style={{ ...textareaStyle, minHeight: 44 }} aria-label={`${label}, bullet ${i + 1}`} value={b} onChange={(e) => update(i, e.target.value)} />
           <button type="button" style={{ ...dangerBtnStyle, alignSelf: 'flex-start' }} onClick={() => remove(i)} aria-label={`Delete bullet ${i + 1} from ${label}`} title="Delete this bullet"><span aria-hidden="true">&#10005;</span></button>
         </div>
       ))}
-      <button type="button" style={btnStyle} onClick={add}>+ Add bullet</button>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <button type="button" style={btnStyle} onClick={add}>+ Add bullet</button>
+        {standard && !(bullets && bullets.length) && (
+          <button type="button" style={btnStyle} onClick={() => onChange([...standard])} aria-label={`Use standard bullets for ${label}`}>
+            Use standard bullets
+          </button>
+        )}
+      </div>
     </div>
   );
 };
@@ -400,7 +415,15 @@ const PerformsChoice = ({ entity, value, onChange }) => {
   );
 };
 
-const EntityMatrixTable = ({ rows, onChange }) => {
+// `entityLinks` (the Entity Links tab) is the list of entities every saved
+// card gets: the card builder adds any linked entity that is missing (as YES)
+// and drops any that is not linked. So, when that list is known:
+//  - a linked entity can't be removed here (removing it would save it as YES);
+//    set NO or OOS instead;
+//  - a code that isn't linked can't be added (it would be dropped on save).
+const EntityMatrixTable = ({ rows, onChange, entityLinks }) => {
+  const linked = entityLinks && Object.keys(entityLinks).length > 0 ? entityLinks : null;
+  const isLinked = (code) => !!linked && Object.prototype.hasOwnProperty.call(linked, code);
   const [newEntity, setNewEntity] = useState('');
   const [addError, setAddError] = useState('');
   const headingId = useId();
@@ -416,6 +439,10 @@ const EntityMatrixTable = ({ rows, onChange }) => {
     if (!code) return;
     if (rows.some(r => r.entity.toUpperCase() === code)) {
       setAddError(`${code} is already on this card.`);
+      return;
+    }
+    if (linked && !isLinked(code)) {
+      setAddError(`${code} is not on the Entity Links tab, so it would be dropped when you save. Add it on the Entity Links tab first.`);
       return;
     }
     onChange([...rows, { entity: code, performs: 'YES', notes: '' }]);
@@ -434,6 +461,7 @@ const EntityMatrixTable = ({ rows, onChange }) => {
       <FieldLabel id={headingId}>{`Entity Matrix (${rows?.length || 0} entities)`}</FieldLabel>
       <div style={{ fontSize: '0.72rem', color: 'var(--text-muted, #94a3b8)', marginBottom: 8 }}>
         For each entity: YES = performs this exam, NO = does not, OOS = out of scope for central scheduling. The chosen answer has a &#10003;.
+        {linked && ' The entity list comes from the Entity Links tab: to show that an entity does not do this exam, choose NO or OOS.'}
       </div>
       <div style={{ display: 'grid', gap: 8 }}>
         {(rows || []).map((r, i) => (
@@ -448,7 +476,16 @@ const EntityMatrixTable = ({ rows, onChange }) => {
               value={r.notes}
               onChange={(e) => update(i, 'notes', e.target.value)}
             />
-            <button type="button" className="ep-entity-del" style={dangerBtnStyle} onClick={() => remove(i)} aria-label={`Remove ${r.entity} from this card`} title={`Remove ${r.entity} from this card`}><span aria-hidden="true">&#10005;</span></button>
+            {isLinked(r.entity) ? (
+              <span className="ep-entity-del" aria-hidden="true" />
+            ) : (
+              <button type="button" className="ep-entity-del" style={dangerBtnStyle} onClick={() => remove(i)} aria-label={`Remove ${r.entity} from this card`} title={`Remove ${r.entity} from this card`}><span aria-hidden="true">&#10005;</span></button>
+            )}
+            {linked && !isLinked(r.entity) && (
+              <div style={{ gridColumn: '1 / -1', fontSize: '0.75rem', color: '#fdba74' }}>
+                {r.entity} is not on the Entity Links tab, so it is left off the card when you save.
+              </div>
+            )}
           </div>
         ))}
       </div>
@@ -548,7 +585,7 @@ const HeaderFields = ({ value, onChange }) => {
   );
 };
 
-const SCHEditor = ({ value, onChange }) => {
+const SCHEditor = ({ value, onChange, entityLinks }) => {
   const update = (patch) => onChange({ ...value, ...patch });
   const isOOS = !!value.outOfScope;
   return (
@@ -559,22 +596,25 @@ const SCHEditor = ({ value, onChange }) => {
         <>
           <OrderOptionsTable rows={value.orderOptions || []} onChange={(rows) => update({ orderOptions: rows })} />
           <BulletList label="Shared Entity Notes (apply to all performing entities)" bullets={value.sharedEntityNotes || []} onChange={(b) => update({ sharedEntityNotes: b })} />
-          <EntityMatrixTable rows={value.entityMatrix || []} onChange={(rows) => update({ entityMatrix: rows })} />
+          <EntityMatrixTable rows={value.entityMatrix || []} onChange={(rows) => update({ entityMatrix: rows })} entityLinks={entityLinks} />
           <div className="ep-pair">
             <BulletList
               label="STAT Orders bullets"
-              bullets={(value.stat && value.stat.length) ? value.stat : STANDARD_STAT_BULLETS}
+              bullets={value.stat || []}
+              standard={STANDARD_STAT_BULLETS}
               onChange={(b) => update({ stat: b })}
             />
             <BulletList
               label="ASAP / Same Day / Next Day (Non-STAT) bullets"
-              bullets={(value.asap && value.asap.length) ? value.asap : STANDARD_ASAP_BULLETS}
+              bullets={value.asap || []}
+              standard={STANDARD_ASAP_BULLETS}
               onChange={(b) => update({ asap: b })}
             />
           </div>
           <BulletList
             label="Special Needs bullets"
-            bullets={(value.specialNeeds && value.specialNeeds.length) ? value.specialNeeds : STANDARD_SPECIAL_NEEDS_BULLETS}
+            bullets={value.specialNeeds || []}
+            standard={STANDARD_SPECIAL_NEEDS_BULLETS}
             onChange={(b) => update({ specialNeeds: b })}
           />
         </>
@@ -583,7 +623,7 @@ const SCHEditor = ({ value, onChange }) => {
   );
 };
 
-const CREditor = ({ value, onChange, tipSheetsBank }) => {
+const CREditor = ({ value, onChange, tipSheetsBank, entityLinks }) => {
   const update = (patch) => onChange({ ...value, ...patch });
   const isOOS = !!value.outOfScope;
   const id = useId();
@@ -610,19 +650,19 @@ const CREditor = ({ value, onChange, tipSheetsBank }) => {
               to make a bullet.
             </div>
           </div>
-          <EntityMatrixTable rows={value.entityMatrix || []} onChange={(rows) => update({ entityMatrix: rows })} />
+          <EntityMatrixTable rows={value.entityMatrix || []} onChange={(rows) => update({ entityMatrix: rows })} entityLinks={entityLinks} />
         </>
       )}
     </div>
   );
 };
 
-const EditorPanel = ({ value, onChange, kind = 'SCH', tipSheetsBank = [] }) => (
+const EditorPanel = ({ value, onChange, kind = 'SCH', tipSheetsBank = [], entityLinks = null }) => (
   <>
     <style>{EDITOR_CSS}</style>
     {kind === 'CR'
-      ? <CREditor value={value} onChange={onChange} tipSheetsBank={tipSheetsBank} />
-      : <SCHEditor value={value} onChange={onChange} />}
+      ? <CREditor value={value} onChange={onChange} tipSheetsBank={tipSheetsBank} entityLinks={entityLinks} />
+      : <SCHEditor value={value} onChange={onChange} entityLinks={entityLinks} />}
   </>
 );
 

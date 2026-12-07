@@ -317,8 +317,30 @@ const FieldChange = ({ fieldKey, record }) => {
   );
 };
 
-export default function HistoryPage({ initialSearch = '' }) {
+// Records are loaded newest first, PAGE_SIZE at a time; "Load older" raises
+// the limit by another page (same single-field query, so no index needed).
+export const PAGE_SIZE = 500;
+
+// The labels and doc ids one exam's records are filed under: its two cards
+// (procedures + reviews) and their "approve for publish" records.
+const examMatcher = (base) => {
+  const labels = new Set();
+  const ids = new Set();
+  for (const page of ['SCH', 'CR']) {
+    const name = `${base}_${page}`;
+    labels.add(name);
+    labels.add(`${name} (approve for publish)`);
+    ids.add(name.replace(/\//g, '-'));
+  }
+  return (r) => labels.has(r.label || '') ||
+    (['procedures', 'reviews', 'publishState'].includes(r.coll) && ids.has(r.docId || ''));
+};
+
+// procedureBase: when History is opened from a card, show only that exam's
+// records (exact name, not a substring: "CT HEAD" must not list "CT HEAD BRAIN LAB").
+export default function HistoryPage({ initialSearch = '', procedureBase = '', onShowAll }) {
   const [records, setRecords] = useState([]);
+  const [pages, setPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [collFilter, setCollFilter] = useState('all');
@@ -329,7 +351,7 @@ export default function HistoryPage({ initialSearch = '' }) {
   useEffect(() => { setSearch(initialSearch); }, [initialSearch]);
 
   useEffect(() => {
-    const q = query(collection(db, 'auditLog'), orderBy('ts', 'desc'), limit(500));
+    const q = query(collection(db, 'auditLog'), orderBy('ts', 'desc'), limit(PAGE_SIZE * pages));
     const unsub = onSnapshot(
       q,
       (snap) => {
@@ -346,16 +368,19 @@ export default function HistoryPage({ initialSearch = '' }) {
       }
     );
     return unsub;
-  }, []);
+  }, [pages]);
+  const maybeMore = records.length >= PAGE_SIZE * pages;
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
+    const inExam = procedureBase ? examMatcher(procedureBase) : null;
     return records.filter((r) => {
+      if (inExam && !inExam(r)) return false;
       if (collFilter !== 'all' && r.coll !== collFilter) return false;
       if (!term) return true;
       return (r.label || '').toLowerCase().includes(term) || (r.docId || '').toLowerCase().includes(term);
     });
-  }, [records, collFilter, search]);
+  }, [records, collFilter, search, procedureBase]);
 
   const canRestore = (r) =>
     (r.action === 'update' || r.action === 'restore') && r.before && Object.keys(r.before).length > 0;
@@ -409,6 +434,19 @@ export default function HistoryPage({ initialSearch = '' }) {
         </span>
       </div>
 
+      {procedureBase && (
+        <div role="status" style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap', marginBottom: '12px', fontSize: '13px' }}>
+          <span>Showing only changes to <strong>{procedureBase}</strong> (Scheduling and Clinical Review cards).</span>
+          {onShowAll && (
+            <button type="button" onClick={onShowAll} style={restoreBtn(false)}>Show all changes</button>
+          )}
+        </div>
+      )}
+      {!loading && !error && maybeMore && (
+        <div role="note" style={{ fontSize: '12px', color: 'var(--text-muted, #94a3b8)', marginBottom: '12px' }}>
+          Showing the newest {records.length} changes. Older changes are not loaded yet{procedureBase || search || collFilter !== 'all' ? ', so this filter may be missing some' : ''}; use <strong>Load older</strong> at the bottom.
+        </div>
+      )}
       {error && (
         <div style={{ background: 'rgba(248,113,113,0.15)', border: '1px solid rgba(248,113,113,0.4)', color: '#fca5a5', padding: '10px 14px', borderRadius: '6px', marginBottom: '12px', fontSize: '13px' }}>
           {error}
@@ -417,7 +455,9 @@ export default function HistoryPage({ initialSearch = '' }) {
       {loading && <div style={{ color: 'var(--text-muted, #94a3b8)', fontSize: '13px' }}>Loading history…</div>}
       {!loading && !error && filtered.length === 0 && (
         <div style={{ color: 'var(--text-muted, #94a3b8)', fontSize: '13px', padding: '20px 0' }}>
-          No changes recorded yet{search || collFilter !== 'all' ? ' for this filter' : ''}. Edits made from here on will appear in this list.
+          {maybeMore
+            ? `No changes for this filter among the newest ${records.length}. Load older changes to look further back.`
+            : `No changes recorded yet${search || procedureBase || collFilter !== 'all' ? ' for this filter' : ''}. Edits made from here on will appear in this list.`}
         </div>
       )}
 
@@ -476,6 +516,14 @@ export default function HistoryPage({ initialSearch = '' }) {
           </div>
         );
       })}
+
+      {!error && maybeMore && (
+        <div style={{ marginTop: '16px' }}>
+          <button type="button" onClick={() => { setLoading(true); setPages((n) => n + 1); }} disabled={loading} style={restoreBtn(loading)}>
+            {loading ? 'Loading…' : `Load older (next ${PAGE_SIZE})`}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

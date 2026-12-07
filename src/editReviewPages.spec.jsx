@@ -1,0 +1,176 @@
+// Editor, Entity Links, History and card parser behaviours behind the Edit /
+// Review data-safety fixes (ER-02, ER-05, ER-06, ER-08, ER-13, ER-14).
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { useState } from 'react';
+import { render, screen, cleanup } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+afterEach(cleanup);
+
+const mocks = vi.hoisted(() => ({ records: [], limits: [], auditedSet: vi.fn() }));
+
+vi.mock('./firebase', () => ({ db: {} }));
+vi.mock('firebase/firestore', () => ({
+  collection: vi.fn(), query: vi.fn(), orderBy: vi.fn(),
+  limit: (n) => { mocks.limits.push(n); return n; },
+  doc: vi.fn(), setDoc: vi.fn(), getDocs: vi.fn(),
+  onSnapshot: (_q, next) => {
+    const n = mocks.limits[mocks.limits.length - 1] ?? Infinity;
+    const rows = mocks.records.slice(0, n);
+    next({ forEach: (fn) => rows.forEach((r) => fn({ id: r.id, data: () => r })) });
+    return () => {};
+  },
+}));
+vi.mock('./audit', () => ({
+  restoreAudit: vi.fn(), auditedSet: mocks.auditedSet, auditedDelete: vi.fn(), logEvent: vi.fn(), logBulk: vi.fn(),
+}));
+
+const { default: EditorPanel } = await import('./EditorPanel');
+const { default: EntityLinksPage } = await import('./EntityLinksPage');
+const { default: HistoryPage, PAGE_SIZE } = await import('./HistoryPage');
+const { parseCard, parseCRCard } = await import('./cardParser');
+const { buildCardHTML } = await import('./cardBuilder');
+const { STANDARD_STAT_BULLETS } = await import('./standardCallouts');
+
+beforeEach(() => {
+  mocks.records = [];
+  mocks.limits = [];
+  mocks.auditedSet.mockReset().mockResolvedValue();
+});
+
+const Harness = ({ initial, entityLinks, onChange = () => {} }) => {
+  const [value, setValue] = useState(initial);
+  return <EditorPanel kind="SCH" value={value} entityLinks={entityLinks} onChange={(v) => { setValue(v); onChange(v); }} />;
+};
+const sch = (extra = {}) => ({
+  procedureName: 'CT HEAD', modality: 'CT', orderOptions: [], sharedEntityNotes: [],
+  entityMatrix: [{ entity: 'THA', performs: 'NO', notes: '' }, { entity: 'THOLD', performs: 'YES', notes: '' }],
+  stat: ['s'], asap: ['a'], specialNeeds: ['n'], ...extra,
+});
+
+describe('entity matrix with Entity Links (ER-02)', () => {
+  const links = { THA: { sch: '', cr: '' }, THB: { sch: '', cr: '' } };
+
+  it('offers Remove only for codes that are not in Entity Links, and says they are dropped', () => {
+    render(<Harness initial={sch()} entityLinks={links} />);
+    expect(screen.queryByRole('button', { name: 'Remove THA from this card' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Remove THOLD from this card' })).toBeInTheDocument();
+    expect(screen.getByText(/THOLD is not on the Entity Links tab, so it is left off the card/)).toBeInTheDocument();
+  });
+
+  it('refuses an unknown code with a visible message and adds a linked one', async () => {
+    const onChange = vi.fn();
+    render(<Harness initial={sch()} entityLinks={links} onChange={onChange} />);
+    await userEvent.type(screen.getByLabelText('New entity code'), 'thzz{Enter}');
+    expect(screen.getByRole('alert')).toHaveTextContent('THZZ is not on the Entity Links tab');
+    expect(onChange).not.toHaveBeenCalled();
+    await userEvent.clear(screen.getByLabelText('New entity code'));
+    await userEvent.type(screen.getByLabelText('New entity code'), 'thb{Enter}');
+    expect(onChange.mock.calls.at(-1)[0].entityMatrix.map((r) => r.entity)).toEqual(['THA', 'THOLD', 'THB']);
+  });
+
+  it('keeps the old behaviour when the list is unknown', () => {
+    render(<Harness initial={sch()} entityLinks={null} />);
+    expect(screen.getByRole('button', { name: 'Remove THA from this card' })).toBeInTheDocument();
+  });
+});
+
+describe('empty STAT / ASAP / Special Needs (ER-14)', () => {
+  it('shows the empty list as empty, with a button for the standard bullets', async () => {
+    const onChange = vi.fn();
+    render(<Harness initial={sch({ stat: [] })} onChange={onChange} />);
+    expect(screen.queryByLabelText('STAT Orders bullets, bullet 1')).toBeNull();
+    expect(screen.getByText(/No bullets: this box will be empty on the card/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Use standard bullets for STAT Orders bullets' }));
+    expect(onChange.mock.calls.at(-1)[0].stat).toEqual(STANDARD_STAT_BULLETS);
+    expect(screen.getByLabelText('STAT Orders bullets, bullet 1')).toHaveValue(STANDARD_STAT_BULLETS[0]);
+  });
+
+  it('a card with bullets shows no empty-state hint', () => {
+    render(<Harness initial={sch()} />);
+    expect(screen.queryByText(/No bullets/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Use standard bullets/ })).toBeNull();
+  });
+});
+
+describe('Entity Links URL check (ER-05)', () => {
+  const links = { THA: { sch: 'https://ok.example/a', cr: '' } };
+
+  it('refuses javascript: and bare paths, accepts https', async () => {
+    render(<EntityLinksPage entityLinks={links} />);
+    const box = screen.getByLabelText('THA scheduling page link');
+    await userEvent.clear(box);
+    await userEvent.type(box, 'javascript:alert(1)');
+    expect(screen.getByRole('alert')).toHaveTextContent(/full web address starting with https:\/\//);
+    expect(box).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('button', { name: 'Save THA links' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save all unsaved rows' })).toBeDisabled();
+
+    await userEvent.clear(box);
+    await userEvent.type(box, '/sites/x');
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+
+    await userEvent.clear(box);
+    await userEvent.type(box, 'https://ok.example/b');
+    expect(screen.queryByRole('alert')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Save THA links' }));
+    expect(mocks.auditedSet).toHaveBeenCalledWith('entityLinks', 'THA', { sch: 'https://ok.example/b', cr: '' }, { label: 'THA' });
+  });
+
+  it('a blank link is allowed', async () => {
+    render(<EntityLinksPage entityLinks={links} />);
+    await userEvent.clear(screen.getByLabelText('THA scheduling page link'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Save THA links' })).toBeEnabled();
+  });
+});
+
+describe('History (ER-08, ER-13)', () => {
+  const rec = (i, label, coll = 'procedures') => ({ id: `r${i}`, coll, docId: label.replace(/ \(.*$/, ''), label, action: 'update', before: { comment: 'a' }, after: { comment: 'b' } });
+
+  it('per-card history matches the exam exactly, not by substring', () => {
+    mocks.records = [
+      rec(1, 'CT HEAD_SCH'), rec(2, 'CT HEAD_CR', 'reviews'), rec(3, 'CT HEAD_SCH (approve for publish)', 'publishState'),
+      rec(4, 'CT HEAD BRAIN LAB_SCH'), rec(5, 'CT CHEST_SCH'),
+    ];
+    const onShowAll = vi.fn();
+    render(<HistoryPage procedureBase="CT HEAD" onShowAll={onShowAll} />);
+    expect(screen.getByText('CT HEAD_SCH')).toBeInTheDocument();
+    expect(screen.getByText('CT HEAD_CR')).toBeInTheDocument();
+    expect(screen.getByText('CT HEAD_SCH (approve for publish)')).toBeInTheDocument();
+    expect(screen.queryByText('CT HEAD BRAIN LAB_SCH')).toBeNull();
+    expect(screen.queryByText('CT CHEST_SCH')).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('Showing only changes to CT HEAD');
+  });
+
+  it('says when the list is cut off and loads older records on request', async () => {
+    mocks.records = Array.from({ length: PAGE_SIZE + 3 }, (_, i) => rec(i, `EXAM ${i}_SCH`));
+    render(<HistoryPage />);
+    expect(screen.getByRole('note')).toHaveTextContent(`Showing the newest ${PAGE_SIZE} changes`);
+    expect(screen.queryByText(`EXAM ${PAGE_SIZE + 1}_SCH`)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: `Load older (next ${PAGE_SIZE})` }));
+    expect(mocks.limits.at(-1)).toBe(PAGE_SIZE * 2);
+    expect(screen.getByText(`EXAM ${PAGE_SIZE + 1}_SCH`)).toBeInTheDocument();
+    expect(screen.queryByRole('note')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Load older/ })).toBeNull();
+  }, 60000);
+
+  it('per-card history with no match in the loaded page points at Load older', () => {
+    mocks.records = Array.from({ length: PAGE_SIZE }, (_, i) => rec(i, `EXAM ${i}_SCH`));
+    render(<HistoryPage procedureBase="CT HEAD" />);
+    expect(screen.getByText(/No changes for this filter among the newest 500/)).toBeInTheDocument();
+  }, 30000);
+});
+
+describe('card parser uses an inert document (ER-06)', () => {
+  it('never creates elements in the page document', () => {
+    const html = buildCardHTML(sch()) + '<img src="x" onerror="window.__pwned = 1">';
+    const spy = vi.spyOn(document, 'createElement');
+    const parsed = parseCard(html);
+    parseCRCard(html);
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+    expect(parsed.entityMatrix.map((r) => r.entity)).toEqual(['THA', 'THOLD']);
+    expect(window.__pwned).toBeUndefined();
+  });
+});

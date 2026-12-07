@@ -239,6 +239,46 @@ const MODALITY_SHORT = {
 
 // Banner shown when a Firestore listener hits its (terminal) error callback.
 const CONNECTION_ERROR_MSG = 'Lost the connection to the guidance database. Reload the page to reconnect. If it keeps happening, tell the portal owner.';
+// Entity Links feed every card save (the builder takes its entity list and
+// links from it). Saving before it has loaded, or after it failed, would strip
+// every entity link from the card, so saves wait for it.
+const LINKS_ERROR_MSG = 'Couldn\u2019t load the Entity Links list. Saving cards, copying YES / NO / OOS to the matching card, and Regenerate All Cards are turned off, because saving without that list would remove the entity links from the card. Reload the page. If it keeps happening, tell the portal owner.';
+const LINKS_NOT_READY_MSG = 'The Entity Links list hasn\u2019t loaded yet, so this card can\u2019t be saved: saving now would remove its entity links. Wait a moment and try again, or reload the page.';
+const PUBLISH_ERROR_MSG = 'Couldn\u2019t load which cards are approved and published. \u201cChanged since publish\u201d, approvals and Export changes may be wrong until you reload the page. If it keeps happening, tell the portal owner.';
+
+// The reason an out-of-scope banner shows: a blank reason shows the card
+// builder's default text, so blank and the default count as the same reason.
+const DEFAULT_OOS_REASON = 'This procedure is Out of Scope for all entities. Transfer to entities.';
+const shownOosReason = (reason) => (reason || '').trim() || DEFAULT_OOS_REASON;
+
+// Spreadsheet cell for the comments CSV: quotes doubled, and a leading
+// = + - @ (or tab / carriage return) neutralised with a ' so Excel shows the
+// text instead of running it as a formula.
+const csvCell = (value) => {
+  let text = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
+};
+
+// Visible text of a card for the search box: markup, the hidden OOS data
+// island and entities like &amp; don't count. Parsed in an inert document
+// (nothing in the card runs or loads) and cached per HTML string.
+const visibleTextCache = new Map();
+let searchDoc = null;
+const visibleText = (html) => {
+  if (!html) return '';
+  let text = visibleTextCache.get(html);
+  if (text === undefined) {
+    if (visibleTextCache.size > 3000) visibleTextCache.clear();
+    if (!searchDoc) searchDoc = document.implementation.createHTMLDocument('');
+    const div = searchDoc.createElement('div');
+    div.innerHTML = stripOOSPreserved(html);
+    div.querySelectorAll('style, script').forEach((n) => n.remove());
+    text = (div.textContent || '').replace(/\s+/g, ' ').toLowerCase();
+    visibleTextCache.set(html, text);
+  }
+  return text;
+};
 
 // Tabs as real <button>s so keyboard users can Tab + Enter through them;
 // role="tab" + aria-selected tells screen readers which one is open.
@@ -311,7 +351,11 @@ const pillBtn = (bg, border, color) => ({
 const inlineError = { background: 'rgba(248,113,113,0.15)', border: '1px solid rgba(248,113,113,0.4)', color: '#fca5a5', padding: '0.5rem 0.75rem', borderRadius: '0.375rem', marginBottom: '1rem' };
 
 // Component for an individual Procedure item
-export const ProcedureCard = React.memo(({ group, page, reviewData, onUpdateReview, onSaveProcedureContent, onDeleteProcedure, onViewHistory, entityLinks, tipSheetsBank, contentHash, publishState, siblingHash, siblingPublishState, mismatches, onApprove }) => {
+// entityLinksReady: the Entity Links list has loaded (saves wait for it).
+// onCardState(dbKey, state | null): tells App whether this card has an open
+// editor or unsaved text, so App can keep it on screen and warn before a tab
+// switch or page close would throw that work away.
+export const ProcedureCard = React.memo(({ group, page, reviewData, onUpdateReview, onSaveProcedureContent, onDeleteProcedure, onViewHistory, entityLinks, entityLinksReady = true, onCardState, tipSheetsBank, contentHash, publishState, siblingHash, siblingPublishState, mismatches, onApprove }) => {
   const [comment, setComment] = useState('');
   // Comment save: 'idle' | 'saving' | 'saved' | 'error'
   const [commentStatus, setCommentStatus] = useState('idle');
@@ -355,6 +399,12 @@ export const ProcedureCard = React.memo(({ group, page, reviewData, onUpdateRevi
     try { return compareRebuild(item, entityLinks).linksChanged; } catch { return false; }
   }, [editStart, item, entityLinks]);
   const editorDirty = editorChanged || (!!editorState && linksStale);
+
+  // Report open editor / unsaved work to App (see onCardState above).
+  useEffect(() => {
+    onCardState?.(dbKey, { name: cardName, editorOpen: editMode, editorDirty: editMode && editorChanged, commentDirty: hasUnsavedComment });
+  }, [onCardState, dbKey, cardName, editMode, editorChanged, hasUnsavedComment]);
+  useEffect(() => () => onCardState?.(dbKey, null), [onCardState, dbKey]);
 
   // Sync the local text box with the database. A remote change is adopted only
   // when this box holds no unsaved text of its own; otherwise the person's
@@ -452,6 +502,10 @@ export const ProcedureCard = React.memo(({ group, page, reviewData, onUpdateRevi
     // Nothing changed since the editor opened (or since the last save): don't
     // rewrite the card — a rebuild would change its hash and void approvals.
     if (!editorDirty) return true;
+    if (!entityLinksReady) {
+      setEditorError(LINKS_NOT_READY_MSG);
+      return false;
+    }
 
     const sibIsSch = sibPage === 'SCH';
     const sibField = sibIsSch ? 'Scheduling_x0020_Instructions' : 'Clinical_x0020_Review_x0020_Notes';
@@ -471,27 +525,43 @@ export const ProcedureCard = React.memo(({ group, page, reviewData, onUpdateRevi
       if (updated.length) syncPlan = { sibParsed, matrix, updated };
     }
 
-    // Out of scope is copied to the sibling card (never auto-unchecked).
+    // Out of scope is copied to the sibling card (never auto-unchecked). A
+    // sibling that is already out of scope with the same reason is left alone
+    // (no rewrite, so its approval stands); a different reason is replaced
+    // only after the confirm below says so.
     let oosSiblingParsed = null;
+    let oosReasonReplaced = '';
     if (editorState.outOfScope && sibling) {
       const siblingHTML = sibIsSch
         ? (sibling.Scheduling_x0020_Instructions || '')
         : (sibling.Clinical_x0020_Review_x0020_Notes || '');
-      oosSiblingParsed = sibIsSch ? parseCard(siblingHTML) : parseCRCard(siblingHTML);
+      const parsedSibling = sibIsSch ? parseCard(siblingHTML) : parseCRCard(siblingHTML);
+      const sameReason = shownOosReason(parsedSibling.outOfScopeReason) === shownOosReason(editorState.outOfScopeReason);
+      if (!parsedSibling.outOfScope || !sameReason) {
+        oosSiblingParsed = parsedSibling;
+        if (parsedSibling.outOfScope) oosReasonReplaced = (parsedSibling.outOfScopeReason || '').trim();
+      }
     }
+    // Review done is set automatically only when the card first becomes out of
+    // scope, so a later save doesn't undo someone unticking it.
+    const oosFirstTime = !!editorState.outOfScope && !editStart?.outOfScope;
 
     const siblingStatus = cardPublishStatus(siblingHash, siblingPublishState);
-    const confirmText = saveConfirmText({
+    let confirmText = saveConfirmText({
       cardName,
       thisApproval: thisStatus.approved ? publishState : null,
       siblingName,
       siblingPage: sibPage,
       siblingUpdated: syncPlan ? syncPlan.updated : [],
       siblingApproval: siblingStatus.approved ? siblingPublishState : null,
-      oosOverwritesSibling: !!oosSiblingParsed && (!oosSiblingParsed.outOfScope || siblingStatus.approved),
-      oosMarksDone: !!editorState.outOfScope && !editStart?.outOfScope,
+      oosOverwritesSibling: !!oosSiblingParsed,
+      oosMarksDone: oosFirstTime,
       storedChanged: (contentHTML || '') !== editBaseHtml.current,
     });
+    if (oosSiblingParsed?.outOfScope) {
+      const line = `${siblingName} is already out of scope with a different reason${oosReasonReplaced ? ` ("${oosReasonReplaced}")` : ''}. It will get this card's reason instead.`;
+      confirmText = confirmText ? `${line}\n\n${confirmText}` : `${line}\n\nSave anyway?`;
+    }
     if (confirmText && !window.confirm(confirmText)) return false;
 
     savingRef.current = true;
@@ -552,14 +622,19 @@ export const ProcedureCard = React.memo(({ group, page, reviewData, onUpdateRevi
         // attention so we mark BOTH SCH and CR review docs as finished.
         // updateReviewInDB writes with { merge: true }, so passing only
         // { isFinished: true } leaves existing comments intact. We never
-        // auto-unfinish — unchecking OOS leaves isFinished alone.
-        const baseId = group.baseName.replace(/\//g, '-');
-        try {
-          await onUpdateReview(`${baseId}_SCH`, { isFinished: true }, `${group.baseName}_SCH`);
-          await onUpdateReview(`${baseId}_CR`, { isFinished: true }, `${group.baseName}_CR`);
-        } catch (e) {
-          console.error(e);
-          problems.push(`Saved, but couldn't mark both cards "Review done". Tick it on each card. ${plainError(e)}`);
+        // auto-unfinish — unchecking OOS leaves isFinished alone. Only on the
+        // first switch to out of scope (oosFirstTime). The card stays on
+        // screen while its editor is open (App keeps it), so a plain Save
+        // doesn't make it vanish mid-edit.
+        if (oosFirstTime) {
+          const baseId = group.baseName.replace(/\//g, '-');
+          try {
+            await onUpdateReview(`${baseId}_SCH`, { isFinished: true }, `${group.baseName}_SCH`);
+            await onUpdateReview(`${baseId}_CR`, { isFinished: true }, `${group.baseName}_CR`);
+          } catch (e) {
+            console.error(e);
+            problems.push(`Saved, but couldn't mark both cards "Review done". Tick it on each card. ${plainError(e)}`);
+          }
         }
       }
 
@@ -705,7 +780,10 @@ export const ProcedureCard = React.memo(({ group, page, reviewData, onUpdateRevi
             Changing an entity&rsquo;s YES / NO / OOS here also changes it on the {pageName(sibPage)} card ({siblingName}) when you save, and voids that card&rsquo;s approval. You&rsquo;ll be asked first. Notes stay on this card.
           </p>
           {syncNote && <p role="status" style={{ color: '#86efac', fontSize: '0.875rem', margin: '0 0 0.75rem' }}>{syncNote}</p>}
-          <EditorPanel value={editorState} onChange={setEditorState} kind={page} tipSheetsBank={tipSheetsBank} />
+          {!entityLinksReady && (
+            <div role="alert" style={inlineError}>{LINKS_NOT_READY_MSG}</div>
+          )}
+          <EditorPanel value={editorState} onChange={setEditorState} kind={page} tipSheetsBank={tipSheetsBank} entityLinks={entityLinksReady ? entityLinks : null} />
           <details style={{ marginBottom: '1rem' }}>
             <summary style={{ cursor: 'pointer', color: 'var(--text-muted)', fontSize: '0.875rem', marginBottom: '0.5rem' }}>Live preview (click to expand)</summary>
             <div className="html-content legacy-content-wrapper" style={{ border: '1px solid rgba(255,255,255,0.1)', borderRadius: '0.5rem', padding: '1rem', background: '#fff' }}>
@@ -721,10 +799,10 @@ export const ProcedureCard = React.memo(({ group, page, reviewData, onUpdateRevi
             <button type="button" className="btn" onClick={cancelEdit} disabled={saving} style={{ background: 'rgba(255,255,255,0.08)', color: 'var(--text-muted)' }} title={editorDirty ? 'Throw away your unsaved changes and close the editor' : 'Close the editor'}>
               {editorDirty ? 'Discard & Close' : 'Close'}
             </button>
-            <button type="button" className="btn" onClick={saveEdit} disabled={saving || !editorDirty} style={{ background: 'rgba(96,165,250,0.18)', border: '1px solid rgba(96,165,250,0.4)', color: '#93c5fd' }} title={editorDirty ? 'Save changes and keep editing' : 'Nothing to save yet'}>
+            <button type="button" className="btn" onClick={saveEdit} disabled={saving || !editorDirty || !entityLinksReady} style={{ background: 'rgba(96,165,250,0.18)', border: '1px solid rgba(96,165,250,0.4)', color: '#93c5fd' }} title={editorDirty ? 'Save changes and keep editing' : 'Nothing to save yet'}>
               {saving ? 'Saving…' : 'Save'}
             </button>
-            <button type="button" className="btn btn-primary" onClick={saveAndClose} disabled={saving || !editorDirty} title={editorDirty ? 'Save changes and close the editor' : 'Nothing to save yet'}>
+            <button type="button" className="btn btn-primary" onClick={saveAndClose} disabled={saving || !editorDirty || !entityLinksReady} title={editorDirty ? 'Save changes and close the editor' : 'Nothing to save yet'}>
               {saving ? 'Saving…' : '✓ Save & close'}
             </button>
           </div>
@@ -782,11 +860,18 @@ export default function App() {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedModality, setSelectedModality] = useState('All');
   const [activePage, setActivePage] = useState('SCH'); // 'SCH', 'CR', 'ENTITY_LINKS', 'OOS', or 'HISTORY'
-  const [historyFilter, setHistoryFilter] = useState(''); // pre-seeds the History search when jumping from a card
+  const [historyFor, setHistoryFor] = useState(''); // base name when History is opened from a card (exact match)
   const [activeTab, setActiveTab] = useState('pending'); // 'pending' or 'finished'
   const [reviewsDB, setReviewsDB] = useState({});
   const [dbProcedures, setDbProcedures] = useState([]);
   const [entityLinks, setEntityLinks] = useState({}); // { THA: {sch, cr}, ... }
+  // 'loading' until a server-backed snapshot lands, then 'ready'; 'error' if the listener failed.
+  const [entityLinksStatus, setEntityLinksStatus] = useState('loading');
+  const [publishStateError, setPublishStateError] = useState(false);
+  // Cards with an open editor or unsaved text: dbKey → { name, editorOpen, editorDirty, commentDirty }.
+  const [cardStates, setCardStates] = useState({});
+  const cardStatesRef = React.useRef(cardStates);
+  useEffect(() => { cardStatesRef.current = cardStates; }, [cardStates]);
   const [oosProcedures, setOosProcedures] = useState({}); // { 'CT BIOPSIES': {name, modalityId}, ... }
   const [tipSheetsBank, setTipSheetsBank] = useState([]); // [{ id, displayName, category, filename, url }]
   const [publishState, setPublishState] = useState({}); // procedure doc id → { publishedHash, approvedHash, approvedBy, approvedAt }
@@ -859,12 +944,19 @@ export default function App() {
 
     // Subscribe to entityLinks — keyed by entity code, fields { sch, cr }.
     // Used by cardBuilder to wrap entity abbreviations in <a> tags.
-    const unsubEntityLinks = onSnapshot(collection(db, "entityLinks"), (snapshot) => {
+    // Saves wait for it (see LINKS_NOT_READY_MSG). An empty from-cache snapshot
+    // means "offline", not "no entities" (same as procedures above), hence
+    // includeMetadataChanges to see the switch to a server snapshot.
+    const unsubEntityLinks = onSnapshot(collection(db, "entityLinks"), { includeMetadataChanges: true }, (snapshot) => {
       const map = {};
       snapshot.forEach(d => { map[d.id] = d.data(); });
       setEntityLinks(map);
+      if (!(snapshot.empty && snapshot.metadata?.fromCache)) {
+        setEntityLinksStatus((s) => (s === 'error' ? s : 'ready'));
+      }
     }, (error) => {
       console.error("Error reading entityLinks from Firebase:", error);
+      setEntityLinksStatus('error');
     });
 
     // Subscribe to oosProcedures — keyed by procedure name, fields { name, modalityId }.
@@ -896,6 +988,7 @@ export default function App() {
       setPublishState(map);
     }, (error) => {
       console.error("Error reading publishState from Firebase:", error);
+      setPublishStateError(true);
     });
     const unsubBotPublish = onSnapshot(collection(db, "botPublishState"), (snapshot) => {
       const map = {};
@@ -1097,6 +1190,7 @@ export default function App() {
 
   // Build default v12 SCH/CR HTML for a brand-new procedure and write to Firestore.
   const createNewProcedure = useCallback(async ({ baseName, modalityId, makeSCH, makeCR }) => {
+    if (entityLinksStatus !== 'ready') throw new Error(LINKS_NOT_READY_MSG);
     const modalityShort = MODALITY_SHORT[modalityId] || 'CT';
     const defaultEntityMatrix = DEFAULT_ENTITIES.map(e => ({ entity: e, performs: 'YES', notes: '' }));
 
@@ -1184,7 +1278,7 @@ export default function App() {
         before, after: w.data,
       });
     }));
-  }, [entityLinks, dbProcedures]);
+  }, [entityLinks, entityLinksStatus, dbProcedures]);
 
   // Delete a procedure (and optionally its sibling on the other page) from
   // both procedures and reviews collections.
@@ -1218,10 +1312,54 @@ export default function App() {
 
   // Jump to the History tab pre-filtered to one procedure (used by the per-card
   // 🕓 History shortcut).
-  const viewHistoryFor = useCallback((label) => {
-    setHistoryFilter(label);
-    setActivePage('HISTORY');
+  // Called by every card on mount / change / unmount (see ProcedureCard).
+  const reportCardState = useCallback((key, st) => {
+    setCardStates((prev) => {
+      const cur = prev[key];
+      const keep = st && (st.editorOpen || st.editorDirty || st.commentDirty);
+      if (!keep) {
+        if (!cur) return prev;
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      }
+      if (cur && cur.name === st.name && cur.editorOpen === st.editorOpen && cur.editorDirty === st.editorDirty && cur.commentDirty === st.commentDirty) return prev;
+      return { ...prev, [key]: st };
+    });
   }, []);
+
+  // Leaving the Scheduling / Clinical Review tab unmounts every card on it.
+  // Returns true when there is nothing unsaved or the person agrees to drop it.
+  const confirmDiscardUnsaved = useCallback(() => {
+    const dirty = Object.values(cardStatesRef.current).filter((c) => c.editorDirty || c.commentDirty);
+    if (dirty.length === 0) return true;
+    const lines = dirty.map((c) => `  • ${c.name}: ${[c.editorDirty && 'card edits', c.commentDirty && 'comment'].filter(Boolean).join(' and ')}`);
+    return window.confirm(`You have unsaved changes:\n${lines.join('\n')}\n\nLeave and throw them away?`);
+  }, []);
+
+  const goToPage = (page) => {
+    if (page !== activePage && !confirmDiscardUnsaved()) return;
+    if (page === 'HISTORY') setHistoryFor('');
+    if ((page === 'SCH' || page === 'CR') && page !== activePage) setActiveTab('pending');
+    setActivePage(page);
+  };
+
+  // Jump to the History tab showing only this exam's records (the per-card
+  // 🕓 History shortcut).
+  const viewHistoryFor = useCallback((baseName) => {
+    if (!confirmDiscardUnsaved()) return;
+    setHistoryFor(baseName);
+    setActivePage('HISTORY');
+  }, [confirmDiscardUnsaved]);
+
+  // Warn before closing / reloading the page while anything is unsaved.
+  const anyUnsaved = Object.values(cardStates).some((c) => c.editorDirty || c.commentDirty);
+  useEffect(() => {
+    if (!anyUnsaved) return;
+    const onBeforeUnload = (e) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [anyUnsaved]);
 
   // Entities whose YES / NO / OOS differ between each exam's Scheduling and
   // Clinical Review cards (baseName → [{ entity, sch, cr }]). Exams where
@@ -1249,7 +1387,7 @@ export default function App() {
     return out;
   }, [dbProcedures]);
 
-  const { groupedData, availableModalities, pageTotal } = useMemo(() => {
+  const { groupedData, pageGroups, availableModalities, pageTotal } = useMemo(() => {
     const groups = {};
     const mods = new Set();
 
@@ -1283,21 +1421,24 @@ export default function App() {
     // modality filters — so the empty state can tell "nothing on this page"
     // apart from "nothing matches your filter".
     let pageTotal = 0;
+    const term = searchTerm.toLowerCase().replace(/\s+/g, ' ').trim();
+    // Every group with a card on this page, before filters (cards with an
+    // open editor or unsaved text are kept on screen from this list).
+    const pageGroups = [];
 
     const filtered = Object.values(groups).filter(group => {
       // Only show procedures that have content for the active page
       const item = activePage === 'SCH' ? group.schItem : group.crItem;
       if (!item) return false;
       pageTotal++;
+      pageGroups.push(group);
 
-      const term = searchTerm.toLowerCase();
       const inBaseName = group.baseName.toLowerCase().includes(term);
       const fieldHTML = activePage === 'SCH'
         ? item.Scheduling_x0020_Instructions
         : item.Clinical_x0020_Review_x0020_Notes;
-      // Strip the hidden OOS data island first — otherwise OOS cards match
-      // searches for text that is nowhere visible on the card.
-      const inContent = fieldHTML ? stripOOSPreserved(fieldHTML).toLowerCase().includes(term) : false;
+      // Visible text only: no markup, no hidden OOS data island, entities decoded.
+      const inContent = !term || visibleText(fieldHTML).includes(term);
       const matchesSearch = inBaseName || inContent;
 
       const matchesModality = selectedModality === 'All' || group.ModalityId?.toString() === selectedModality;
@@ -1310,6 +1451,7 @@ export default function App() {
 
     return {
       groupedData: filtered,
+      pageGroups,
       availableModalities: Array.from(mods).sort(),
       pageTotal
     };
@@ -1319,13 +1461,22 @@ export default function App() {
   const clearFilters = () => { setSearchTerm(''); setSelectedModality('All'); setPublishFilter('all'); setOnlyMismatch(false); };
   const mismatchTotal = Object.keys(mismatchesByBase).length;
 
+  // A card with an open editor or unsaved comment stays on screen whatever
+  // the filters and the To review / Reviewed tab say (ticking Review done or
+  // typing a filter would otherwise unmount it and lose the work).
   const displayedData = useMemo(() => {
-    return groupedData.filter(group => {
+    const matching = new Set(groupedData);
+    return pageGroups.filter(group => {
       const dbKey = `${group.baseName}_${activePage}`.replace(/\//g, '-');
+      if (cardStates[dbKey]) return true;
+      if (!matching.has(group)) return false;
       const isFinished = !!(reviewsDB[dbKey]?.isFinished);
       return activeTab === 'finished' ? isFinished : !isFinished;
     });
-  }, [groupedData, reviewsDB, activeTab, activePage]);
+  }, [groupedData, pageGroups, reviewsDB, activeTab, activePage, cardStates]);
+  // The first 100, plus any kept card further down the list.
+  const shownData = useMemo(() => displayedData.filter((group, i) =>
+    i < 100 || !!cardStates[`${group.baseName}_${activePage}`.replace(/\//g, '-')]), [displayedData, cardStates, activePage]);
 
   const exportCommentsToCSV = () => {
     let csvContent = "Procedure,Page,Finished,Comment\n";
@@ -1337,8 +1488,7 @@ export default function App() {
       const isFinished = reviewData.isFinished || false;
       const pageLabel = activePage === 'SCH' ? 'Scheduling' : 'Clinical Review';
 
-      const escapedComment = comment.replace(/"/g, '""');
-      csvContent += `"${group.baseName}","${pageLabel}","${isFinished ? 'Yes' : 'No'}","${escapedComment}"\n`;
+      csvContent += `${[group.baseName, pageLabel, isFinished ? 'Yes' : 'No', comment].map(csvCell).join(',')}\n`;
     });
 
     if (groupedData.length === 0) {
@@ -1658,48 +1808,58 @@ export default function App() {
           ⚠ {connectionError}
         </div>
       )}
+      {entityLinksStatus === 'error' && (
+        <div className="error-banner" role="alert">
+          ⚠ {LINKS_ERROR_MSG}
+        </div>
+      )}
+      {publishStateError && (
+        <div className="error-banner" role="alert">
+          ⚠ {PUBLISH_ERROR_MSG}
+        </div>
+      )}
 
       <div className="tabs tabs-main" role="tablist" aria-label="Edit / Review sections" style={{ marginBottom: '1.5rem' }}>
         <TabButton
           active={activePage === 'SCH'}
-          onClick={() => { setActivePage('SCH'); setActiveTab('pending'); }}
+          onClick={() => goToPage('SCH')}
         >
           Scheduling
         </TabButton>
         <TabButton
           active={activePage === 'CR'}
-          onClick={() => { setActivePage('CR'); setActiveTab('pending'); }}
+          onClick={() => goToPage('CR')}
         >
           Clinical Review
         </TabButton>
         <TabButton
           active={activePage === 'ENTITY_LINKS'}
-          onClick={() => setActivePage('ENTITY_LINKS')}
+          onClick={() => goToPage('ENTITY_LINKS')}
         >
           Entity Links
         </TabButton>
         <TabButton
           active={activePage === 'OOS'}
-          onClick={() => setActivePage('OOS')}
+          onClick={() => goToPage('OOS')}
         >
           Out of Scope
         </TabButton>
         <TabButton
           active={activePage === 'HISTORY'}
-          onClick={() => { setHistoryFilter(''); setActivePage('HISTORY'); }}
+          onClick={() => goToPage('HISTORY')}
         >
           History
         </TabButton>
       </div>
 
       {activePage === 'ENTITY_LINKS' && (
-        <EntityLinksPage entityLinks={entityLinks} />
+        <EntityLinksPage entityLinks={entityLinks} linksLoaded={entityLinksStatus === 'ready'} />
       )}
       {activePage === 'OOS' && (
         <OutOfScopePage oosProcedures={oosProcedures} />
       )}
       {activePage === 'HISTORY' && (
-        <HistoryPage initialSearch={historyFilter} />
+        <HistoryPage procedureBase={historyFor} onShowAll={() => setHistoryFor('')} />
       )}
       {onCardPage && (<>
 
@@ -1778,7 +1938,7 @@ export default function App() {
       </div>
 
       <div className="procedure-list">
-        {displayedData.slice(0, 100).map((group) => {
+        {shownData.map((group) => {
           const dbKey = `${group.baseName}_${activePage}`.replace(/\//g, '-');
           const sibKey = `${group.baseName}_${otherPage(activePage)}`.replace(/\//g, '-');
           return (
@@ -1792,6 +1952,8 @@ export default function App() {
               onDeleteProcedure={deleteProcedure}
               onViewHistory={viewHistoryFor}
               entityLinks={entityLinks}
+              entityLinksReady={entityLinksStatus === 'ready'}
+              onCardState={reportCardState}
               tipSheetsBank={tipSheetsBank}
               contentHash={cardHashes[dbKey]}
               publishState={publishState[dbKey]}
