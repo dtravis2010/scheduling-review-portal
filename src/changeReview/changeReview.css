@@ -43,7 +43,7 @@
 .cr-nav { display: flex; justify-content: space-between; margin-top: 1.2rem; }
 .cr-bulk { margin-top: 1.2rem; padding: 1rem; border-radius: 12px; border: 1px dashed var(--border); display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: center; }
 .cr-bulk p { margin: 0; flex-basis: 100%; }
-.cr-link { background: none; border: none; color: var(--accent); font-size: 1rem; cursor: pointer; padding: 0; }
+.cr-link { background: none; border: none; color: #93c5fd; font-size: 1rem; cursor: pointer; padding: 0; text-decoration: underline; text-underline-offset: 2px; }
 .cr-hint { color: var(--text-muted); font-size: 0.88rem; margin: 0 0 0.4rem !important; }
 .cr-block--question { border-color: #f59e0b; background: rgba(245, 158, 11, 0.1); }
 .cr-block--question h3 { color: #fcd34d; }
@@ -71,3 +71,27 @@
 .cr-failed p { margin: 0; flex-basis: 100%; }
 .cr-item h2:focus { outline: none; }
 .cr-item h2:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+
+/* A2: preview wording, notes, progress, accessibility */
+.cr-diff { display: grid; gap: 0.25rem; }
+.cr-diff p, .cr-diff blockquote { margin: 0 0 0.4rem; }
+.cr-tag { font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+.cr-tag--del { color: #fca5a5; }
+.cr-tag--ins { color: #86efac; }
+.cr-tag--edit { color: #c4b5fd; }
+.cr-quote--edit { border-left-color: #86efac; background: rgba(34, 197, 94, 0.1); }
+.cr-block--note { border-style: dashed; background: transparent; }
+.cr-block--note p:not(.cr-hint) { color: var(--text-muted); font-style: italic; }
+.cr-reviewer { font-size: 0.88rem; }
+.cr-as { margin: 0.4rem 0 0; }
+.cr-as .cr-link { font-size: inherit; }
+.cr-done { margin-top: 1rem; padding: 0.9rem 1rem; border-radius: 10px; border: 1px solid #22c55e; background: rgba(34, 197, 94, 0.1); display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
+.cr-done p { margin: 0; flex-basis: 100%; font-weight: 600; }
+.cr-done:focus { outline: none; }
+.cr-done:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+.cr-page :focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+@media (hover: none) { .cr-hover-only { display: none; } }
+@media (pointer: coarse) { .cr-link, .cr-how summary { min-height: 2.75rem; display: inline-flex; align-items: center; } }
+@media (prefers-reduced-motion: reduce) {
+  .cr-page *, .cr-page *::before, .cr-page *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}

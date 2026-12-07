@@ -11,7 +11,8 @@ vi.mock('firebase/firestore', () => ({
   onSnapshot: (ref, options, next, error) => { calls.push({ ref, options, next, error }); return () => {}; },
 }));
 
-const { watchDecisions, watchGroups } = await import('./reviewStore');
+const { saveDecisions, watchDecisions, watchGroups } = await import('./reviewStore');
+const firestore = await import('firebase/firestore');
 
 const snap = (docs, fromCache) => ({
   metadata: { fromCache },
@@ -37,5 +38,25 @@ describe('reviewStore watchers', () => {
     expect(c.options).toEqual({ includeMetadataChanges: true });
     c.next(snap([docOf('g2', { order: 2 }), docOf('g1', { order: 1 })], false));
     expect(onData).toHaveBeenCalledWith([{ id: 'g1', order: 1 }, { id: 'g2', order: 2 }], { fromCache: false });
+  });
+});
+
+describe('saveDecisions', () => {
+  test('a failed batch reports how many answers the earlier batches saved', async () => {
+    let n = 0;
+    firestore.writeBatch.mockImplementation(() => {
+      n++;
+      const fail = n === 2;
+      return { set: vi.fn(), commit: () => (fail ? Promise.reject(Object.assign(new Error('offline'), { code: 'unavailable' })) : Promise.resolve()) };
+    });
+    const records = Array.from({ length: 250 }, (_, i) => ({ itemId: `i${i}` }));
+    const err = await saveDecisions(records).catch((e) => e);
+    expect(err.code).toBe('unavailable');
+    expect(err.saved).toBe(200);
+  });
+
+  test('all batches saved: resolves', async () => {
+    firestore.writeBatch.mockImplementation(() => ({ set: vi.fn(), commit: () => Promise.resolve() }));
+    await expect(saveDecisions([{ itemId: 'a' }])).resolves.toBeUndefined();
   });
 });
