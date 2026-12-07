@@ -411,3 +411,8 @@
     background: none !important;
   }
 }
+
+/* The Clinical Review card's overview paragraph, above the guidance. */
+.about-exam {
+  margin-bottom: 1rem;
+}

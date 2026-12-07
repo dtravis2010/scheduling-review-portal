@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { collection, getDocs } from 'firebase/firestore';
 import { db } from '../firebase';
 import FindExam from './FindExam';
-import { cardsToExams, LIVE_FACILITIES, categoriesFor } from './liveExams';
+import { cardsToExamsAsync, LIVE_FACILITIES, categoriesFor } from './liveExams';
 import { readExamCache, writeExamCache, isFresh, isOld } from './examCache';
 
 // After this long without data, say so and offer Try again.
@@ -46,7 +46,8 @@ const fetchLiveExams = async () => {
   const procedures = procSnap.docs.map((d) => d.data());
   const oosProcedures = {};
   oosSnap.forEach((d) => { oosProcedures[d.id] = d.data(); });
-  return cardsToExams({ procedures, oosProcedures });
+  // In slices, so the page can still draw while the cards are read.
+  return cardsToExamsAsync({ procedures, oosProcedures });
 };
 
 const startState = () => {
@@ -201,7 +202,7 @@ const DataStatus = ({ savedAt, status, failure, onRefresh }) => {
   );
 };
 
-const LiveLookup = ({ reviewHref, extraLinks, initialExamId, navKey = initialExamId }) => {
+const LiveLookup = ({ reviewHref, extraLinks, initialExamId, navKey = 0 }) => {
   const { data, status, failure, refresh } = useLiveExams();
   const exams = data?.exams;
   // Only exam types that have exams.
@@ -238,7 +239,6 @@ const LiveLookup = ({ reviewHref, extraLinks, initialExamId, navKey = initialExa
 
   return (
     <FindExam
-      key={navKey}
       reviewHref={reviewHref}
       extraLinks={extraLinks}
       exams={exams}
@@ -246,6 +246,7 @@ const LiveLookup = ({ reviewHref, extraLinks, initialExamId, navKey = initialExa
       categories={categories}
       isSample={false}
       initialExamId={initialExamId}
+      navKey={navKey}
       dataStatus={<DataStatus savedAt={data.savedAt} status={status} failure={failure} onRefresh={refresh} />}
     />
   );

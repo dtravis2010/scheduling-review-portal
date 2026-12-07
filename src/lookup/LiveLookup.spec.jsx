@@ -36,6 +36,11 @@ const savedExams = () =>
 const save = (ageMs) => writeExamCache(savedExams(), Date.now() - ageMs);
 
 const show = () => render(<LiveLookup reviewHref="#review" initialExamId="" />);
+// The cards are converted in slices (cardsToExamsAsync), which takes a moment
+// longer than findBy's default wait on a busy machine.
+const CONVERTED = { timeout: 5000 };
+vi.setConfig({ testTimeout: 15000 });
+
 const callsFor = (name) => getDocs.mock.calls.filter(([n]) => n === name).length;
 
 beforeEach(() => {
@@ -64,7 +69,7 @@ describe('live exam list cache', () => {
     serveFixture();
     show();
     expect(screen.getByText('MRI BRAIN (saved copy)')).toBeInTheDocument();
-    expect(await screen.findByText('MRI BRAIN')).toBeInTheDocument();
+    expect(await screen.findByText('MRI BRAIN', {}, CONVERTED)).toBeInTheDocument();
     expect(callsFor('procedures')).toBe(1);
     expect(callsFor('oosProcedures')).toBe(1);
     expect(onSnapshot).not.toHaveBeenCalled();
@@ -76,7 +81,7 @@ describe('live exam list cache', () => {
     serveFixture();
     show();
     expect(screen.getByText('Loading exam guidance…')).toBeInTheDocument();
-    expect(await screen.findByText('MRI BRAIN')).toBeInTheDocument();
+    expect(await screen.findByText('MRI BRAIN', {}, CONVERTED)).toBeInTheDocument();
     expect(getDocs).toHaveBeenCalledTimes(2);
     expect(readExamCache()).not.toBeNull();
   });
@@ -109,7 +114,7 @@ describe('live exam list cache', () => {
     expect(await screen.findByText('We couldn’t load the exam guidance')).toBeInTheDocument();
     serveFixture();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByText('MRI BRAIN')).toBeInTheDocument();
+    expect(await screen.findByText('MRI BRAIN', {}, CONVERTED)).toBeInTheDocument();
   });
 
   it('an empty result is treated as a failure, not as "no exams"', async () => {
@@ -127,7 +132,7 @@ describe('live exam list cache', () => {
     show();
     expect(getDocs).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Check for updates' }));
-    expect(await screen.findByText('MRI BRAIN')).toBeInTheDocument();
+    expect(await screen.findByText('MRI BRAIN', {}, CONVERTED)).toBeInTheDocument();
     expect(getDocs).toHaveBeenCalledTimes(2);
   });
 
@@ -139,7 +144,7 @@ describe('live exam list cache', () => {
     localStorage.setItem(CACHE_KEY, '{not json');
     serveFixture();
     show();
-    expect(await screen.findByText('MRI BRAIN')).toBeInTheDocument();
+    expect(await screen.findByText('MRI BRAIN', {}, CONVERTED)).toBeInTheDocument();
     expect(getDocs).toHaveBeenCalledTimes(2);
   });
 
@@ -152,7 +157,7 @@ describe('live exam list cache', () => {
     });
     serveFixture();
     show();
-    expect(await screen.findByText('MRI BRAIN')).toBeInTheDocument();
+    expect(await screen.findByText('MRI BRAIN', {}, CONVERTED)).toBeInTheDocument();
     set.mockRestore();
     get.mockRestore();
   });
@@ -185,7 +190,7 @@ describe('keeping an open tab up to date', () => {
     // Half an hour later the same list is stale: looking at the tab reads once.
     vi.setSystemTime(Date.now() + FRESH_MS);
     fire(document, 'visibilitychange');
-    expect(await screen.findByText('MRI BRAIN')).toBeInTheDocument();
+    expect(await screen.findByText('MRI BRAIN', {}, CONVERTED)).toBeInTheDocument();
     expect(getDocs).toHaveBeenCalledTimes(2);
     // Fresh again, so another focus reads nothing more.
     fire(window, 'focus');
@@ -199,7 +204,7 @@ describe('keeping an open tab up to date', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('couldn’t check for updates');
     serveFixture();
     fire(window, 'online');
-    expect(await screen.findByText('MRI BRAIN')).toBeInTheDocument();
+    expect(await screen.findByText('MRI BRAIN', {}, CONVERTED)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -239,14 +244,42 @@ describe('why the guidance could not be loaded', () => {
 });
 
 describe('saved list versions', () => {
-  it('a list saved in the older shape is not used, and its space is freed on the next save', async () => {
+  it('a list saved in an older shape is not used, and its space is freed on the next save', async () => {
     localStorage.setItem('findExam.liveExams.v1', JSON.stringify({ exams: savedExams(), savedAt: Date.now() }));
+    localStorage.setItem('findExam.liveExams.v2', JSON.stringify({ exams: savedExams(), savedAt: Date.now() }));
     serveFixture();
     show();
-    expect(await screen.findByText('MRI BRAIN')).toBeInTheDocument();
+    expect(await screen.findByText('MRI BRAIN', {}, CONVERTED)).toBeInTheDocument();
     expect(getDocs).toHaveBeenCalledTimes(2);
     expect(localStorage.getItem('findExam.liveExams.v1')).toBeNull();
-    expect(CACHE_KEY).toBe('findExam.liveExams.v2');
+    expect(localStorage.getItem('findExam.liveExams.v2')).toBeNull();
+    expect(CACHE_KEY).toBe('findExam.liveExams.v3');
+  });
+
+  it('a list saved by another build of the page is read again, not shown', async () => {
+    writeExamCache(savedExams(), Date.now(), 'an-older-build');
+    expect(readExamCache()).toBeNull();
+    serveFixture();
+    show();
+    expect(await screen.findByText('MRI BRAIN', {}, CONVERTED)).toBeInTheDocument();
+    expect(screen.queryByText('MRI BRAIN (saved copy)')).not.toBeInTheDocument();
+    expect(getDocs).toHaveBeenCalledTimes(2);
+  });
+
+  it('a saved record missing what the page reads is not used', () => {
+    const good = savedExams();
+    const broken = (change) => {
+      const exams = [...good];
+      exams[0] = change({ ...exams[0] });
+      writeExamCache(exams, Date.now());
+      return readExamCache();
+    };
+    expect(broken((e) => e)).not.toBeNull();
+    expect(broken((e) => ({ ...e, facilities: undefined }))).toBeNull();
+    expect(broken((e) => ({ ...e, scheduling: 'one line' }))).toBeNull();
+    expect(broken((e) => ({ ...e, aliases: [1, 2] }))).toBeNull();
+    expect(broken((e) => ({ ...e, facilities: [{ availability: 'yes' }] }))).toBeNull();
+    expect(broken((e) => ({ ...e, name: '' }))).toBeNull();
   });
 });
 

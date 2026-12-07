@@ -54,9 +54,11 @@ const ToolLinks = ({ current }) => (
 );
 
 // `nav` counts real hash navigations. Find an exam rewrites the address to
-// #find/<id> with history.replaceState (no hashchange), so the stored hash can
-// lag behind the address bar; keying the lookup on `nav` makes any followed
-// #find link open, even one whose hash matches the stale stored value.
+// #find/<id> with history.replaceState / pushState (no hashchange), so the
+// stored hash can lag behind the address bar; passing `nav` to the lookup makes
+// any followed #find link (or the browser's Back) open, even one whose hash
+// matches the stale stored value. The lookup is not remounted, so the search
+// typed so far is kept.
 const useHashRoute = () => {
   const [route, setRoute] = useState(() => ({ hash: window.location.hash, nav: 0 }));
   useEffect(() => {
@@ -67,9 +69,11 @@ const useHashRoute = () => {
   return route;
 };
 
+// "#find/<id>"; also "#Find/<ID>/" as typed or pasted by hand (FindExam
+// matches the id in any letter case).
 const parseFindHash = (hash) => {
-  const m = /^#find\/(.+)$/.exec(hash);
-  if (!m) return '';
+  const m = /^#find\/(.*?)\/*$/i.exec(hash);
+  if (!m || !m[1]) return '';
   // A badly encoded link (#find/%E0%A4%A) must not crash the page: use it as
   // typed, which matches no exam, so the list shows with a note.
   try {
@@ -83,6 +87,11 @@ const BackLink = () => (
   <a className="secondary-link" href="#find">
     ← Back to Find an exam
   </a>
+);
+
+// The links above a tools page, in a landmark (header) like the rest of the page.
+const ToolsBar = ({ children, tools = false }) => (
+  <header className={`lookup-page lookup-page--bar${tools ? ' lookup-page--tools' : ''}`}>{children}</header>
 );
 
 const ReviewToolsOff = () => (
@@ -107,35 +116,46 @@ const Lookup = ({ initialExamId, navKey }) => {
   // Until the published set loads, show the sample data the lookup ships with.
   return (
     <FindExam
-      key={navKey}
       reviewHref={REVIEW_HASH}
       exams={exams || undefined}
       initialExamId={initialExamId}
+      navKey={navKey}
       renderExamFooter={renderExamFooter}
     />
   );
 };
 
+// Each route has its own error boundary (keyed by route), so a part that fails
+// to draw shows "Reload the page" instead of a blank page, and leaving the
+// route clears it.
 const Routes = () => {
   const { hash, nav } = useHashRoute();
 
   if (parseEditingHash(hash)) {
     return (
-      <main className="lookup-page">
-        <BackLink />
-        <EditingRoute hash={hash} />
-      </main>
+      <ErrorBoundary key="edit">
+        <main className="lookup-page">
+          <BackLink />
+          <EditingRoute hash={hash} />
+        </main>
+      </ErrorBoundary>
     );
   }
 
   if (hash === REVIEW_HASH) {
-    if (!ReviewTools) return <ReviewToolsOff />;
+    if (!ReviewTools) {
+      return (
+        <ErrorBoundary key="review-off">
+          <ReviewToolsOff />
+        </ErrorBoundary>
+      );
+    }
     return (
       <>
-        <div className="lookup-page lookup-page--bar">
+        <ToolsBar>
           <BackLink />
           <EditingHub />
-        </div>
+        </ToolsBar>
         <ErrorBoundary key="review">
           <Suspense fallback={<p className="lookup-page" role="status">Loading edit and review tools…</p>}>
             <main>
@@ -147,7 +167,11 @@ const Routes = () => {
     );
   }
 
-  return <Lookup initialExamId={parseFindHash(hash)} navKey={nav} />;
+  return (
+    <ErrorBoundary key="find">
+      <Lookup initialExamId={parseFindHash(hash)} navKey={nav} />
+    </ErrorBoundary>
+  );
 };
 
 const LiveRoutes = () => {
@@ -155,10 +179,10 @@ const LiveRoutes = () => {
   if ((hash === CHANGE_REVIEW_HASH || hash === CHANGE_REVIEW_CR_HASH) && ChangeReview) {
     return (
       <>
-        <div className="lookup-page lookup-page--bar lookup-page--tools">
+        <ToolsBar tools>
           <BackLink />
           <ToolLinks current={hash} />
-        </div>
+        </ToolsBar>
         <ErrorBoundary key="change-review">
           <Suspense fallback={<p className="lookup-page" role="status">Loading the review…</p>}>
             <ChangeReview key={hash} page={hash === CHANGE_REVIEW_CR_HASH ? 'CR' : 'SCH'} />
@@ -170,10 +194,10 @@ const LiveRoutes = () => {
   if (hash === REVIEW_HASH) {
     return (
       <>
-        <div className="lookup-page lookup-page--bar lookup-page--tools">
+        <ToolsBar tools>
           <BackLink />
           <ToolLinks current={hash} />
-        </div>
+        </ToolsBar>
         <ErrorBoundary key="review">
           <Suspense fallback={<p className="lookup-page" role="status">Loading edit and review tools…</p>}>
             <main>
@@ -193,7 +217,9 @@ const LiveRoutes = () => {
   );
 };
 
-const Home = () => (LiveLookup ? <LiveRoutes /> : <SampleHome />);
+// The env check is inline (not `LiveLookup ? …`), so Vite turns it into a
+// constant and each build drops the other mode's routes and their imports.
+const Home = () => (import.meta.env.VITE_DATA_MODE === 'live' ? <LiveRoutes /> : <SampleHome />);
 
 const SampleHome = () => (
   <EditingProvider>

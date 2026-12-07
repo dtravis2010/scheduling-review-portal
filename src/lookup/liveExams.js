@@ -6,7 +6,8 @@
 // reads data; nothing here writes to Firestore or changes the bot export.
 import { buildBotPayload, cleanText, CODES, mapCode } from '../botExport.js';
 import { parseCRCard } from '../cardParser.js';
-import { spellOut } from './search.js';
+import { MODALITY_WARNINGS, MODALITY_WARNING_MARKER } from '../cardBuilder.js';
+import { sameNameWords, spellOut } from './search.js';
 
 // Facility names, taken only from the place names botExport.js already uses to
 // read the cards' entity column (its ENTITY_ALIASES map, which is not exported).
@@ -192,11 +193,16 @@ const crSectionsFromText = (text) => {
   };
 };
 
-// The Clinical Review card's own sections: Standard CR Notes (or its
-// description when it has no notes, as the bot export does), Epic orderables
-// and tip sheets with their links.
+// The Clinical Review card's own sections: Standard CR Notes, its overview
+// (the paragraph under the modality, and the description block when there is
+// one; shown as "About this exam"), Epic orderables and tip sheets with their
+// links.
 const crSectionsFromCard = (cr) => ({
-  notes: cleanText(cr.standardCRNotes || '') || cleanText(cr.description || '').replace(/^Description\s*\/\s*Overview\s*/i, ''),
+  notes: cleanText(cr.standardCRNotes || ''),
+  about: [
+    cr.modalityDescription,
+    String(cr.description || '').replace(/^\s*Description\s*\/\s*Overview\s*/i, ''),
+  ].map((t) => tidy(cleanText(t || ''))).filter(Boolean),
   epicOrderables: (cr.epicOrderables || [])
     .map((o) => ({ name: tidy(cleanText(o.orderableName)), contrast: tidy(cleanText(o.contrast)), epicId: tidy(cleanText(o.epicId)) }))
     .filter((o) => o.name || o.epicId),
@@ -225,6 +231,28 @@ const addCardFacilityDetails = (facilities, card) =>
     return out;
   });
 
+// The modality warning a card shows in its banner (cardBuilder.js builds the
+// banner from MODALITY_WARNINGS; the parser drops it, so the bot text lacks it).
+const modalityWarningFor = (row) => {
+  const words = `${row.Modality || ''} ${row.Title || ''}`.toUpperCase();
+  return (MODALITY_WARNINGS.find((w) => w.match.some((m) => words.includes(m))) || MODALITY_WARNINGS[0])?.text || '';
+};
+
+// A visit type whose code cell holds a CPT code ("CT HEAD (70450) CPT WO …"):
+// the card's visit-type columns are shifted by one, so the CPT, contrast and
+// instruction shown under it are probably in the wrong place.
+const CPT_IN_CODE = /\((?:CPT\s*#?\s*)?\d{5}\b[^()]*\)/i;
+export const hasShiftedColumns = (schedulingText) => {
+  let inVisitTypes = false;
+  for (const line of String(schedulingText || '').split('\n')) {
+    const t = line.trim();
+    if (/^Visit types:$/i.test(t)) inVisitTypes = true;
+    else if (/:$/.test(t) && !t.startsWith('-')) inVisitTypes = false;
+    else if (inVisitTypes && t.startsWith('-') && CPT_IN_CODE.test(t)) return true;
+  }
+  return false;
+};
+
 // One bot-export row -> one Find an exam record (exported for tests). `card`
 // holds what was read from the exam's own cards (see readCards); without it
 // the record is built from the row's text alone.
@@ -236,17 +264,31 @@ export const rowToExam = (row, card = null) => {
   const title = row.Title;
   const orderables = names.filter((n) => n !== title);
   const cr = card?.cr ? crSectionsFromCard(card.cr) : crSectionsFromText(row.ClinicalReviewNotes);
+  // The card's own name (before the bot export's name map) and the Clinical
+  // Review card's heading are search wording too ("CCTA-CT HEART ANGIO-CT CARDIAC").
+  const cardNames = outOfScope ? [] : [card?.base, card?.cr?.procedureName].map((n) => tidy(cleanText(n || '')));
+  // The MRI/MRA contrast warning the card shows in its banner.
+  const notes = structureText(cr.notes);
+  const cardWarning = !outOfScope && card?.modalityWarning ? modalityWarningFor(row) : '';
+  const warning = cardWarning && !loose(notes.join(' ')).includes(loose(cardWarning)) ? cardWarning : '';
+  // Some overviews hold only the banner's text, which the warning already shows.
+  const about = outOfScope ? [] : [...new Set(cr.about || [])]
+    .filter((t) => !(cardWarning && loose(t).includes(loose(cardWarning))));
+  const shifted = !outOfScope && hasShiftedColumns(row.SchedulingInstructions);
   return {
     id: String(row.RowKey).toLowerCase(),
     kind: 'exam',
     name: title,
     category: row.Modality || 'Other',
-    aliases: [...new Set([title, expandWords(title)].map((n) => n.toLowerCase()))],
+    aliases: [...new Set([title, expandWords(title), ...cardNames].filter(Boolean).map((n) => n.toLowerCase()))],
     orderables,
     scheduling: outOfScope ? structureText(row.Answer) : structureText(row.SchedulingInstructions),
-    // Only the card's clinical review notes; Epic orderables and tip sheets
-    // have their own fields, so an exam without notes shows none.
-    clinicalReview: outOfScope ? [] : structureText(cr.notes),
+    // Only the card's clinical review notes (led by the card's modality
+    // warning, when it shows one); Epic orderables and tip sheets have their
+    // own fields, so an exam without notes shows none.
+    clinicalReview: outOfScope ? [] : [...(warning ? [warning] : []), ...notes],
+    ...(about.length ? { about } : {}),
+    ...(shifted ? { columnsShifted: true } : {}),
     tipSheets: outOfScope ? [] : cr.tipSheets,
     epicOrderables: outOfScope ? [] : cr.epicOrderables,
     // Out of scope: the entities schedule it themselves, so at every facility
@@ -298,6 +340,7 @@ export const KNOWN_PROTOCOLS = {
   'CT EXT LOWER PROPHECY ANKLE': ['CT EXT LOWER'],
   'MRI BRAIN DTI': ['MRI BRAIN'],
   'MRI BRAIN NEURO SPECIAL': ['MRI BRAIN'],
+  'CT NECK PARATHYROID 4D': ['CT NECK SOFT TISS'],
 };
 
 const markKnownProtocols = (exams) => {
@@ -343,49 +386,119 @@ const readEntityLinks = (html) => {
 // Same grouping as botExport.js (baseNameOf): "/" in a card name becomes "-".
 const baseName = (procedure) => String(procedure || '').replace(/\/+/g, '-').replace(/_(SCH|CR)$/, '');
 
-// Per exam (by card base name): the parsed CR card, its per-entity answers and
-// notes, and each card's facility links.
+// Reads one stored card into its exam's entry in `byBase` (by card base name):
+// the parsed CR card, its per-entity answers and notes, each card's facility
+// links, and whether either card shows the modality warning banner.
+const readCard = (byBase, p) => {
+  const kind = /_(SCH|CR)$/.exec(p?.Procedure || '')?.[1];
+  if (!kind) return;
+  const base = baseName(p.Procedure);
+  const card = byBase.get(base) || { base };
+  byBase.set(base, card);
+  const stored = `${p.Scheduling_x0020_Instructions || ''}${p.Clinical_x0020_Review_x0020_Notes || ''}`;
+  if (stored.includes(MODALITY_WARNING_MARKER)) card.modalityWarning = true;
+  try {
+    if (kind === 'SCH') {
+      card.schLinks = readEntityLinks(p.Scheduling_x0020_Instructions).links;
+      return;
+    }
+    const html = p.Clinical_x0020_Review_x0020_Notes || p.Scheduling_x0020_Instructions || '';
+    const cr = parseCRCard(html);
+    const { links, hasTable } = readEntityLinks(html);
+    const crMatrix = new Map();
+    if (hasTable || cr.outOfScope) {
+      for (const r of cr.entityMatrix || []) {
+        const code = mapCode(r.entity);
+        if (!code || crMatrix.has(code)) continue;
+        crMatrix.set(code, { availability: PERFORMS[r.performs] || '', note: safeLinks(tidy(r.notes)) });
+      }
+    }
+    Object.assign(card, { cr, crMatrix, crLinks: links });
+  } catch {
+    // A card that can't be read just adds nothing; the bot row still shows.
+  }
+};
+
 export const readCards = (procedures) => {
   const byBase = new Map();
-  for (const p of procedures || []) {
-    const kind = /_(SCH|CR)$/.exec(p?.Procedure || '')?.[1];
-    if (!kind) continue;
-    const base = baseName(p.Procedure);
-    const card = byBase.get(base) || {};
-    byBase.set(base, card);
-    try {
-      if (kind === 'SCH') {
-        card.schLinks = readEntityLinks(p.Scheduling_x0020_Instructions).links;
-        continue;
-      }
-      const html = p.Clinical_x0020_Review_x0020_Notes || p.Scheduling_x0020_Instructions || '';
-      const cr = parseCRCard(html);
-      const { links, hasTable } = readEntityLinks(html);
-      const crMatrix = new Map();
-      if (hasTable || cr.outOfScope) {
-        for (const r of cr.entityMatrix || []) {
-          const code = mapCode(r.entity);
-          if (!code || crMatrix.has(code)) continue;
-          crMatrix.set(code, { availability: PERFORMS[r.performs] || '', note: safeLinks(tidy(r.notes)) });
-        }
-      }
-      Object.assign(card, { cr, crMatrix, crLinks: links });
-    } catch {
-      // A card that can't be read just adds nothing; the bot row still shows.
-    }
-  }
+  for (const p of procedures || []) readCard(byBase, p);
   return byBase;
 };
 
 // "Portal cards CT HEAD_SCH / CT HEAD_CR (exported …)[; also …]" -> "CT HEAD".
 const baseOfRow = (row) => /^Portal cards (.+?)_SCH \/ \1_CR\b/.exec(row.SourceDocument || '')?.[1] || '';
 
-export const cardsToExams = ({ procedures, oosProcedures }) => {
+// Out-of-scope scans that are nuclear medicine but filed under CT in the
+// out-of-scope list (GALLIUM SCAN, MUGA, SPECT SCAN…) are shown as NM, so
+// "nm gallium" and the NM exam type find them. Display only: the bot export
+// keeps the list's own modality.
+const NM_NAME = /\b(?:SCAN|MUGA|SPECT|SESTAMIBI|GALLIUM|INDIUM|CERETEC|OCTREOTIDE|HIDA)\b/i;
+const fixOosCategory = (exam) => {
+  if (exam.outOfScope && exam.category === 'CT' && !/^CTA?\b/i.test(exam.name) && NM_NAME.test(exam.name)) {
+    exam.category = 'NM';
+  }
+  return exam;
+};
+
+// An out-of-scope name that is also an exam card ("US RECTAL" on both, "ANAL
+// ULTRASOUND" and "US ANAL/ANAL ULTRASOUND"): both records get
+// `scopeConflict`, so each page says to check with a supervisor.
+const markScopeConflicts = (exams) => {
+  const cards = exams.filter((e) => !e.outOfScope);
+  for (const oos of exams.filter((e) => e.outOfScope)) {
+    for (const exam of cards) {
+      const names = [exam.name, ...exam.name.split('/'), ...(exam.aliases || [])];
+      if (names.some((n) => sameNameWords(oos.name, n))) {
+        exam.scopeConflict = true;
+        oos.scopeConflict = true;
+      }
+    }
+  }
+  return exams;
+};
+
+// The conversion in steps, so the browser can run it in slices (see
+// cardsToExamsAsync). Each `yield` is a point where the page may draw.
+const SLICE = 25;
+function* conversionSteps({ procedures, oosProcedures }) {
   const { rows, stats } = buildBotPayload({ dbProcedures: procedures, oosProcedures });
   if (stats?.skipped?.length && typeof console !== 'undefined') {
     console.warn(`Find an exam: ${stats.skipped.length} card(s) can't be shown:`, stats.skipped);
   }
-  const cards = readCards(procedures);
-  const exams = rows.map((row) => rowToExam(row, row.RecordType === 'Exam' ? cards.get(baseOfRow(row)) : null));
-  return markKnownProtocols(markProtocols(exams)).sort((a, b) => a.name.localeCompare(b.name));
+  yield;
+  const cards = new Map();
+  const list = procedures || [];
+  for (let i = 0; i < list.length; i += 1) {
+    readCard(cards, list[i]);
+    if (i % SLICE === SLICE - 1) yield;
+  }
+  const exams = [];
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i];
+    exams.push(fixOosCategory(rowToExam(row, row.RecordType === 'Exam' ? cards.get(baseOfRow(row)) : null)));
+    if (i % SLICE === SLICE - 1) yield;
+  }
+  return markScopeConflicts(markKnownProtocols(markProtocols(exams))).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export const cardsToExams = (data) => {
+  const steps = conversionSteps(data);
+  for (;;) {
+    const { done, value } = steps.next();
+    if (done) return value;
+  }
+};
+
+// Same result as cardsToExams, but lets the page draw between slices, so a
+// slow computer doesn't freeze for seconds while the cards are read. (The bot
+// export's own conversion is one step; it can't be split without changing it.)
+const pause = () => new Promise((resolve) => setTimeout(resolve, 0));
+export const cardsToExamsAsync = async (data) => {
+  const steps = conversionSteps(data);
+  await pause();
+  for (;;) {
+    const { done, value } = steps.next();
+    if (done) return value;
+    await pause();
+  }
 };

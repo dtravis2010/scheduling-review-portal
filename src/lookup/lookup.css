@@ -821,3 +821,8 @@
   font-size: 0.9rem;
   margin-bottom: 0.75rem;
 }
+
+/* A result found by forgiving a spelling mistake. */
+.result-why--typo {
+  font-style: italic;
+}
