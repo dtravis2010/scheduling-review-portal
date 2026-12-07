@@ -47,7 +47,7 @@ describe('ChangeReview (live wrapper)', () => {
     expect(screen.getByText('Loading…')).toBeInTheDocument();
     sendGroups(false);
     sendDecisions({}, { fromCache: true }); // offline start: an empty cache is not "no answers"
-    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Start/ }));
     expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Approve all/ })).toBeDisabled();
     sendDecisions({});
@@ -64,7 +64,7 @@ describe('ChangeReview (live wrapper)', () => {
     act(() => fake.decisions.onError(new Error('Quota exceeded.')));
     expect(screen.getByRole('alert')).toHaveTextContent('Could not load answers. Reload the page.');
     expect(screen.queryByText(/Quota/)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Start/ }));
     expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
   });
 
@@ -73,7 +73,7 @@ describe('ChangeReview (live wrapper)', () => {
     render(<ChangeReview />);
     sendGroups();
     sendDecisions({});
-    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Start/ }));
     expect(leaveBlocked()).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
     expect(fake.saves).toHaveLength(1);
@@ -103,7 +103,7 @@ describe('ChangeReview (live wrapper)', () => {
     render(<ChangeReview />);
     sendGroups();
     sendDecisions({});
-    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Start/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
     await act(async () => { fake.saves[0].reject(Object.assign(new Error('x'), { code: 'unavailable' })); });
     expect(screen.getByRole('alert')).toHaveTextContent('Your Skip for CT HEAD was not saved: the connection dropped.');
@@ -114,7 +114,7 @@ describe('ChangeReview (live wrapper)', () => {
     render(<ChangeReview />);
     sendGroups();
     sendDecisions({});
-    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Start/ }));
     fireEvent.click(screen.getByRole('button', { name: /Approve all 2 remaining/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Yes, approve 2' }));
     expect(fake.saveMany[0].recs.map((r) => r.itemId)).toEqual(['i1', 'i2']);

@@ -5,9 +5,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import ChangeReviewView from './ChangeReviewView';
 
 const items = [
-  { id: 'i1', exam: 'CT HEAD', priority: 'high', issue: 'Issue one', old: 'old 1', now: 'now 1', fix: 'fix one' },
-  { id: 'i2', exam: 'CT CHEST', priority: 'medium', issue: 'Issue two', old: '', now: 'now 2', fix: 'fix two' },
-  { id: 'i3', exam: 'CT NECK', priority: 'high', issue: 'Issue three', old: '', now: '', fix: 'fix three' },
+  { id: 'i1', exam: 'CT HEAD', priority: 'high', issue: 'Issue one', old: 'old 1', now: 'now 1', fix: 'Card text one' },
+  { id: 'i2', exam: 'CT CHEST', priority: 'medium', issue: 'Issue two', old: '', now: 'now 2', fix: 'Card text two' },
+  { id: 'i3', exam: 'CT NECK', priority: 'high', issue: 'Issue three', old: '', now: '', fix: 'Card text three' },
 ];
 const groups = [{ id: '01-g', order: 1, name: 'Sample group', description: 'desc', items }];
 
@@ -30,7 +30,7 @@ const setup = ({ decisions = {}, onSave = vi.fn().mockResolvedValue(), onSaveMan
   return { ...utils, props, update, onSave, onSaveMany };
 };
 
-const openGroup = () => fireEvent.click(screen.getByRole('button', { name: /^(Start|Continue|Look back)$/ }));
+const openGroup = () => fireEvent.click(screen.getByRole('button', { name: /^(Start|Continue|Look back)\b/ }));
 const exam = () => screen.getByRole('heading', { level: 2 }).textContent;
 const goTo = (name) => {
   while (exam() !== name) fireEvent.click(screen.getByRole('button', { name: '← Previous' }));
@@ -149,7 +149,7 @@ describe('2. nothing can be answered before the saved answers are loaded', () =>
     const decisions = { i1: { choice: 'skip', by: 'Liz' }, i2: { choice: 'change', note: 'x', by: 'Liz' } };
     const { onSaveMany } = setup({ decisions });
     openGroup();
-    expect(screen.getByText('Sample group: 2 of 3 answered')).toBeInTheDocument();
+    expect(screen.getByText('Sample group: 1 of 3 answered · 1 skipped')).toBeInTheDocument();
     click('Approve all 1 remaining in this group…');
     click('Yes, approve 1');
     await waitFor(() => expect(onSaveMany).toHaveBeenCalledTimes(1));

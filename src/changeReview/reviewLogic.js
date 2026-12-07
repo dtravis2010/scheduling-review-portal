@@ -19,9 +19,12 @@ export const PRIORITY_LABEL = { high: 'High', medium: 'Medium', low: 'Low' };
 export const visibleItems = (group, highOnly = false) =>
   (group?.items || []).filter((i) => !highOnly || i.priority === 'high');
 
-/** { answered, total, approve, change, skip } for a list of items. */
+/**
+ * { answered, total, approve, change, comment, skip, decided } for a list of items.
+ * answered counts every saved answer (a Skip too); decided leaves the skips out.
+ */
 export const progress = (items, decisions) => {
-  const out = { answered: 0, total: items.length, approve: 0, change: 0, comment: 0, skip: 0 };
+  const out = { answered: 0, total: items.length, approve: 0, change: 0, comment: 0, skip: 0, decided: 0 };
   for (const i of items) {
     const d = decisions[i.id];
     if (d && CHOICES.includes(d.choice)) {
@@ -29,6 +32,7 @@ export const progress = (items, decisions) => {
       out[d.choice]++;
     }
   }
+  out.decided = out.answered - out.skip;
   return out;
 };
 
@@ -60,6 +64,7 @@ export const decisionRecord = ({ item, group, choice, note, by, at }) => ({
   note: String(note || '').trim(),
   by: String(by || '').trim(),
   at,
+  asQuestion: isQuestion(item), // how the item was shown when answered (Approve on a question = card is right)
 });
 
 /** Items with no saved answer at all (a Skip counts as an answer). "Approve all remaining" writes exactly these. */
@@ -156,31 +161,132 @@ export const positionFor = (group, items, itemId, lastIndex = 0) => {
 export const groupsForPage = (groups, page = 'SCH') =>
   (groups || []).filter((g) => (g.page || 'SCH') === page);
 
-/** True when the suggested "fix" is a question for the reviewer, not text to put on the card. */
-export const isQuestion = (item) => /\?\s*$/.test(String(item?.fix || '').trim());
+// ---- What the suggested fix is (question, edit instructions or card text) ----
+
+const NAMED = {
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0', ndash: '–', mdash: '—',
+  lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', hellip: '…', bull: '•', middot: '·',
+};
+
+/** Decodes HTML entities (&amp;quot; &#x27; &amp;amp; …) in one pass, so "&amp;amp;quot;" becomes "&amp;quot;". */
+export const decodeEntities = (s) => String(s ?? '').replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (m, e) => {
+  if (e[0] === '#') {
+    const code = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+    return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : m;
+  }
+  return NAMED[e.toLowerCase()] ?? m;
+});
+
+/** "(not on card)" in the current text means the card has nothing about this. */
+const NOT_ON_CARD = /^\(?\s*not on (?:the )?card\s*\)?\.?$/i;
+
+/** A note for the reviewers written into the fix ("\n\nDustin's note: …", or the whole fix). Never card text. */
+const NOTE_RE = /(?:^|\n[ \t]*\n)[ \t]*Dustin['’]s note:[ \t]*/i;
+
+/** Splits the reviewers' note off the fix: { fix, note } (both trimmed, '' when absent). */
+export const splitNote = (fix) => {
+  const s = String(fix ?? '');
+  const m = NOTE_RE.exec(s);
+  if (!m) return { fix: s.trim(), note: '' };
+  return { fix: s.slice(0, m.index).trim(), note: s.slice(m.index + m[0].length).trim() };
+};
+
+/**
+ * The item as it is shown: entities decoded, "(not on card)" as empty, the reviewers' note split off the fix.
+ * Saved answers keep using the stored item (id, exam) unchanged.
+ */
+export const shownItem = (item) => {
+  const { fix, note } = splitNote(item?.fix);
+  const now = decodeEntities(item?.now).trim();
+  return {
+    ...item,
+    exam: decodeEntities(item?.exam),
+    issue: decodeEntities(item?.issue),
+    old: decodeEntities(item?.old),
+    now: NOT_ON_CARD.test(now) ? '' : now,
+    fix: decodeEntities(fix),
+    note: decodeEntities(note),
+  };
+};
+
+/** Text in quotes ("…" or “…”) is card wording, so a "?" inside it does not make the fix a question. */
+const withoutQuoted = (s) => s.replace(/"[^"]*"|“[^”]*”/g, '');
+
+/**
+ * True when the suggested "fix" is a question for the reviewer, not text to put on the card:
+ * a "?" anywhere outside quoted card wording, or only a note from Dustin and no fix.
+ */
+export const isQuestion = (item) => {
+  const s = shownItem(item);
+  if (!s.fix) return !!s.note;
+  return /\?/.test(withoutQuoted(s.fix));
+};
+
+/** Words that start instructions for whoever edits the card (not wording schedulers read). */
+const EDIT_START = new RegExp('^(?:'
+  + ['add', 'remove', 'change', 'update', 'delete', 'replace', 'set', 'confirm', 'restore', 'align', 'merge', 'move',
+    'correct', 'fix', 'retire', 'rename', 'mark', 'copy', 'drop', 'combine', 'split', 'reword', 'rewrite',
+    'supply', 'regenerate', 'please', 'legacy', 'per legacy', 'all entities', 'all others', 'performing:',
+    'only th[a-z]+(?:(?:,| and) th[a-z]+)* (?:\\| )?(?:yes|no)', '(?:sch|cr) (?:follows|th[a-z]+ (?:yes|no))'].join('|')
+  + ')(?![a-z])', 'i');
+/** Mentions of the old rows the fix came from ("legacy", "row 2994", "per rows …") are notes for the editor. */
+const SOURCE_REF = /\blegacy\b|\brows? \d{2,}|\bper rows?\b|\(per \d/i;
+/** "THFW note: …", "THD and THFM note: …": describes a note to put on the card. */
+const NOTE_FOR = /^[A-Z][A-Za-z/&,\s]{0,40}\bnotes?:/;
+
+/** True when the fix is instructions for an edit (or a short fragment of a much longer card text). */
+export const isEditInstruction = (item) => {
+  const s = shownItem(item);
+  if (!s.fix) return false;
+  if (EDIT_START.test(s.fix) || NOTE_FOR.test(s.fix) || SOURCE_REF.test(s.fix)) return true;
+  return s.now.length >= 60 && s.fix.length * 2 < s.now.length;
+};
+
+/**
+ * How the suggested fix is shown, which is what Approve means:
+ * 'question' (Approve = the card is already right), 'described' (no fix text: fix the problem described),
+ * 'edit' (instructions: we apply the edit to the card), 'replace' (the fix replaces the card text) or
+ * 'add' (the fix is added; nothing on the card now).
+ */
+export const fixKind = (item) => {
+  if (isQuestion(item)) return 'question';
+  const s = shownItem(item);
+  if (!s.fix) return 'described';
+  if (isEditInstruction(item)) return 'edit';
+  return s.now ? 'replace' : 'add';
+};
+
+/** True for tip-sheet items (clinical review): the "old" text comes from a tip sheet, not an old SharePoint row. */
+export const isTipSheet = (item) => /^tip-/i.test(String(item?.id || '')) || /\(tip sheet #/i.test(String(item?.exam || ''));
 
 /** What each button does for this item, in plain words. */
-export const choiceHelp = (item) => (isQuestion(item)
-  ? {
-    approve: 'The new card is right. Leave it as it is.',
-    change: 'Type the answer. We will update the card to match it.',
-    comment: 'Tell us what to do, in your own words. We work out the edit and show it before anything changes.',
-    skip: 'Not sure, or not yours to answer. Nothing changes and it stays open.',
+export const choiceHelp = (item) => {
+  const kind = fixKind(item);
+  if (kind === 'question') {
+    return {
+      approve: 'The new card is right. Leave it as it is.',
+      change: 'Type the answer. We will update the card to match it.',
+      comment: 'Tell us what to do, in your own words. We work out the edit and show it before anything changes.',
+      skip: 'Not sure, or not yours to answer. Nothing changes and it stays open.',
+    };
   }
-  : {
-    approve: item?.fix ? 'Put the suggested fix on the card.' : 'Fix the problem described above.',
+  return {
+    approve: kind === 'edit' ? 'Make the suggested edit to the card.'
+      : kind === 'described' ? 'Fix the problem described above.' : 'Put the suggested fix on the card.',
     change: 'Type what the card should say instead. We will use your words.',
     comment: 'e.g. "only on the scheduling card". We work out the edit and show it before anything changes.',
     skip: 'Not sure, or leave it for later. Nothing changes on the card.',
-  });
+  };
+};
 
 /**
  * Preview of the card text after a choice.
- * kind: 'replace' (before → after), 'add' (new text, nothing there now),
+ * kind: 'replace' (before → after), 'add' (new text, nothing there now), 'edit' (card now + the edit we apply),
  * 'same' (card stays as it is), 'described' (fix is the action described in the issue).
  */
 export const previewFor = (item, choice, note = '') => {
-  const now = String(item?.now || '').trim();
+  const s = shownItem(item);
+  const now = s.now;
   const typed = String(note || '').trim();
   if (choice === 'skip') return { kind: 'same', before: now, after: now, message: 'Nothing changes. The card stays as it is now.' };
   if (choice === 'comment') {
@@ -195,7 +301,14 @@ export const previewFor = (item, choice, note = '') => {
     if (!typed) return { kind: 'empty', before: now, after: '', message: 'Type below and the preview updates as you go.' };
     return { kind: now ? 'replace' : 'add', before: now, after: typed, message: 'Your words go on the card.' };
   }
-  if (isQuestion(item)) return { kind: 'same', before: now, after: now, message: 'Nothing changes. You are saying the card is already right.' };
-  if (!item?.fix) return { kind: 'described', before: now, after: '', message: 'The problem described above gets fixed on the card.' };
-  return { kind: now ? 'replace' : 'add', before: now, after: String(item.fix).trim(), message: now ? 'The suggested fix replaces what the card says now.' : 'The suggested fix is added to the card.' };
+  const kind = fixKind(item);
+  if (kind === 'question') return { kind: 'same', before: now, after: now, message: 'Nothing changes. You are saying the card is already right.' };
+  if (kind === 'described') return { kind: 'described', before: now, after: '', message: 'The problem described above gets fixed on the card.' };
+  if (kind === 'edit') {
+    return {
+      kind: 'edit', before: now, after: s.fix,
+      message: 'Suggested edit (we apply it to the card). These are instructions, not the exact card wording: we make the edit and show the result before anything is published.',
+    };
+  }
+  return { kind, before: now, after: s.fix, message: now ? 'The suggested fix replaces what the card says now.' : 'The suggested fix is added to the card.' };
 };

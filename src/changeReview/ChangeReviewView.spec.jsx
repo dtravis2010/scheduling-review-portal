@@ -4,8 +4,8 @@ import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/re
 import ChangeReviewView from './ChangeReviewView';
 
 const groups = [{ id: '01-g', order: 1, name: 'Your own edits', description: 'desc', items: [
-  { id: 'i1', exam: 'CT HEAD', priority: 'high', issue: 'Issue one', old: 'old text', now: 'new text', fix: 'fix one' },
-  { id: 'i2', exam: 'CT CHEST', priority: 'medium', issue: 'Issue two', old: '', now: '', fix: 'fix two' },
+  { id: 'i1', exam: 'CT HEAD', priority: 'high', issue: 'Issue one', old: 'old text', now: 'new text', fix: 'Card text one' },
+  { id: 'i2', exam: 'CT CHEST', priority: 'medium', issue: 'Issue two', old: '', now: '', fix: 'Card text two' },
 ] }];
 
 describe('ChangeReviewView', () => {
@@ -14,9 +14,9 @@ describe('ChangeReviewView', () => {
     window.localStorage.setItem('changeReviewName', 'Liz');
     const onSave = vi.fn().mockResolvedValue();
     render(<ChangeReviewView groups={groups} decisions={{}} onSave={onSave} onSaveMany={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Start/ }));
     expect(screen.getByRole('heading', { name: 'CT HEAD' })).toBeInTheDocument();
-    expect(screen.getAllByText('fix one').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Card text one').length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
     expect(onSave.mock.calls[0][0]).toMatchObject({ itemId: 'i1', choice: 'approve', by: 'Liz', groupId: '01-g' });
@@ -32,7 +32,7 @@ describe('ChangeReviewView', () => {
     window.localStorage.setItem('changeReviewName', 'Liz');
     const onSave = vi.fn().mockResolvedValue();
     render(<ChangeReviewView groups={groups} decisions={{}} onSave={onSave} onSaveMany={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Start/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Change…' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save change' }));
     expect(screen.getByRole('alert')).toHaveTextContent('instead');
@@ -45,7 +45,7 @@ describe('ChangeReviewView', () => {
     window.localStorage.setItem('changeReviewName', 'Liz');
     const onSaveMany = vi.fn().mockResolvedValue();
     render(<ChangeReviewView groups={groups} decisions={{ i1: { choice: 'skip' } }} onSave={vi.fn()} onSaveMany={onSaveMany} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Continue/ }));
     fireEvent.click(screen.getByRole('button', { name: /Approve all 1 remaining/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Yes, approve 1' }));
     await waitFor(() => expect(onSaveMany).toHaveBeenCalledTimes(1));
@@ -61,16 +61,16 @@ describe('ChangeReviewView preview', () => {
 
   test('shows the fix replacing what the card says now', () => {
     render(<ChangeReviewView groups={groups} decisions={{}} onSave={vi.fn()} onSaveMany={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Start/ }));
     const preview = screen.getByRole('region', { name: /Preview of the card/ });
     expect(preview).toHaveTextContent('new text');
-    expect(preview).toHaveTextContent('fix one');
-    expect(preview.querySelector('ins')).toHaveTextContent('fix one');
+    expect(preview).toHaveTextContent('Card text one');
+    expect(preview.querySelector('ins')).toHaveTextContent('Card text one');
   });
 
   test('preview follows what you type in Change', () => {
     render(<ChangeReviewView groups={groups} decisions={{}} onSave={vi.fn()} onSaveMany={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Start/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Change…' }));
     fireEvent.change(screen.getByLabelText('What should it say instead?'), { target: { value: 'Under 14' } });
     expect(screen.getByRole('region', { name: /Preview of the card/ }).querySelector('ins')).toHaveTextContent('Under 14');
@@ -78,7 +78,7 @@ describe('ChangeReviewView preview', () => {
 
   test('a question item says Approve keeps the card', () => {
     render(<ChangeReviewView page="CR" groups={qGroups.map((g) => ({ ...g, page: 'CR' }))} decisions={{}} onSave={vi.fn()} onSaveMany={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Start/ }));
     expect(screen.getByRole('heading', { name: 'Question for you' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Approve (card is right)' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: /Preview of the card/ })).toHaveTextContent('Nothing changes');
@@ -91,7 +91,7 @@ describe('ChangeReviewView comments', () => {
     window.localStorage.setItem('changeReviewName', 'Dustin');
     const onSave = vi.fn().mockResolvedValue();
     render(<ChangeReviewView groups={groups} decisions={{}} onSave={onSave} onSaveMany={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Start/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Comment…' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save comment' }));
     expect(screen.getByRole('alert')).toHaveTextContent('comment');
