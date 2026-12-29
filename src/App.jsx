@@ -1731,6 +1731,18 @@ export default function App() {
               </button>
             </div>
           )}
+          {/* Always in view (not inside "More exports"): the file the bot's list is loaded from. */}
+          <div className="header-group" role="group" aria-label="Export for the bot">
+            <button
+              type="button"
+              className="btn btn-quiet"
+              onClick={() => exportForBot(false)}
+              disabled={listNotReady}
+              title={listNotReady ? notReadyTitle : 'Download every card + the Out of Scope list as rows for the THR Scheduling Knowledge list (what the THR Connect bot reads)'}
+            >
+              <span aria-hidden="true">↓ </span>Export for bot
+            </button>
+          </div>
           <details className="more-menu">
             <summary className="btn btn-quiet">More exports</summary>
             {/* Close the menu once an export is picked. */}
@@ -1740,9 +1752,6 @@ export default function App() {
                   Export ALL {pageLabel} cards (emergency)
                 </button>
               )}
-              <button type="button" className="btn btn-quiet" onClick={() => exportForBot(false)} disabled={listNotReady} title={listNotReady ? notReadyTitle : 'Download every card + the Out of Scope list as rows for the THR Scheduling Knowledge list (what the THR Connect bot reads)'}>
-                Export for bot (all cards)
-              </button>
               <button type="button" className="btn btn-quiet" onClick={() => exportForBot(true)} disabled={listNotReady} title={listNotReady ? notReadyTitle : 'Only the bot rows that changed since the bot list was last checked (same row shape)'}>
                 Export for bot (changes only)
               </button>
