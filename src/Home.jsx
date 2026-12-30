@@ -5,6 +5,7 @@ import './lookup/lookup.css';
 import SiteHeader from './ui/SiteHeader';
 import HelpPage from './ui/HelpPage';
 import { isReviewHash, REVIEW_HASH, reviewHash } from './ui/routes';
+import { canLeave, hasNavGuard } from './ui/navGuard';
 import { EditingProvider } from './editing/EditingContext';
 import { useEditing } from './editing/context';
 import EditingRoute from './editing/EditingRoute';
@@ -80,10 +81,36 @@ const EDITING_TITLE = {
 // any followed #find link (or the browser's Back) open, even one whose hash
 // matches the stale stored value. The lookup is not remounted, so the search
 // typed so far is kept.
+//
+// A page with unsaved work (the card editor) registers a guard in
+// ui/navGuard.js. Before the address takes the site to a different page, the
+// guard is asked; on "stay" the address is put back and nothing is swapped, so
+// the page and its unsaved work are still mounted.
 const useHashRoute = () => {
   const [route, setRoute] = useState(() => ({ hash: window.location.hash, nav: 0 }));
   useEffect(() => {
-    const onChange = () => setRoute((r) => ({ hash: window.location.hash, nav: r.nav + 1 }));
+    let shown = window.location.hash; // the address the page on screen belongs to
+    let asking = false;
+    const onChange = async () => {
+      if (hasNavGuard() && pageKeyOf(window.location.hash) !== pageKeyOf(shown)) {
+        // A second move while the question is open: its answer settles both.
+        if (asking) return;
+        asking = true;
+        let leave = true;
+        try {
+          leave = await canLeave();
+        } finally {
+          asking = false;
+        }
+        if (!leave) {
+          // replaceState fires no hashchange, so this does not come back here.
+          window.history.replaceState(null, '', shown || window.location.pathname + window.location.search);
+          return;
+        }
+      }
+      shown = window.location.hash;
+      setRoute((r) => ({ hash: shown, nav: r.nav + 1 }));
+    };
     window.addEventListener('hashchange', onChange);
     return () => window.removeEventListener('hashchange', onChange);
   }, []);
@@ -122,6 +149,12 @@ const pageOf = (hash) => {
   if (plain === '#change-review') return 'change-review-sch';
   if (plain === '#change-review/cr') return 'change-review-cr';
   return 'find';
+};
+
+// The same, counting each editing-preview page as its own page.
+const pageKeyOf = (hash) => {
+  const editing = editingRouteOf(hash);
+  return editing ? `editing-${editing.name}` : pageOf(hash);
 };
 
 // Names the browser tab. Find an exam names its own tab after the open exam, so
