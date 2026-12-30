@@ -27,7 +27,8 @@ vi.mock('./audit', () => ({
 
 const { default: EditorPanel } = await import('./EditorPanel');
 const { default: EntityLinksPage } = await import('./EntityLinksPage');
-const { default: HistoryPage, PAGE_SIZE } = await import('./HistoryPage');
+const { default: HistoryPage } = await import('./HistoryPage');
+const { PAGE_SIZE } = await import('./pages/historySizes');
 const { parseCard, parseCRCard } = await import('./cardParser');
 const { buildCardHTML } = await import('./cardBuilder');
 const { STANDARD_STAT_BULLETS } = await import('./standardCallouts');
@@ -93,18 +94,18 @@ describe('empty STAT / ASAP / Special Needs (ER-14)', () => {
   });
 });
 
-describe('Entity Links URL check (ER-05)', () => {
+describe('Facility link check (ER-05)', () => {
   const links = { THA: { sch: 'https://ok.example/a', cr: '' } };
 
   it('refuses javascript: and bare paths, accepts https', async () => {
     render(<EntityLinksPage entityLinks={links} />);
-    const box = screen.getByLabelText('THA scheduling page link');
+    const box = screen.getByLabelText('Allen (THA) Scheduling page');
     await userEvent.clear(box);
     await userEvent.type(box, 'javascript:alert(1)');
     expect(screen.getByRole('alert')).toHaveTextContent(/full web address starting with https:\/\//);
     expect(box).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByRole('button', { name: 'Save THA links' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Save all unsaved rows' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save Allen (THA)' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save all changes' })).toBeDisabled();
 
     await userEvent.clear(box);
     await userEvent.type(box, '/sites/x');
@@ -113,15 +114,15 @@ describe('Entity Links URL check (ER-05)', () => {
     await userEvent.clear(box);
     await userEvent.type(box, 'https://ok.example/b');
     expect(screen.queryByRole('alert')).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Save THA links' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save Allen (THA)' }));
     expect(mocks.auditedSet).toHaveBeenCalledWith('entityLinks', 'THA', { sch: 'https://ok.example/b', cr: '' }, { label: 'THA' });
   });
 
   it('a blank link is allowed', async () => {
     render(<EntityLinksPage entityLinks={links} />);
-    await userEvent.clear(screen.getByLabelText('THA scheduling page link'));
+    await userEvent.clear(screen.getByLabelText('Allen (THA) Scheduling page'));
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Save THA links' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Save Allen (THA)' })).toBeEnabled();
   });
 });
 
@@ -135,22 +136,26 @@ describe('History (ER-08, ER-13)', () => {
     ];
     const onShowAll = vi.fn();
     render(<HistoryPage procedureBase="CT HEAD" onShowAll={onShowAll} />);
-    expect(screen.getByText('CT HEAD_SCH')).toBeInTheDocument();
-    expect(screen.getByText('CT HEAD_CR')).toBeInTheDocument();
-    expect(screen.getByText('CT HEAD_SCH (approve for publish)')).toBeInTheDocument();
-    expect(screen.queryByText('CT HEAD BRAIN LAB_SCH')).toBeNull();
-    expect(screen.queryByText('CT CHEST_SCH')).toBeNull();
-    expect(screen.getByRole('status')).toHaveTextContent('Showing only changes to CT HEAD');
+    const entries = screen.getAllByRole('button', { expanded: false });
+    expect(entries).toHaveLength(3);
+    expect(entries[0]).toHaveTextContent(/^CT HEAD.*Scheduling card/);
+    expect(entries[1]).toHaveTextContent(/^CT HEAD.*Clinical review card/);
+    expect(entries[2]).toHaveTextContent(/^CT HEADApproved to send to SharePoint/);
+    expect(screen.queryByText('CT HEAD BRAIN LAB')).toBeNull();
+    expect(screen.queryByText('CT CHEST')).toBeNull();
+    expect(screen.getByRole('region', { name: 'History for CT HEAD' })).toBeInTheDocument();
   });
 
   it('says when the list is cut off and loads older records on request', async () => {
     mocks.records = Array.from({ length: PAGE_SIZE + 3 }, (_, i) => rec(i, `EXAM ${i}_SCH`));
     render(<HistoryPage />);
-    expect(screen.getByRole('note')).toHaveTextContent(`Showing the newest ${PAGE_SIZE} changes`);
-    expect(screen.queryByText(`EXAM ${PAGE_SIZE + 1}_SCH`)).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: `Load older (next ${PAGE_SIZE})` }));
+    expect(screen.getByRole('note')).toHaveTextContent(`newest ${PAGE_SIZE} changes`);
+    await userEvent.type(screen.getByRole('searchbox'), `EXAM ${PAGE_SIZE + 1}`);
+    expect(screen.queryByText(`EXAM ${PAGE_SIZE + 1}`)).toBeNull();
+    expect(screen.getByRole('note')).toHaveTextContent('some matches may be missing');
+    await userEvent.click(screen.getByRole('button', { name: 'Load older changes' }));
     expect(mocks.limits.at(-1)).toBe(PAGE_SIZE * 2);
-    expect(screen.getByText(`EXAM ${PAGE_SIZE + 1}_SCH`)).toBeInTheDocument();
+    expect(screen.getByText(`EXAM ${PAGE_SIZE + 1}`)).toBeInTheDocument();
     expect(screen.queryByRole('note')).toBeNull();
     expect(screen.queryByRole('button', { name: /Load older/ })).toBeNull();
   }, 60000);
@@ -158,7 +163,7 @@ describe('History (ER-08, ER-13)', () => {
   it('per-card history with no match in the loaded page points at Load older', () => {
     mocks.records = Array.from({ length: PAGE_SIZE }, (_, i) => rec(i, `EXAM ${i}_SCH`));
     render(<HistoryPage procedureBase="CT HEAD" />);
-    expect(screen.getByText(/No changes for this filter among the newest 500/)).toBeInTheDocument();
+    expect(screen.getByText(/No matching changes among the newest 500/)).toBeInTheDocument();
   }, 30000);
 });
 
