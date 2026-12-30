@@ -54,25 +54,25 @@ describe('entity matrix with Entity Links (ER-02)', () => {
 
   it('offers Remove only for codes that are not in Entity Links, and says they are dropped', () => {
     render(<Harness initial={sch()} entityLinks={links} />);
-    expect(screen.queryByRole('button', { name: 'Remove THA from this card' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove Allen (THA) from this card' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Remove THOLD from this card' })).toBeInTheDocument();
-    expect(screen.getByText(/THOLD is not on the Entity Links tab, so it is left off the card/)).toBeInTheDocument();
+    expect(screen.getByText(/THOLD is not on the Facilities tab, so it is left off the card/)).toBeInTheDocument();
   });
 
   it('refuses an unknown code with a visible message and adds a linked one', async () => {
     const onChange = vi.fn();
     render(<Harness initial={sch()} entityLinks={links} onChange={onChange} />);
-    await userEvent.type(screen.getByLabelText('New entity code'), 'thzz{Enter}');
-    expect(screen.getByRole('alert')).toHaveTextContent('THZZ is not on the Entity Links tab');
+    await userEvent.type(screen.getByLabelText('Facility code'), 'thzz{Enter}');
+    expect(screen.getByRole('alert')).toHaveTextContent('THZZ is not on the Facilities tab');
     expect(onChange).not.toHaveBeenCalled();
-    await userEvent.clear(screen.getByLabelText('New entity code'));
-    await userEvent.type(screen.getByLabelText('New entity code'), 'thb{Enter}');
+    await userEvent.clear(screen.getByLabelText('Facility code'));
+    await userEvent.type(screen.getByLabelText('Facility code'), 'thb{Enter}');
     expect(onChange.mock.calls.at(-1)[0].entityMatrix.map((r) => r.entity)).toEqual(['THA', 'THOLD', 'THB']);
   });
 
   it('keeps the old behaviour when the list is unknown', () => {
     render(<Harness initial={sch()} entityLinks={null} />);
-    expect(screen.getByRole('button', { name: 'Remove THA from this card' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove Allen (THA) from this card' })).toBeInTheDocument();
   });
 });
 
@@ -80,15 +80,18 @@ describe('empty STAT / ASAP / Special Needs (ER-14)', () => {
   it('shows the empty list as empty, with a button for the standard bullets', async () => {
     const onChange = vi.fn();
     render(<Harness initial={sch({ stat: [] })} onChange={onChange} />);
-    expect(screen.queryByLabelText('STAT Orders bullets, bullet 1')).toBeNull();
-    expect(screen.getByText(/No bullets: this box will be empty on the card/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Use standard bullets for STAT Orders bullets' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Open all' }));
+    expect(screen.queryByLabelText('STAT orders, bullet 1')).toBeNull();
+    expect(screen.getByText(/No bullets: the card will show “N\/A” in this box/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'See the standard wording for STAT orders' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Use standard bullets for STAT orders' }));
     expect(onChange.mock.calls.at(-1)[0].stat).toEqual(STANDARD_STAT_BULLETS);
-    expect(screen.getByLabelText('STAT Orders bullets, bullet 1')).toHaveValue(STANDARD_STAT_BULLETS[0]);
+    expect(screen.getByLabelText('STAT orders, bullet 1')).toHaveValue(STANDARD_STAT_BULLETS[0]);
   });
 
-  it('a card with bullets shows no empty-state hint', () => {
+  it('a card with bullets shows no empty-state hint', async () => {
     render(<Harness initial={sch()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Open all' }));
     expect(screen.queryByText(/No bullets/)).toBeNull();
     expect(screen.queryByRole('button', { name: /Use standard bullets/ })).toBeNull();
   });
