@@ -1,8 +1,8 @@
 /* shell.css: the site header, the practice-copy ribbon and the Help page. */
 
+/* Scrolls away with the page on purpose: pages under it have their own bars
+   that stick to the top. */
 .site-header {
-  position: relative;
-  z-index: calc(var(--z-sticky) + 1);
   background: var(--th-blue);
   color: var(--color-text-on-brand);
 }
@@ -99,7 +99,7 @@
 
 .skip-link {
   position: absolute;
-  z-index: 1;
+  z-index: calc(var(--z-sticky) + 1);
   top: 0;
   left: 0;
   padding: var(--space-3) var(--space-4);
