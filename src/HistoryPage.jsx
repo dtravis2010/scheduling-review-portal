@@ -54,6 +54,17 @@ export default function HistoryPage({ procedureBase = '', onShowAll }) {
   const getRecords = useCallback(() => recordsRef.current, []);
   const toggle = useCallback((id) => setOpenId((cur) => (cur === id ? null : id)), []);
 
+  // Arriving at one exam's history, and going back to all of it, both replace
+  // the control that was pressed: put the keyboard focus on the new heading.
+  const headRef = useRef(null);
+  const examRef = useRef(null);
+  const hadExam = useRef(false);
+  useEffect(() => {
+    if (procedureBase) examRef.current?.focus({ preventScroll: true });
+    else if (hadExam.current) headRef.current?.focus({ preventScroll: true });
+    hadExam.current = !!procedureBase;
+  }, [procedureBase]);
+
   const maybeMore = records.length >= PAGE_SIZE * pages;
   const narrowed = !!(procedureBase || search.trim() || area !== 'all');
 
@@ -71,14 +82,17 @@ export default function HistoryPage({ procedureBase = '', onShowAll }) {
   return (
     <div className="pages-page">
       <header className="pages-intro">
-        <h2 className="pages-h2">History</h2>
+        <h2 ref={headRef} tabIndex={-1} className="pages-h2">History</h2>
         <p>Every change made on this site, newest first. Open one to see the wording before and after, or to put an earlier version back.</p>
-        <p className="ui-hint">Changes are recorded with what and when, but not who, because the site has no sign-in.</p>
+        <p className="ui-hint">Changes are recorded with what changed and when. The site has no sign-in, so only approvals carry a name: the one the approver typed.</p>
       </header>
 
       {procedureBase && (
         <section className="ui-banner history-exam" aria-label={`History for ${procedureBase}`}>
-          <div><strong>History for {procedureBase}</strong><br />Its scheduling card and its clinical review card.</div>
+          <div>
+            <h3 ref={examRef} tabIndex={-1} className="history-exam-head">History for {procedureBase}</h3>
+            Its scheduling card and its clinical review card.
+          </div>
           {onShowAll && <button type="button" className="ui-btn" onClick={onShowAll}>Show all history</button>}
         </section>
       )}

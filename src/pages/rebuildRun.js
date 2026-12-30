@@ -4,12 +4,15 @@
 //   2. Removed facilities are dropped from every card.
 //   3. Changed links reach the facility names on the cards.
 //   4. Facilities end up in alphabetical order.
-// Cards marked out of scope are left alone (they show no facility table).
+// Left exactly as stored: cards marked out of scope (they show no facility
+// table) and cards that have no facility table at all. For the second kind the
+// parser fills in "offered at every facility", which nobody has said.
 
 import { doc, setDoc, collection, getDocs } from 'firebase/firestore';
 import { db } from '../firebase';
 import { logEvent, logBulk } from '../audit';
-import { parseCard, parseCRCard } from '../cardParser';
+import { facilityAnswersAssumed } from '../cardLayout';
+import { readCard } from '../cardRead';
 import { buildCardHTML, buildCRCardHTML } from '../cardBuilder';
 import { plainError } from './plainError';
 
@@ -27,7 +30,7 @@ const readCards = async () => {
 // Lets the page draw and answer clicks between cards.
 const breathe = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-// { result: 'empty' | 'olderForm' | 'outOfScope' | 'same' } or { result: 'changed', fieldName, html, newHTML }
+// { result: 'empty' | 'olderForm' | 'outOfScope' | 'noFacilities' | 'same' } or { result: 'changed', fieldName, html, newHTML }
 const rebuildOne = ({ id, data }, entityLinks) => {
   const isSCH = id.endsWith('_SCH');
   const fieldName = isSCH ? 'Scheduling_x0020_Instructions' : 'Clinical_x0020_Review_x0020_Notes';
@@ -36,26 +39,28 @@ const rebuildOne = ({ id, data }, entityLinks) => {
   // A rebuild has never touched those; count them apart so the summary does
   // not call them empty.
   if (!html) return { result: !isSCH && data.Scheduling_x0020_Instructions ? 'olderForm' : 'empty' };
-  const parsed = isSCH ? parseCard(html) : parseCRCard(html);
+  const parsed = readCard(isSCH ? 'SCH' : 'CR', html);
   if (parsed.outOfScope) return { result: 'outOfScope' };
+  if (facilityAnswersAssumed(html, parsed)) return { result: 'noFacilities' };
   const newHTML = isSCH ? buildCardHTML(parsed, entityLinks) : buildCRCardHTML(parsed, entityLinks);
   return newHTML === html ? { result: 'same' } : { result: 'changed', fieldName, html, newHTML };
 };
 
-const newCounts = (total) => ({ total, done: 0, changed: 0, same: 0, outOfScope: 0, olderForm: 0, empty: 0, failed: [] });
+// `noFacilities` lists names, because someone has to open each of those cards.
+const newCounts = (total) => ({ total, done: 0, changed: 0, same: 0, outOfScope: 0, olderForm: 0, empty: 0, noFacilities: [], failed: [] });
+const tally = (counts, result, name) => {
+  if (result === 'noFacilities') counts.noFacilities.push(name);
+  else counts[result] += 1;
+};
 
 // Reads only: how many cards a rebuild would change. Asked before the question
 // so the person knows the size of what they are agreeing to.
-// `oldLayout` names the cards with no facility table: rebuilding moves them to
-// the current layout, and wording the parser does not recognise is dropped.
 export const previewRebuild = async (entityLinks) => {
   const all = await readCards();
-  const counts = { ...newCounts(all.length), oldLayout: [] };
+  const counts = newCounts(all.length);
   for (const card of all) {
     try {
-      const step = rebuildOne(card, entityLinks);
-      counts[step.result] += 1;
-      if (step.result === 'changed' && !step.html.includes('>Entity Matrix<')) counts.oldLayout.push(card.data.Procedure || card.id);
+      tally(counts, rebuildOne(card, entityLinks).result, card.data.Procedure || card.id);
     } catch {
       counts.failed.push({ name: card.data.Procedure || card.id, reason: 'The card could not be read.' });
     }
@@ -104,7 +109,7 @@ export const runRebuild = async (entityLinks, onProgress = () => {}) => {
         failuresInARow += 1;
       }
     } else if (step) {
-      counts[step.result] += 1;
+      tally(counts, step.result, name);
     }
     counts.done += 1;
     if (counts.done % 10 === 0 || counts.done === counts.total) {
@@ -118,7 +123,7 @@ export const runRebuild = async (entityLinks, onProgress = () => {}) => {
   }
   await logBulk('procedures', 'Regenerate all cards', {
     updated: counts.changed,
-    skipped: counts.same + counts.outOfScope + counts.olderForm + counts.empty,
+    skipped: counts.same + counts.outOfScope + counts.olderForm + counts.empty + counts.noFacilities.length,
     total: counts.total,
   });
   return { ...counts, stopped: false };

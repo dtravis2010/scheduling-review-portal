@@ -2,7 +2,7 @@ import { memo, useMemo, useState } from 'react';
 import { restoreAudit } from '../audit';
 import { confirmDialog, toast } from '../ui/feedback';
 import FieldChange from './FieldChange';
-import { ACTIONS, areaLabel, bulkLines, canRestore, canUndelete, changedFields, restoreQuestion, subjectOf, summarize, timeText } from './historyText';
+import { ACTIONS, areaLabel, bulkLines, canRestore, canUndelete, changedFields, didChange, restoreQuestion, subjectOf, summarize, timeText } from './historyText';
 import { plainError } from './plainError';
 
 const Details = ({ record }) => {
@@ -14,6 +14,7 @@ const Details = ({ record }) => {
       </dl>
     );
   }
+  if (!didChange(record)) return <p>What was saved is the same as before, so there is nothing to put back.</p>;
   if (fields.length === 0) return <p>{hidden ? 'Nothing people read on the card changed.' : 'No further detail was recorded.'}</p>;
   return fields.map((k) => <FieldChange key={k} field={k} record={record} />);
 };

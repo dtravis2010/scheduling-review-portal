@@ -46,6 +46,13 @@ export const fieldLabel = (k) => FIELD_LABELS[k] || k;
 
 const plainLabel = (r) => String(r.label || r.docId || '').replace(/ \(approve for publish\)$/, '');
 
+// "CT HEAD_SCH" -> "the scheduling card for CT HEAD". Other text is unchanged.
+const cardPhrase = (v) => String(v ?? '')
+  .replace(/^(.+)_SCH$/, 'the scheduling card for $1')
+  .replace(/^(.+)_CR$/, 'the clinical review card for $1');
+
+const sentenceCard = (v) => cardPhrase(v).replace(/^the (?=(scheduling|clinical review) card for )/, 'The ');
+
 // { name, card }: "CT HEAD" + "Scheduling card", or "Allen (THA)" + "".
 export const subjectOf = (r) => {
   const label = plainLabel(r);
@@ -61,7 +68,7 @@ export const subjectOf = (r) => {
 const bulkTitle = (r) => {
   if (r.label === 'Regenerate all cards') return 'Rebuilt every card';
   if (/^Batch JSON upload/.test(r.label || '')) return 'Uploaded a file of cards';
-  return r.label || 'Changed many cards';
+  return cardPhrase(r.label) || 'Changed many cards';
 };
 const BULK_LABELS = {
   updated: 'Cards changed', skipped: 'Cards left as they were', total: 'Cards checked',
@@ -70,8 +77,9 @@ const BULK_LABELS = {
 export const bulkLines = (r) => Object.entries(r.after || {}).map(([k, v]) => ({
   label: BULK_LABELS[k] || k.replace(/([A-Z])/g, ' $1').toLowerCase().replace(/^./, (c) => c.toUpperCase()).trim(),
   // Comments cleared by an upload are listed by card so none is lost.
-  text: Array.isArray(v) ? v.map((x) => (x && typeof x === 'object' ? Object.values(x).map(scalarText).join(': ') : scalarText(x))).join('\n') || 'None' : scalarText(v),
+  text: Array.isArray(v) ? v.map((x) => (x && typeof x === 'object' ? Object.entries(x).map(([key, y]) => (key === 'procedure' ? bulkText(y) : scalarText(y))).join(': ') : bulkText(x))).join('\n') || 'None' : bulkText(v),
 }));
+function bulkText(v) { return sentenceCard(scalarText(v)); }
 
 // The labels and record ids one exam's changes are filed under: its two cards
 // (text and review) and their approvals. Exact, so "CT HEAD" does not also
@@ -134,6 +142,7 @@ export const valueText = (key, value, coll) => {
     const d = new Date(value);
     return Number.isNaN(d.getTime()) ? String(value) : formatDateTime(d);
   }
+  if (key === 'Procedure' || key === 'procedure') return sentenceCard(value);
   if (typeof value === 'string') return CONTENT_FIELDS.has(key) ? htmlToText(value) : value;
   if (Array.isArray(value)) {
     return value.map((item) => (item && typeof item === 'object'
@@ -172,7 +181,7 @@ export const summarize = (r) => {
   if (r.action === 'bulk') {
     const a = r.after || {};
     if (a.updated !== undefined) return `${a.updated} changed, ${a.skipped ?? 0} left as they were`;
-    if (a.proceduresUploaded !== undefined) return `${a.proceduresUploaded} cards uploaded`;
+    if (a.proceduresUploaded !== undefined) return `${a.proceduresUploaded} ${a.proceduresUploaded === 1 ? 'card' : 'cards'} uploaded`;
     return 'Changed many cards at once';
   }
   const { fields } = changedFields(r);
@@ -235,9 +244,15 @@ export const groupByDay = (records, now = new Date()) => {
 
 // ---- putting things back -----------------------------------------------------
 
+// False for a save that left every value as it was: there is nothing to put back.
+export const didChange = (r) => {
+  if (!r.before || !r.after) return true;
+  const { fields, hidden } = changedFields(r);
+  return fields.length > 0 || hidden;
+};
 const hasBefore = (r) => !!r.before && Object.keys(r.before).length > 0;
 export const canUndelete = (r) => r.action === 'delete' && hasBefore(r);
-export const canRestore = (r) => canUndelete(r) || ((r.action === 'update' || r.action === 'restore') && hasBefore(r));
+export const canRestore = (r) => canUndelete(r) || ((r.action === 'update' || r.action === 'restore') && hasBefore(r) && didChange(r));
 
 const short = (s) => (s.length > 80 || s.includes('\n') ? '' : s);
 

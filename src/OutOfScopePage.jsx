@@ -19,13 +19,17 @@ import './pages/pages.css';
 // look new.
 export default function OutOfScopePage({ oosProcedures, status = 'ready' }) {
   const [find, setFind] = useState('');
-  const [downloaded, setDownloaded] = useState('');
+  // The file just made, and the list it was made from: once the list changes
+  // the message is no longer true of it.
+  const [downloaded, setDownloaded] = useState(null);
+  const listKey = JSON.stringify(oosProcedures || {});
+  if (downloaded && downloaded.listKey !== listKey) setDownloaded(null);
   const total = Object.keys(oosProcedures || {}).length;
   const loading = status === 'loading' || (status === 'ready' && !oosProcedures);
 
   const download = () => {
     try {
-      setDownloaded(downloadOosCard(oosProcedures));
+      setDownloaded({ file: downloadOosCard(oosProcedures), listKey });
     } catch (e) {
       console.error('Out of scope download failed:', e);
       toast('The file could not be made. Reload the page and try again.', { tone: 'problem' });
@@ -55,7 +59,7 @@ export default function OutOfScopePage({ oosProcedures, status = 'ready' }) {
             <div>
               <button type="button" className="ui-btn" onClick={download} disabled={total === 0}>Download the out of scope card</button>
             </div>
-            <p role="status" className="pages-live">{downloaded && `Downloaded ${downloaded}.`}</p>
+            <p role="status" className="pages-live">{downloaded && `Downloaded ${downloaded.file}.`}</p>
           </section>
         </>
       )}
