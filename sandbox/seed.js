@@ -52,6 +52,12 @@ const MODALITY_SHORT = { 1: 'CT', 2: 'MRI', 3: 'GI / Fluoro', 4: 'Vascular Ultra
 // These two keep the old layout exactly as it is in the files.
 const OLD_LAYOUT = new Set(['BONE SCAN (NM)', 'PACEMAKER CARD EXAMPLES']);
 
+// The old-layout cards are copied from the repository's data files as they
+// are, so take any email address out of their text.
+const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
+const withoutAddresses = (row) =>
+  Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v === 'string' ? v.replace(EMAIL, 'name@example.org') : v]));
+
 const flip = (answer) => (answer === 'YES' ? 'NO' : 'YES');
 
 // The answer for exam i at facility j. Fixed arithmetic, no randomness.
@@ -170,7 +176,7 @@ export const seedSandbox = (Timestamp) => {
   [...exams.keys()].sort().forEach((name, i) => {
     if (OLD_LAYOUT.has(name)) {
       for (const row of fileRows) {
-        if (row.Procedure === `${name}_SCH` || row.Procedure === `${name}_CR`) procedures[toDocId(row.Procedure)] = { ...row };
+        if (row.Procedure === `${name}_SCH` || row.Procedure === `${name}_CR`) procedures[toDocId(row.Procedure)] = withoutAddresses(row);
       }
       return;
     }

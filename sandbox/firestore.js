@@ -11,7 +11,7 @@
 
 import { seedSandbox } from './seed.js';
 
-const STORAGE_KEY = 'srp-sandbox-db-v2';
+const STORAGE_KEY = 'srp-sandbox-db-v3';
 
 // ---- values -----------------------------------------------------------------
 

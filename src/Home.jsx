@@ -91,11 +91,16 @@ const useHashRoute = () => {
   useEffect(() => {
     let shown = window.location.hash; // the address the page on screen belongs to
     let asking = false;
-    const onChange = async () => {
+    const onChange = async (e) => {
       if (hasNavGuard() && pageKeyOf(window.location.hash) !== pageKeyOf(shown)) {
         // A second move while the question is open: its answer settles both.
         if (asking) return;
         asking = true;
+        // Where this move came from. `shown` is not always that: a page can
+        // refuse a move between its own sections and put its address back
+        // without an event (Edit exams does), after this listener has already
+        // taken note of the refused address.
+        const from = hashOfUrl(e?.oldURL) ?? shown;
         let leave = true;
         try {
           leave = await canLeave();
@@ -104,7 +109,8 @@ const useHashRoute = () => {
         }
         if (!leave) {
           // replaceState fires no hashchange, so this does not come back here.
-          window.history.replaceState(null, '', shown || window.location.pathname + window.location.search);
+          window.history.replaceState(null, '', from || window.location.pathname + window.location.search);
+          shown = from;
           return;
         }
       }
@@ -152,6 +158,16 @@ const pageOf = (hash) => {
 };
 
 // The same, counting each editing-preview page as its own page.
+// The "#..." part of a full address, or null when there is no address to read.
+const hashOfUrl = (url) => {
+  if (!url) return null;
+  try {
+    return new URL(url).hash;
+  } catch {
+    return null;
+  }
+};
+
 const pageKeyOf = (hash) => {
   const editing = editingRouteOf(hash);
   return editing ? `editing-${editing.name}` : pageOf(hash);

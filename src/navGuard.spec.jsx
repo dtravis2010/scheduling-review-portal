@@ -73,6 +73,28 @@ describe('leaving a page with unsaved work', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'CT MAKO Knee/Hip Protocol' })).toBeInTheDocument();
   });
 
+  it('puts back the address the move came from, after the page refused a move between its own sections', async () => {
+    await home('#find');
+    const guard = vi.fn().mockResolvedValue(false);
+    stop = setNavGuard(guard);
+
+    // The page refuses a move inside itself and puts its address back with no
+    // event. Home's listener has already seen the refused address by then.
+    await go('#find/ct-mako');
+    window.history.replaceState(null, '', '/#find');
+
+    await act(async () => {
+      const oldURL = window.location.href;
+      window.history.replaceState(null, '', '/#help');
+      window.dispatchEvent(new HashChangeEvent('hashchange', { oldURL, newURL: window.location.href }));
+      await Promise.resolve();
+    });
+
+    expect(guard).toHaveBeenCalledTimes(1);
+    expect(onHelp()).not.toBeInTheDocument();
+    expect(window.location.hash).toBe('#find');
+  });
+
   it('a guard that fails never traps anyone on the page', async () => {
     await home('#help');
     stop = setNavGuard(vi.fn().mockRejectedValue(new Error('guard failed')));
