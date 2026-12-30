@@ -142,6 +142,34 @@ describe('History', () => {
     expect(screen.getAllByRole('button', { expanded: false })).toHaveLength(60);
   });
 
+  it('offers nothing to put back when a save changed nothing', async () => {
+    mocks.records = [{ ...mocks.records[0], before: { Procedure: 'SAME' }, after: { Procedure: 'SAME' } }];
+    show(<HistoryPage />);
+    await userEvent.click(screen.getByRole('button', { expanded: false }));
+    expect(screen.getByText('Saved with no change to the wording')).toBeInTheDocument();
+    expect(screen.getByText(/nothing to put back/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Put back the earlier version' })).toBeNull();
+  });
+
+  it('names cards plainly in an uploaded file and leaves comments as typed', async () => {
+    mocks.records = [{
+      id: 'up', coll: 'procedures', docId: 'x', label: 'Batch JSON upload (2 procedures)', action: 'bulk', before: null,
+      after: { proceduresUploaded: 2, reviewsCleared: 2, clearedComments: [{ procedure: 'CT SINUSES_SCH', comment: 'see CT HEAD_SCH' }, { procedure: 'CT HEAD_CR', comment: 'ok' }] },
+    }];
+    show(<HistoryPage />);
+    await userEvent.click(screen.getByRole('button', { expanded: false }));
+    const panel = document.getElementById('hist-up');
+    expect(panel).toHaveTextContent('The scheduling card for CT SINUSES: see CT HEAD_SCH');
+    expect(panel).toHaveTextContent('The clinical review card for CT HEAD: ok');
+  });
+
+  it('moves the focus to the exam heading on arrival, and to the page heading on the way back', () => {
+    const { rerender } = render(<HistoryPage procedureBase="CT HEAD" />);
+    expect(screen.getByRole('heading', { name: 'History for CT HEAD' })).toHaveFocus();
+    rerender(<HistoryPage />);
+    expect(screen.getByRole('heading', { name: 'History' })).toHaveFocus();
+  });
+
   it('offers to try again when it cannot load', async () => {
     mocks.listenError = new Error('permission-denied');
     show(<HistoryPage />);
@@ -248,11 +276,59 @@ describe('Rebuild every card', () => {
     expect(screen.getByText('1 card marked out of scope, left alone')).toBeInTheDocument();
   });
 
-  it('names cards in an old layout before rebuilding them', async () => {
+  it('leaves cards with no facility list exactly as stored, and names them in the question and the summary', async () => {
     mocks.cards = [card('CT OLD_SCH', '<div>CT OLD</div><p>Call the desk.</p>'), card('CT ONE_SCH', html('CT ONE'))];
     show(<EntityLinksPage entityLinks={links} />);
     await start();
-    expect(await dialog()).toHaveTextContent('1 card in an old layout may lose some wording: CT OLD, scheduling. Check it in History afterwards.');
+    const box = await dialog();
+    const note = '1 card has no facility list and is left as it is: CT OLD, scheduling. Open it and set its facility answers.';
+    expect(box).toHaveTextContent('1 card will change. The other one stays as it is.');
+    expect(box).toHaveTextContent(note);
+    await userEvent.click(within(box).getByRole('button', { name: 'Rebuild 1 card' }));
+    expect(await screen.findByText(note)).toBeInTheDocument();
+    expect(mocks.setDoc.mock.calls.map((c) => c[0])).toEqual(['CT ONE_SCH']);
+    expect(mocks.logEvent.mock.calls.map((c) => c[0].docId)).toEqual(['CT ONE_SCH']);
+    expect(mocks.logBulk).toHaveBeenCalledWith('procedures', 'Regenerate all cards', { updated: 1, skipped: 1, total: 2 });
+  });
+
+  it('has nothing to ask when only cards with no facility list are left, and still names them', async () => {
+    mocks.cards = ['A', 'B', 'C', 'D', 'E', 'F'].map((n) => card(`CT ${n}_SCH`, `<div>CT ${n}</div>`));
+    show(<EntityLinksPage entityLinks={links} />);
+    await start();
+    expect(await screen.findByText(/^6 cards have no facility list and are left as they are: .*CT E, scheduling; and 1 more\. Open each one/)).toBeInTheDocument();
+    expect(screen.getByText('CT F, scheduling')).toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(mocks.setDoc).not.toHaveBeenCalled();
+  });
+
+  it('keeps an empty STAT, ASAP or Special needs box empty', async () => {
+    const some = { stat: [], specialNeeds: [] };
+    mocks.cards = [card('CT SAME_SCH', html('CT SAME', some, links))];
+    const { unmount } = show(<EntityLinksPage entityLinks={links} />);
+    await start();
+    expect(await screen.findByText('1 card already up to date')).toBeInTheDocument();
+    expect(mocks.setDoc).not.toHaveBeenCalled();
+    unmount();
+
+    mocks.cards = [card('CT NEW_SCH', html('CT NEW', some))];
+    show(<EntityLinksPage entityLinks={links} />);
+    await start();
+    await userEvent.click(within(await dialog()).getByRole('button', { name: 'Rebuild 1 card' }));
+    expect(await screen.findByText('Finished.')).toBeInTheDocument();
+    expect(mocks.setDoc.mock.calls[0][1]).toEqual({ Scheduling_x0020_Instructions: html('CT NEW', some, links) });
+  });
+
+  it('clears the problem message of an earlier rebuild when a new one starts', async () => {
+    mocks.cards = [card('CT ONE_SCH', html('CT ONE'))];
+    mocks.setDoc.mockRejectedValueOnce(new Error('no'));
+    show(<EntityLinksPage entityLinks={links} />);
+    await start();
+    await userEvent.click(within(await dialog()).getByRole('button', { name: 'Rebuild 1 card' }));
+    expect(await screen.findByText(/^Rebuild finished with problems/)).toBeInTheDocument();
+    await start();
+    await userEvent.click(within(await dialog()).getByRole('button', { name: 'Rebuild 1 card' }));
+    expect(await screen.findByText('Rebuild finished: 1 card changed.')).toBeInTheDocument();
+    expect(screen.queryByText(/^Rebuild finished with problems/)).toBeNull();
   });
 
   it('leaves a clinical review card in the older form alone and does not call it empty', async () => {
@@ -268,7 +344,7 @@ describe('Rebuild every card', () => {
     show(<EntityLinksPage entityLinks={links} />);
     await start();
     await userEvent.click(within(await dialog()).getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Rebuild every card' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Rebuild every card' })).toHaveFocus());
     expect(mocks.setDoc).not.toHaveBeenCalled();
     expect(mocks.logBulk).not.toHaveBeenCalled();
   });
@@ -382,6 +458,19 @@ describe('Out of scope list', () => {
     rerender(<OutOfScopePage oosProcedures={{}} status="error" />);
     expect(screen.getByRole('alert')).toHaveTextContent('could not be loaded');
     expect(screen.queryByLabelText('Exam name')).toBeNull();
+  });
+
+  it('drops the downloaded message once the list changes', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:x');
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const { rerender } = render(<OutOfScopePage oosProcedures={oos} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Download the out of scope card' }));
+    expect(screen.getByText(/^Downloaded Update_OOS/)).toBeInTheDocument();
+    rerender(<OutOfScopePage oosProcedures={{ ...oos }} />);
+    expect(screen.getByText(/^Downloaded Update_OOS/)).toBeInTheDocument();
+    rerender(<OutOfScopePage oosProcedures={{ 'PET CT': oos['PET CT'] }} />);
+    expect(screen.queryByText(/^Downloaded/)).toBeNull();
   });
 
   it('the SharePoint file keeps its shape', () => {

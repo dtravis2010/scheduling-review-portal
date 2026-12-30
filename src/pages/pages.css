@@ -7,8 +7,9 @@
 .pages-intro { max-width: 46rem; }
 .pages-h2 { font-size: var(--text-2xl); font-weight: 700; line-height: var(--line-tight); margin-bottom: var(--space-2); color: var(--color-text); }
 .pages-h3 { font-size: var(--text-lg); font-weight: 700; line-height: var(--line-tight); margin-bottom: var(--space-2); color: var(--color-text); }
-.pages-h3:focus { outline: none; }
-.pages-h3:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.history-exam-head { font-size: var(--text-md); font-weight: 700; }
+.pages-h2:focus, .pages-h3:focus, .history-exam-head:focus { outline: none; }
+.pages-h2:focus-visible, .pages-h3:focus-visible, .history-exam-head:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
 .pages-h4 { font-size: var(--text-sm); font-weight: 700; color: var(--color-text); }
 
 .pages-stack { display: flex; flex-direction: column; gap: var(--space-3); }
@@ -108,6 +109,8 @@
   .oos-row .pages-row-name { grid-column: 1 / -1; }
   .oos-row-type { flex-wrap: wrap; }
   .oos-row-type .ui-select { flex: 1 1 9rem; }
+  .facility-link { flex-wrap: wrap; }
+  .facility-link .ui-input { flex: 1 1 100%; }
   .pages-align-field { margin-top: 0; }
   .pages-type-field, .pages-grow { flex: 1 1 100%; }
   .pages-form-row > .ui-btn { width: 100%; }
