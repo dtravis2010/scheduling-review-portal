@@ -245,6 +245,8 @@
   .ep-status { flex: 1 1 100%; }
   .ep-status button { flex: 1; padding: 0 var(--space-1); }
   .ep-results-actions { margin-left: 0; }
+  /* The bar that stays in view is one row taller here. */
+  .ep-list-item, .ep-list-item :is(a, button, input, select, textarea, summary) { scroll-margin-top: 11.5rem; }
 }
 /* Short windows (a phone on its side, 200% zoom): a bar that stays put would
    cover most of the list. */
