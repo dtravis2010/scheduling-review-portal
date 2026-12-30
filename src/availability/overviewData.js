@@ -1,7 +1,7 @@
 // src/availability/overviewData.js: turns the stored cards into the rows of
 // "Where exams are offered". Pure (no DOM, no React), so it runs under
 // node:test; reading a card's HTML is passed in (see readCards.js).
-import { matrixMismatches } from '../reviewHelpers.js';
+import { matrixMismatches } from '../matrixMismatches.js';
 import { MODALITY_NAME } from '../modalities.js';
 
 export const PAGES = {
