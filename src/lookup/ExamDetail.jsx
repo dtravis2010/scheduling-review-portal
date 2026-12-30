@@ -6,7 +6,7 @@ import './detail.css';
 const STATUS_TEXT = {
   yes: 'Offered',
   limited: 'Limited',
-  transfer: 'Entity schedules it (transfer the call)',
+  transfer: 'The facility schedules it (transfer the call)',
   no: 'Not offered',
   unknown: 'Not listed',
 };
@@ -15,12 +15,12 @@ const GROUP_ORDER = ['limited', 'transfer', 'no', 'unknown', 'yes'];
 const GROUP_LABEL = {
   yes: 'Offered at',
   limited: 'Limited at',
-  transfer: 'Entity schedules at',
+  transfer: 'The facility schedules it at',
   no: 'Not offered at',
   unknown: 'Not listed for',
 };
 
-// Shown on out-of-scope exams (the entities schedule them themselves).
+// Shown on out-of-scope exams (the facilities schedule them themselves).
 const OUT_OF_SCOPE_TEXT = 'We don’t schedule this exam. Transfer to the entity schedulers.';
 
 // An exam that is both an exam card and on the out-of-scope list.
@@ -35,6 +35,10 @@ const aboutOf = (exam) => (Array.isArray(exam.about) ? exam.about : [exam.about]
 
 // A card whose visit-type table has a CPT code in the code column.
 const SHIFTED_COLUMNS_TEXT = 'Visit type columns look shifted on this card; check with a supervisor.';
+
+// A card with no facility table: an older layout, or one nobody has filled in.
+const NOT_SET_TEXT = 'This exam’s card does not list its facilities in a form this page can read. Check with a supervisor before booking.';
+const NOT_SET_HEADLINE = 'Where it’s offered has not been set on this card.';
 
 // A card with no scheduling instructions at all.
 const NO_SCHEDULING_TEXT = 'No scheduling instructions on this card yet.';
@@ -52,7 +56,7 @@ const TIP_SHEETS_HEADING = /^Pertinent tip sheets$/i;
 const OPEN_TABLE_MAX = 6;
 
 const OFFERED = new Set(['yes', 'limited']);
-const CR_TEXT = { yes: 'Offered', no: 'Not offered', transfer: 'Transfer (the entity schedules it)' };
+const CR_TEXT = { yes: 'Offered', no: 'Not offered', transfer: 'Transfer (the facility schedules it)' };
 
 // Where the Clinical Review card's Performs answer differs from the Scheduling
 // card's (which is what the page and the bot use), and the difference matters
@@ -82,7 +86,7 @@ const CrConflict = ({ availability, facilityName }) => {
 };
 
 // Where an exam is offered, exceptions first. Facilities that share the same
-// answer and notes are grouped, so 18 "entity schedules" rows read as one line.
+// answer and notes are grouped, so 18 "facility schedules it" rows read as one line.
 // Offered facilities are listed only when they carry a note.
 //   { total, offered, headline, groups: [{ availability, label, names, note, crNote, noteUrl }] }
 const summarizeAvailability = (exam, facilities) => {
@@ -123,13 +127,14 @@ const summarizeAvailability = (exam, facilities) => {
 
   const notes = noted === 1 ? ' (1 has a note)' : noted > 1 ? ` (${noted} have notes)` : '';
   let headline;
+  if (exam.facilitiesNotSet) return { total, offered: 0, transfer: 0, notSet: true, headline: NOT_SET_HEADLINE, groups: [] };
   if (total === 0) headline = 'No facilities listed.';
   else if (yes.length === total) headline = `Offered at all ${total} facilities${notes}.`;
   else if (offered === total) headline = `Offered at all ${total} facilities, with limits at some.`;
   else if (offered === 0 && transfer === total) {
     headline = 'We don’t schedule this exam. Transfer the call to the entity schedulers.';
   } else if (offered === 0 && transfer > 0) {
-    headline = `We don’t schedule this exam. Transfer the call where the entity schedules it (${transfer} of ${total} facilities).`;
+    headline = `We don’t schedule this exam. Transfer the call where the facility schedules it (${transfer} of ${total} facilities).`;
   } else if (offered === 0) headline = `Not offered at any of the ${total} facilities.`;
   else if (few) {
     headline = yes.length
@@ -203,6 +208,7 @@ const guidanceText = ({ exam, facilities, facilityId, parent, protocols, summary
   if (exam.outOfScope) out.push(OUT_OF_SCOPE_TEXT);
   if (exam.scopeConflict) out.push(`NOTE: ${scopeConflictText(exam)}`);
   if (exam.columnsShifted) out.push(`NOTE: ${SHIFTED_COLUMNS_TEXT}`);
+  if (exam.facilitiesNotSet) out.push(`NOTE: ${NOT_SET_TEXT}`);
   if (exam.needsReview) out.push('NOTE: This guidance is marked as needing review. Double-check before booking.');
   if (parent) out.push(`Special protocol, ordered as ${parent.name}. It has its own rules; check availability before booking.`);
   if (protocols.length) out.push(`Has a special protocol with different rules: ${protocols.map((p) => p.name).join(', ')}.`);
@@ -380,7 +386,7 @@ const orderNamesNote = (exam, parent) => {
   return 'How it appears on the order. Searching order names doesn’t find a special protocol; search its own name.';
 };
 
-const ExamDetail = ({ exam, exams, facilities, facilityId, onOpenExam, footer = null }) => {
+const ExamDetail = ({ exam, exams, facilities, facilityId, onOpenExam, actions = null, footer = null }) => {
   const parent = exam.kind === 'protocol' ? exams.find((e) => e.id === exam.parentId) : null;
   const protocols = protocolsFor(exams, exam.id);
   const selectedAvailability = facilityId ? availabilityAt(exam, facilityId) : null;
@@ -457,6 +463,7 @@ const ExamDetail = ({ exam, exams, facilities, facilityId, onOpenExam, footer = 
             </span>
           </div>
         </div>
+        {actions}
       </div>
 
       {selectedAvailability && (
@@ -541,6 +548,14 @@ const ExamDetail = ({ exam, exams, facilities, facilityId, onOpenExam, footer = 
         <div className="callout callout--review" role="note">
           <p>
             <strong>{SHIFTED_COLUMNS_TEXT}</strong>
+          </p>
+        </div>
+      )}
+
+      {exam.facilitiesNotSet && (
+        <div className="callout callout--review" role="note">
+          <p>
+            <strong>{NOT_SET_TEXT}</strong>
           </p>
         </div>
       )}

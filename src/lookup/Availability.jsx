@@ -43,9 +43,10 @@ export const NoteMore = ({ note, url }) => {
 // transfer, not offered, and offered with a note), grouped by note. `summary`
 // comes from summarizeAvailability in ExamDetail.jsx.
 export const AvailabilitySummary = ({ summary }) => {
-  const { total, offered, transfer = 0, headline, groups } = summary;
+  const { total, offered, transfer = 0, notSet = false, headline, groups } = summary;
   let tone = 'limited';
-  if (offered === total) tone = 'yes';
+  if (notSet) tone = 'limited';
+  else if (offered === total) tone = 'yes';
   else if (offered === 0) tone = transfer > 0 ? 'transfer' : 'no';
   return (
     <div className={`avail-summary avail-summary--${tone}`}>

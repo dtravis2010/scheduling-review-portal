@@ -1,0 +1,196 @@
+/* card.css — one exam card on the Edit / Review page (src/review/ProcedureCard.jsx).
+ * Classes are prefixed xc- ("exam card"). Colours and sizes come from tokens.css. */
+
+/* overflow, transform and filter would each stop the action bar and the live
+   preview from sticking to the window, and trap the More menu inside the card. */
+.procedure-card.xc,
+.procedure-card.xc:hover {
+  padding: var(--space-4);
+  overflow: visible;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  transform: none;
+  animation: none;
+  backdrop-filter: none;
+}
+.xc p { margin: 0; }
+.xc .ui-banner { margin-top: var(--space-3); }
+
+/* ---- the row ---- */
+.xc-head { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-4); align-items: flex-start; justify-content: space-between; }
+.xc-about { flex: 1 1 24rem; min-width: 0; }
+.xc-title { margin: 0; font-size: var(--text-lg); line-height: var(--line-tight); }
+.xc-toggle {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  width: 100%;
+  min-height: var(--control-height);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.xc-toggle:hover { color: var(--color-link); text-decoration: underline; }
+.xc-toggle[aria-disabled='true'] { cursor: default; }
+.xc-chevron {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin: 0 var(--space-1);
+  border-right: 2px solid var(--color-link);
+  border-bottom: 2px solid var(--color-link);
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+}
+.xc-toggle[aria-expanded='true'] .xc-chevron { transform: rotate(45deg); }
+.xc-toggle[aria-disabled='true'] .xc-chevron { opacity: 0.4; }
+.xc-summary, .xc-chips { padding-left: 1.75rem; }
+.xc-summary { font-size: var(--text-md); color: var(--color-text); }
+.xc-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.xc-chips .ui-chip { white-space: normal; }
+
+.xc-actions, .xc-row { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+.xc-done {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: var(--control-height);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+.xc-done input { width: 1.25rem; height: 1.25rem; accent-color: var(--th-blue); cursor: pointer; }
+
+/* ---- More menu ---- */
+.xc-menu { position: relative; }
+.xc-menu-list {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  right: 0;
+  z-index: calc(var(--z-sticky) + 1);
+  min-width: 16rem;
+  max-width: calc(100vw - 2rem);
+  padding: var(--space-1);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-md);
+}
+.xc-menu-item {
+  display: block;
+  width: 100%;
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.xc-menu-item:hover, .xc-menu-item:focus { background: var(--color-info-bg); }
+.xc-menu-item--danger { color: var(--color-problem-text); font-weight: 700; }
+.xc-menu-item--danger:not(:first-child) { margin-top: var(--space-2); box-shadow: 0 -1px 0 var(--color-border); }
+.xc-menu-item--danger:hover, .xc-menu-item--danger:focus { background: var(--color-problem-bg); }
+
+/* ---- open card ---- */
+.xc-view { display: grid; gap: var(--space-4); margin-top: var(--space-4); }
+.xc-stored.html-content {
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-3);
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+/* A card's tables need this much room; its own frame would cut them off, so on
+   narrow screens the card scrolls sideways inside its box. */
+.xc-stored > * { min-width: 40rem; }
+.xc-empty { color: var(--color-text-muted); }
+.xc-comment { display: grid; gap: var(--space-3); align-content: start; }
+.xc-conflict { flex-direction: column; overflow-wrap: anywhere; }
+.xc-state { font-size: var(--text-sm); font-weight: 700; color: var(--color-ok-text); }
+.xc-disagree { flex-direction: column; gap: var(--space-1); }
+.xc-disagree ul { margin: 0; padding-left: var(--space-5); }
+.xc-approve {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 36rem;
+  margin-top: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--color-info-border);
+  border-radius: var(--radius-md);
+  background: var(--color-info-bg);
+}
+@media (min-width: 1100px) {
+  .xc-view { grid-template-columns: minmax(0, 1fr) 20rem; align-items: start; }
+  .xc-comment { position: sticky; top: calc(var(--editor-sticky-top, 0px) + var(--space-4)); }
+}
+
+/* ---- editor ---- */
+.xc-editor { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
+.xc-editor > .ui-hint { margin-top: var(--space-2); }
+.xc-subheading { margin: 0; color: var(--color-text); font-size: var(--text-lg); scroll-margin-top: var(--space-5); }
+.xc-old { margin-top: var(--space-3); }
+.xc-old summary { cursor: pointer; font-weight: 600; min-height: 1.75rem; }
+.xc-lines { white-space: pre-line; }
+.xc-editor-cols { margin-top: var(--space-4); }
+.xc-editor-form { min-width: 0; }
+.xc-live-preview { display: grid; gap: var(--space-2); min-width: 0; }
+.xc-editor-cols--wide { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+.xc-editor-cols--wide .xc-live-preview {
+  position: sticky;
+  top: calc(var(--editor-sticky-top, 0px) + var(--space-4));
+  max-height: calc(100vh - 8rem);
+  overflow: auto;
+}
+/* Shrunk so a whole card fits beside the editor. */
+.xc-editor-cols--wide .xc-stored > * { zoom: 0.62; }
+
+.xc-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--z-sticky);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  justify-content: space-between;
+  margin: var(--space-4) calc(-1 * var(--space-4)) calc(-1 * var(--space-4));
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--color-border-strong);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-md);
+}
+.xc-bar-state { flex: 1 1 12rem; font-size: var(--text-sm); font-weight: 700; }
+.xc-bar-state > * + *:not(:empty) { margin-left: var(--space-2); }
+.xc-unsaved { color: var(--color-attention-text); }
+.xc-bar-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.xc-bar-actions [aria-pressed='true'] { background: var(--color-info-bg); border-color: var(--th-soft-blue); }
+
+/* Messages sit above the action bar, not on its buttons. */
+body:has(.xc-bar) .ui-toast-region { bottom: 6rem; }
+
+@media (max-width: 640px) {
+  .xc-about { flex-basis: 100%; }
+  .xc-actions { width: 100%; }
+  .xc-done { margin-right: auto; }
+  .xc-bar-actions { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  body:has(.xc-bar) .ui-toast-region { bottom: 10rem; }
+}

@@ -383,6 +383,12 @@ describe('per-facility notes from the cards', () => {
     expect(ex.tipSheets.length).toBeGreaterThan(0);
   });
 
+  test('an exam carries its stored card names as they are; an out-of-scope one has none', () => {
+    const ex = cardsToExams({ procedures: renamed('CT EXT LOWER', 'CT EXT/LOWER'), oosProcedures: {} })[0];
+    expect(ex.cards).toEqual({ SCH: 'CT EXT/LOWER', CR: 'CT EXT/LOWER' });
+    expect(byName('ANAL ULTRASOUND')).not.toHaveProperty('cards');
+  });
+
   test('every facility carries crNote and noteUrl (empty when none), out-of-scope too', () => {
     for (const e of exams) {
       for (const f of e.facilities) {

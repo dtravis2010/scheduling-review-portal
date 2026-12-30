@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-  deleteConfirmText, matchesPublishFilter, matrixMismatches, mismatchSummary, plainError,
+  deleteConfirmText, discardConfirmText, matchesPublishFilter, matrixMismatches, mismatchLines, plainError,
   sameEditorState, saveConfirmText,
 } from './reviewHelpers';
 
@@ -24,7 +24,11 @@ describe('SCH vs CR disagreement', () => {
       { entity: 'TH SW', sch: 'YES', cr: 'NO' },
       { entity: 'THC', sch: 'NO', cr: 'OOS' },
     ]);
-    expect(mismatchSummary(out)).toBe('TH SW: Scheduling YES, Clinical Review NO\nTHC: Scheduling NO, Clinical Review OOS');
+    expect(mismatchLines(out)).toEqual([
+      'TH SW: Scheduling says Offered, Clinical review says Not offered',
+      'Cleburne (THC): Scheduling says Not offered, Clinical review says Out of scope',
+    ]);
+    expect(mismatchLines(undefined)).toEqual([]);
   });
 
   test('no disagreement, or missing matrices', () => {
@@ -60,45 +64,77 @@ describe('publish-state filter', () => {
 });
 
 describe('save confirmation', () => {
-  test('nothing beyond this unapproved card: no confirm', () => {
-    expect(saveConfirmText({ cardName: 'CT HEAD_SCH' })).toBeNull();
+  const ask = (a) => saveConfirmText({ examName: 'CT HEAD', page: 'SCH', ...a });
+
+  test('nothing beyond this unapproved card: no question, even with changes to list', () => {
+    expect(ask({})).toBeNull();
+    expect(ask({ changes: [{ label: 'STAT', before: '', after: 'x' }] })).toBeNull();
   });
 
-  test('approved card: says the approval is voided', () => {
-    const text = saveConfirmText({
-      cardName: 'CT HEAD_SCH',
-      thisApproval: { approvedBy: 'Elizabeth Flores', approvedAt: '2026-12-01T15:00:00Z' },
-    });
-    expect(text).toContain('CT HEAD_SCH was approved for publish by Elizabeth Flores on 12/1/2026');
-    expect(text).toContain('voids that approval');
+  test('approved card: says who approved it and that the approval ends', () => {
+    const q = ask({ thisApproval: { approvedBy: 'Elizabeth Flores', approvedAt: '2026-12-01T15:00:00Z' } });
+    expect(q.title).toBe('Save the scheduling card for CT HEAD?');
+    expect(q.details).toHaveLength(1);
+    expect(q.details[0]).toContain('approved to send by Elizabeth Flores on 12/1/2026');
+    expect(q.details[0]).toContain('approval will no longer apply');
+    expect(q).toMatchObject({ confirmLabel: 'Save card', tone: 'default' });
   });
 
-  test('Performs change reaching an approved sibling names the entities and the approval', () => {
-    const text = saveConfirmText({
-      cardName: 'CT HEAD_SCH', siblingName: 'CT HEAD_CR', siblingPage: 'CR',
-      siblingUpdated: ['THA', 'THSW'],
-      siblingApproval: { approvedBy: 'Priscilla Adjamine' },
-    });
-    expect(text).toContain('YES / NO / OOS for THA, THSW on the Clinical Review card (CT HEAD_CR)');
-    expect(text).toContain('CT HEAD_CR was approved by Priscilla Adjamine; that approval will be voided.');
+  test('an answer copied to an approved matching card names the facilities and the approval', () => {
+    const q = ask({ siblingUpdated: ['THA', 'THB'], siblingApproval: { approvedBy: 'Priscilla Adjamine' } });
+    expect(q.details).toEqual([
+      'The same answer is copied to the clinical review card for Allen (THA), THB.',
+      'The clinical review card was approved to send by Priscilla Adjamine. That approval will no longer apply.',
+    ]);
+    expect(q.confirmLabel).toBe('Save both cards');
   });
 
-  test('sibling approval is only mentioned when the sibling is touched', () => {
-    const text = saveConfirmText({
-      cardName: 'CT HEAD_SCH', siblingName: 'CT HEAD_CR', siblingApproval: { approvedBy: 'Jenna' },
-      storedChanged: true,
-    });
-    expect(text).toContain('Someone else saved CT HEAD_SCH');
-    expect(text).not.toContain('Jenna');
+  test("the matching card's approval is only mentioned when that card is touched", () => {
+    const q = ask({ siblingApproval: { approvedBy: 'Jenna' }, storedChanged: true });
+    expect(q.details).toEqual([expect.stringContaining('Someone else saved this card')]);
+    expect(q).toMatchObject({ confirmLabel: 'Replace their version', tone: 'danger' });
   });
 
   test('out of scope lists both effects', () => {
-    const text = saveConfirmText({
-      cardName: 'CT HEAD_CR', siblingName: 'CT HEAD_SCH', siblingPage: 'SCH',
-      oosOverwritesSibling: true, oosMarksDone: true,
-    });
-    expect(text).toContain('Out of scope is also set on the Scheduling card (CT HEAD_SCH).');
-    expect(text).toContain('Both cards will be marked "Review done".');
+    const q = ask({ page: 'CR', oosOverwritesSibling: true, oosMarksDone: true });
+    expect(q.title).toBe('Save the clinical review card for CT HEAD?');
+    expect(q.details).toEqual([
+      'The scheduling card also becomes out of scope for every facility.',
+      'Both cards will be marked Review done.',
+    ]);
+    expect(q.tone).toBe('danger');
+  });
+
+  test('a different out-of-scope reason on the matching card is quoted, or just mentioned when blank', () => {
+    expect(ask({ oosOverwritesSibling: true, oosReasonReplaced: 'Old' }).details[0]).toContain('already out of scope with a different reason ("Old")');
+    expect(ask({ oosOverwritesSibling: true, oosReasonReplaced: '' }).details[0]).toContain('with a different reason. It will get');
+  });
+
+  test('the edits follow the consequences, shortened and capped', () => {
+    const changes = Array.from({ length: 10 }, (_, i) => ({ label: `Field ${i}`, before: '', after: 'y'.repeat(200) }));
+    const { details } = ask({ siblingUpdated: ['THA'], changes });
+    expect(details).toHaveLength(10);
+    expect(details[1]).toBe(`Your change: Field 0, from blank to ${'y'.repeat(77)}…`);
+    expect(details.at(-1)).toBe('…and 2 more changes');
+  });
+
+  test('filled-in facility answers get their own question, with the other consequences in it', () => {
+    const filledIn = { offered: 18, notOffered: 1, outOfScope: 1, wasOutOfScope: false };
+    const plain = ask({ filledIn });
+    expect(plain).toMatchObject({ title: 'Save these facility answers?', confirmLabel: 'Save these answers', cancelLabel: 'Go back and check', details: [] });
+    expect(plain.body).toBe('This card had no facility table, so the editor started every facility as Offered. Saving stores: Offered at 18, Not offered at 1, Out of scope at 1.');
+    expect(ask({ filledIn, storedChanged: true })).toMatchObject({ tone: 'danger', details: [expect.stringContaining('Someone else saved')] });
+  });
+
+  test('answers that are not copied are mentioned, but are no reason to ask', () => {
+    expect(ask({ notCopied: ['THA'] })).toBeNull();
+    expect(ask({ notCopied: ['THA'], storedChanged: true }).details[1]).toContain('Not copied to the clinical review card, which has no facility table: Allen (THA).');
+  });
+
+  test('discard names the card and what is lost', () => {
+    const q = discardConfirmText('CT HEAD', 'CR', [{ label: 'Notes', before: 'a', after: 'b' }]);
+    expect(q).toMatchObject({ title: 'Discard your changes to the clinical review card for CT HEAD?', confirmLabel: 'Discard changes', tone: 'danger' });
+    expect(q.details).toEqual(['Your change: Notes, from a to b']);
   });
 });
 
@@ -109,11 +145,14 @@ describe('plain-language messages', () => {
     expect(plainError(new Error('boom'))).toBe('Something went wrong. Try again; if it keeps happening, tell the portal owner. (Details: boom)');
   });
 
-  test('delete wording: History can restore, SharePoint is not changed', () => {
-    const text = deleteConfirmText('CT HEAD_SCH');
-    expect(text).toContain('Delete CT HEAD_SCH from the portal?');
-    expect(text).toContain('SharePoint list is NOT removed');
-    expect(text).toContain('History');
+  test('delete wording: History can restore, SharePoint and the matching card are kept', () => {
+    const q = deleteConfirmText('CT HEAD', 'SCH', { keepsSibling: true });
+    expect(q).toMatchObject({ title: 'Delete the scheduling card for CT HEAD?', confirmLabel: 'Delete scheduling card', tone: 'danger' });
+    expect(q.body).toContain('History');
+    const text = q.details.join(' ');
+    expect(text).toContain('Kept: the row in the SharePoint list');
+    expect(text).toContain('Kept: the clinical review card');
     expect(text).not.toMatch(/cannot be undone/i);
+    expect(deleteConfirmText('CT HEAD', 'SCH').details.join(' ')).not.toContain('clinical review card');
   });
 });

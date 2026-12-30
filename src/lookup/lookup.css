@@ -1,13 +1,10 @@
-/* Find an exam — lookup homepage. Uses the shared tokens in index.css. */
+/* Find an exam, the Help page, and the panels they share.
+   Colours, sizes and shadows come from src/ui/tokens.css. */
 
 .lookup-page {
-  max-width: 1200px;
+  max-width: var(--page-max);
   margin: 0 auto;
-  padding: 2rem;
-}
-
-.lookup-page--bar {
-  padding-bottom: 0;
+  padding: var(--space-4) var(--space-6) var(--space-6);
 }
 
 .lookup-header {
@@ -21,50 +18,36 @@
 
 /* Compact, so the guidance starts high on short laptop screens. */
 .lookup-header h1 {
-  font-size: 1.5rem;
+  font-size: var(--text-xl);
   line-height: 1.2;
 }
 
 .lookup-subtitle {
-  color: var(--text-muted);
+  color: var(--color-text-muted);
   margin-top: 0.15rem;
-  font-size: 0.9rem;
-}
-
-.lookup-page--tools {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.5rem 1rem;
-}
-
-.lookup-nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1.25rem;
-  align-items: center;
+  font-size: var(--text-sm);
 }
 
 .secondary-link {
-  color: var(--text-muted);
-  font-size: 0.9rem;
+  display: inline-block;
+  padding: var(--space-2) 0;
+  color: var(--color-link);
+  font-size: var(--text-sm);
   text-decoration: underline;
   text-underline-offset: 3px;
-  padding: 0.5rem 0;
 }
 
 .secondary-link:hover {
-  color: var(--text-main);
+  color: var(--th-blue);
 }
 
 .sample-banner {
-  background: rgba(234, 179, 8, 0.12);
-  border: 1px solid rgba(234, 179, 8, 0.45);
-  color: #fde68a;
+  background: var(--color-attention-bg);
+  border: 1px solid var(--color-attention-border);
+  color: var(--color-attention-text);
   border-radius: 0.5rem;
   padding: 0.6rem 0.9rem;
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
   margin-bottom: 1.25rem;
 }
 
@@ -83,9 +66,9 @@
 }
 
 .field label {
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--color-text-muted);
 }
 
 .field-label-row {
@@ -97,7 +80,7 @@
 }
 
 .field-clear {
-  font-size: 0.85rem;
+  font-size: var(--text-xs);
   padding: 0.2rem 0.35rem;
   min-height: 1.75rem;
 }
@@ -129,26 +112,27 @@
 }
 
 .key-hint {
-  font-size: 0.8rem;
-  color: var(--text-muted);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
 }
 
 .key-hint-toggle {
   font-size: inherit;
-  color: var(--text-muted);
+  color: var(--color-text-muted);
 }
 
 .key-hint kbd {
   display: inline-block;
   min-width: 1.3em;
   padding: 0 0.3em;
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-surface);
   border-bottom-width: 2px;
   border-radius: 0.25rem;
   font: inherit;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   text-align: center;
-  color: var(--text-main);
+  color: var(--color-text);
 }
 
 .search-input,
@@ -157,60 +141,42 @@
   min-height: 3rem;
   padding: 0.65rem 0.9rem;
   border-radius: 0.5rem;
-  /* About 3.4:1 against the page, so the boxes are easy to find. */
-  border: 1px solid rgba(148, 163, 184, 0.6);
-  background-color: var(--secondary-bg);
-  color: var(--text-main);
+  border: 1px solid var(--color-border-strong);
+  background-color: var(--color-surface);
+  color: var(--color-text);
   font: inherit;
-  font-size: 1rem;
+  font-size: var(--text-md);
 }
 
 .search-input {
-  font-size: 1.1rem;
+  font-size: var(--text-lg);
 }
 
 .search-input::placeholder {
-  color: #94a3b8;
-}
-
-.search-input:focus-visible,
-.field select:focus-visible,
-.result-item:focus-visible,
-.link-button:focus-visible,
-.chip-button:focus-visible,
-.back-button:focus-visible,
-.secondary-link:focus-visible,
-.matching-details summary:focus-visible,
-.key-hint-toggle:focus-visible,
-.detail-pane:focus-visible {
-  outline: 3px solid #93c5fd;
-  outline-offset: 2px;
+  color: var(--color-text-muted);
 }
 
 .result-count {
   margin: 0.75rem 0 0.75rem;
-  color: var(--text-muted);
-  font-size: 0.95rem;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
 }
 
 .link-button {
   background: none;
   border: none;
   padding: 0;
-  color: #93c5fd;
+  color: var(--color-link);
   font: inherit;
   text-decoration: underline;
   text-underline-offset: 3px;
+  /* A long exam name in a sentence wraps like text, not as a centred block. */
+  text-align: left;
   cursor: pointer;
 }
 
 .link-button:hover {
-  color: #bfdbfe;
-}
-
-/* A long exam name in a sentence wraps like text, not as a centred block. */
-.link-button {
-  text-align: left;
+  color: var(--th-blue);
 }
 
 .lookup-layout {
@@ -235,33 +201,35 @@
   gap: 0.35rem;
   padding: 0.85rem 1rem;
   border-radius: 0.6rem;
-  border: 1px solid var(--border);
-  background: var(--glass-bg);
-  color: var(--text-main);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
   font: inherit;
   cursor: pointer;
 }
 
 .result-item:hover {
-  border-color: rgba(147, 197, 253, 0.5);
+  border-color: var(--th-soft-blue);
 }
 
 .result-item.is-selected {
-  border-color: var(--accent);
-  background: rgba(59, 130, 246, 0.15);
+  border-color: var(--th-blue);
+  background: var(--color-info-bg);
+  /* A bar as well as the tint, so the open exam isn't marked by colour alone. */
+  box-shadow: inset 4px 0 0 var(--th-blue);
 }
 
 /* Heads the exams not offered at the chosen facility. */
 .result-divider {
   margin-top: 0.5rem;
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--color-text-muted);
 }
 
 .result-name {
-  font-weight: 600;
-  font-size: 1.05rem;
+  font-weight: 700;
+  font-size: var(--text-md);
 }
 
 .result-meta {
@@ -272,27 +240,30 @@
 }
 
 .result-why {
-  font-size: 0.85rem;
-  color: var(--text-muted);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
 }
 
 .pill {
   display: inline-block;
   padding: 0.1rem 0.55rem;
   border-radius: 999px;
-  font-size: 0.78rem;
-  background: rgba(148, 163, 184, 0.15);
-  color: #cbd5e1;
+  border: 1px solid var(--color-neutral-border);
+  font-size: var(--text-xs);
+  background: var(--color-neutral-bg);
+  color: var(--color-neutral-text);
 }
 
 .pill--protocol {
-  background: rgba(167, 139, 250, 0.2);
-  color: #ddd6fe;
+  border-color: var(--color-info-border);
+  background: var(--color-info-bg);
+  color: var(--color-info-text);
 }
 
 .pill--review {
-  background: rgba(234, 179, 8, 0.15);
-  color: #fde68a;
+  border-color: var(--color-attention-border);
+  background: var(--color-attention-bg);
+  color: var(--color-attention-text);
 }
 
 .avail {
@@ -300,34 +271,35 @@
   align-items: center;
   gap: 0.3rem;
   padding: 0.1rem 0.55rem;
-  border-radius: 999px;
-  font-size: 0.85rem;
-  font-weight: 600;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-xs);
+  font-weight: 700;
   white-space: nowrap;
 }
 
-.avail--compact {
-  font-size: 0.78rem;
-}
-
 .avail--yes {
-  background: rgba(34, 197, 94, 0.15);
-  color: #86efac;
+  border-color: var(--color-ok-border);
+  background: var(--color-ok-bg);
+  color: var(--color-ok-text);
 }
 
 .avail--limited {
-  background: rgba(234, 179, 8, 0.15);
-  color: #fde68a;
+  border-color: var(--color-attention-border);
+  background: var(--color-attention-bg);
+  color: var(--color-attention-text);
 }
 
 .avail--no {
-  background: rgba(239, 68, 68, 0.15);
-  color: #fca5a5;
+  border-color: var(--color-problem-border);
+  background: var(--color-problem-bg);
+  color: var(--color-problem-text);
 }
 
 .avail--unknown {
-  background: rgba(148, 163, 184, 0.15);
-  color: #cbd5e1;
+  border-color: var(--color-neutral-border);
+  background: var(--color-neutral-bg);
+  color: var(--color-neutral-text);
 }
 
 .hidden-note,
@@ -335,8 +307,8 @@
   margin-top: 0.75rem;
   padding: 1rem;
   border-radius: 0.6rem;
-  border: 1px dashed var(--border);
-  color: var(--text-muted);
+  border: 1px dashed var(--color-border);
+  color: var(--color-text-muted);
 }
 
 .empty-state p + p,
@@ -377,16 +349,16 @@
   min-height: 2.5rem;
   padding: 0.4rem 0.9rem;
   border-radius: 999px;
-  border: 1px solid rgba(147, 197, 253, 0.45);
-  background: rgba(59, 130, 246, 0.12);
-  color: #bfdbfe;
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-surface);
+  color: var(--color-link);
   font: inherit;
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
   cursor: pointer;
 }
 
 .chip-button:hover {
-  background: rgba(59, 130, 246, 0.22);
+  background: var(--color-info-bg);
 }
 
 /* Desktop: the results list scrolls on its own beside the guidance, so a long
@@ -403,9 +375,9 @@
 }
 
 .detail-pane {
-  border: 1px solid var(--border);
+  border: 1px solid var(--color-border);
   border-radius: 0.75rem;
-  background: var(--glass-bg);
+  background: var(--color-surface);
   padding: 1.5rem;
   position: sticky;
   top: 1rem;
@@ -416,12 +388,12 @@
 .back-button {
   display: none;
   min-height: 2.75rem;
-  background: rgba(59, 130, 246, 0.12);
-  border: 1px solid rgba(147, 197, 253, 0.45);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
   border-radius: 0.5rem;
-  color: #bfdbfe;
+  color: var(--color-link);
   font: inherit;
-  font-weight: 600;
+  font-weight: 700;
   padding: 0.5rem 0.9rem;
   margin-bottom: 1rem;
   cursor: pointer;
@@ -435,26 +407,25 @@
 }
 
 .detail-head h2 {
-  font-size: 1.5rem;
+  font-size: var(--text-xl);
   line-height: 1.25;
 }
 
 .facility-answer {
   margin-bottom: 0.75rem;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .callout {
-  border-left: 4px solid var(--accent);
-  background: rgba(59, 130, 246, 0.1);
+  border-left: 4px solid var(--th-soft-blue);
+  background: var(--color-info-bg);
   border-radius: 0.4rem;
   padding: 0.75rem 1rem;
   margin-bottom: 1rem;
 }
 
 .callout--protocol {
-  border-left-color: #a78bfa;
-  background: rgba(167, 139, 250, 0.12);
+  border-left-color: var(--th-blue);
 }
 
 .guidance-grid {
@@ -468,9 +439,9 @@
 }
 
 .guidance-block h3 {
-  font-size: 1rem;
+  font-size: var(--text-lg);
   margin-bottom: 0.5rem;
-  color: #bfdbfe;
+  color: var(--th-blue);
 }
 
 .guidance-block ul {
@@ -483,21 +454,21 @@
 .facility-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.95rem;
+  font-size: var(--text-sm);
 }
 
 .facility-table th,
 .facility-table td {
   text-align: left;
   padding: 0.55rem 0.5rem;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--color-border);
   vertical-align: top;
 }
 
 .facility-table thead th {
-  color: var(--text-muted);
-  font-size: 0.8rem;
-  font-weight: 600;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: 700;
 }
 
 .facility-table tbody th {
@@ -505,19 +476,19 @@
 }
 
 .facility-table tr.is-selected {
-  background: rgba(59, 130, 246, 0.12);
+  background: var(--color-info-bg);
 }
 
 .matching-details {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--color-border);
   padding-top: 1rem;
   margin-bottom: 0.75rem;
 }
 
 .matching-details summary {
   cursor: pointer;
-  font-weight: 600;
-  color: #bfdbfe;
+  font-weight: 700;
+  color: var(--color-link);
   padding: 0.6rem 0;
 }
 
@@ -529,11 +500,11 @@
 }
 
 .matching-grid h4 {
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
 }
 
 .matching-grid p {
-  font-size: 0.85rem;
+  font-size: var(--text-xs);
   margin: 0.2rem 0 0.5rem;
 }
 
@@ -547,48 +518,39 @@
 .chip-list li {
   padding: 0.15rem 0.5rem;
   border-radius: 0.35rem;
-  background: rgba(148, 163, 184, 0.15);
-  font-size: 0.85rem;
+  background: var(--color-neutral-bg);
+  font-size: var(--text-xs);
 }
 
 .chip-list--mono li {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.78rem;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
 }
 
 .muted {
-  color: var(--text-muted);
+  color: var(--color-text-muted);
 }
 
 .reviewed {
-  font-size: 0.85rem;
+  font-size: var(--text-xs);
 }
 
 .notice-panel {
   margin-top: 1rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--color-border);
   border-radius: 0.75rem;
-  background: var(--glass-bg);
+  background: var(--color-surface);
   padding: 1.5rem;
   max-width: 40rem;
 }
 
 .notice-panel h1 {
-  font-size: 1.4rem;
+  font-size: var(--text-xl);
   margin-bottom: 0.75rem;
 }
 
 .notice-panel p + p {
   margin-top: 0.5rem;
-}
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
 }
 
 /* Big screens: use the width, so less of the guidance scrolls in its box. */
@@ -622,7 +584,7 @@
   }
 
   .detail-head h2 {
-    font-size: 1.3rem;
+    font-size: var(--text-xl);
   }
 
   .detail-pane {
@@ -659,12 +621,12 @@
   .find-page--list .lookup-controls {
     position: sticky;
     top: 0;
-    z-index: 2;
-    background: var(--primary-bg);
+    z-index: var(--z-sticky);
+    background: var(--color-page);
     /* Bleed into the page gutter so results don't show at the sides. */
-    margin: 0 -2rem;
-    padding: 0.5rem 2rem;
-    box-shadow: 0 8px 12px -10px rgba(0, 0, 0, 0.8);
+    margin: 0 calc(-1 * var(--space-6));
+    padding: var(--space-2) var(--space-6);
+    box-shadow: var(--shadow-sm);
   }
 
   /* With one exam open, the guidance gets the screen; Back to results returns
@@ -681,8 +643,9 @@
   /* The top result is pre-picked for the desktop guidance pane; on a phone
      nothing is open yet, so don't make it look chosen. */
   .find-page--list .result-item.is-selected {
-    border-color: var(--border);
-    background: var(--glass-bg);
+    border-color: var(--color-border);
+    background: var(--color-surface);
+    box-shadow: none;
   }
 
   /* On small screens show either the list or one exam, not both. */
@@ -708,7 +671,7 @@
   }
 
   .lookup-header h1 {
-    font-size: 1.6rem;
+    font-size: var(--text-xl);
   }
 
   .lookup-controls {
@@ -739,7 +702,7 @@
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 0.25rem 0.5rem;
     padding: 0.5rem 0;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--color-border);
   }
 
   .facility-table th,
@@ -750,7 +713,7 @@
 
   .facility-table td:last-child {
     grid-column: 1 / -1;
-    font-size: 0.85rem;
+    font-size: var(--text-xs);
   }
 }
 
@@ -767,7 +730,7 @@
 
 /* Live data loading / error (live builds). */
 .live-status h1 {
-  font-size: 1.3rem;
+  font-size: var(--text-xl);
 }
 
 .live-status__retry {
@@ -775,18 +738,18 @@
 }
 
 .live-warning {
-  background: rgba(234, 179, 8, 0.12);
-  border: 1px solid rgba(234, 179, 8, 0.45);
-  color: #fde68a;
+  background: var(--color-attention-bg);
+  border: 1px solid var(--color-attention-border);
+  color: var(--color-attention-text);
   border-radius: 0.5rem;
   padding: 0.6rem 0.9rem;
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
 }
 
 /* Live builds: when the exam list was last read, and a way to read it again. */
 .live-data-status {
   margin-top: 0.5rem;
-  font-size: 0.85rem;
+  font-size: var(--text-xs);
 }
 
 .live-data-status .live-warning {
@@ -798,7 +761,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.25rem 0.75rem;
-  color: var(--text-muted);
+  color: var(--color-text-muted);
 }
 
 .live-updated .link-button {
@@ -806,23 +769,49 @@
 }
 
 .link-button:disabled {
-  color: var(--text-muted);
+  color: var(--color-text-muted);
   text-decoration: none;
   cursor: default;
 }
 
 /* A #find/<id> link that matched no exam. */
 .link-missed {
-  background: rgba(234, 179, 8, 0.12);
-  border: 1px solid rgba(234, 179, 8, 0.45);
-  color: #fde68a;
+  background: var(--color-attention-bg);
+  border: 1px solid var(--color-attention-border);
+  color: var(--color-attention-text);
   border-radius: 0.5rem;
   padding: 0.6rem 0.9rem;
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
   margin-bottom: 0.75rem;
 }
 
 /* A result found by forgiving a spelling mistake. */
 .result-why--typo {
   font-style: italic;
+}
+
+.page-loading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+}
+
+.notice-panel h2 {
+  margin-bottom: var(--space-2);
+  font-size: var(--text-lg);
+}
+
+.empty-tips {
+  margin: var(--space-1) 0 0 1.2rem;
+}
+
+/* "Edit this exam", under the exam's name (live builds). */
+.edit-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 700;
 }

@@ -18,6 +18,9 @@ beforeEach(() => {
 const show = (props = {}) => render(<FindExam reviewHref="#review" {...props} />);
 const results = () => within(screen.getByRole('region', { name: 'Results' }));
 const searchBox = () => screen.getByLabelText('Exam name or common wording');
+// Opening an exam moves focus to its guidance a frame later. Wait for that before
+// the next step, or the move can land in the middle of it.
+const guidanceFocused = () => waitFor(() => expect(screen.getByRole('region', { name: 'Exam guidance' })).toHaveFocus());
 
 describe('Find an exam', () => {
   it('puts the open exam in the address without a hashchange, keeping the search', async () => {
@@ -32,6 +35,7 @@ describe('Find an exam', () => {
     expect(onHash).not.toHaveBeenCalled();
     expect(searchBox()).toHaveValue('knee');
 
+    await guidanceFocused();
     // Changing the search goes back to plain #find (the top result shows).
     await user.type(searchBox(), 's');
     expect(window.location.hash).toBe('#find');
@@ -172,6 +176,7 @@ describe('Find an exam', () => {
     await user.type(searchBox(), 'mri');
     const items = results().getAllByRole('button');
     await user.click(items[1]);
+    await guidanceFocused();
     await user.click(screen.getByRole('button', { name: '← Back to results' }));
     expect(items[1]).toHaveFocus();
   });
@@ -193,7 +198,7 @@ describe('Find an exam', () => {
     show();
     await user.type(searchBox(), 'mri knee{Enter}');
     expect(window.location.hash).toBe('#find/mri-knee');
-    await waitFor(() => expect(screen.getByRole('region', { name: 'Exam guidance' })).toHaveFocus());
+    await guidanceFocused();
   });
 
   it('the results list is one Tab stop; arrows, Home and End move in it', async () => {
@@ -222,10 +227,10 @@ describe('Find an exam', () => {
     expect(document.querySelector('.facility-answer')).toHaveTextContent('Offered at: Northgate Medical Center, Lakeside Hospital, Westfield Hospital.');
   });
 
-  it('lists facilities code first, sorted by code', () => {
+  it('lists facilities name first, sorted by name; one without a name shows its code', () => {
     show({ facilities: [{ id: 'THFW', name: 'Fort Worth (THFW)' }, { id: 'THF', name: 'Frisco (THF)' }, { id: 'THB', name: 'THB' }] });
     const options = [...screen.getByLabelText('Facility').options].map((o) => o.textContent);
-    expect(options).toEqual(['All facilities', 'THB', 'THF – Frisco', 'THFW – Fort Worth']);
+    expect(options).toEqual(['All facilities', 'Fort Worth (THFW)', 'Frisco (THF)', 'THB']);
   });
 
   it('the facility Clear button comes after the menu, and Escape in a menu returns to search', async () => {
@@ -293,9 +298,11 @@ describe('Find an exam', () => {
     expect(screen.getByRole('main')).toBeInTheDocument();
   });
 
-  it('shows extra tool links next to Edit / Review tools', () => {
-    show({ extraLinks: [{ href: '#change-review', label: 'Review changes: Scheduling' }] });
-    expect(screen.getByRole('link', { name: 'Review changes: Scheduling' })).toHaveAttribute('href', '#change-review');
-    expect(screen.getByRole('link', { name: 'Edit / Review tools' })).toHaveAttribute('href', '#review');
+  it('suggests what to try when a search finds nothing', async () => {
+    const user = userEvent.setup();
+    show();
+    await user.type(searchBox(), 'zzzz');
+    expect(results().getByText('Things to try:')).toBeInTheDocument();
+    expect(results().getByText(/just the body part/)).toBeInTheDocument();
   });
 });

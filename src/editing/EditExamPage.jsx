@@ -409,7 +409,7 @@ export default function EditExamPage({ examId }) {
           {errors.length > 0 && (
             <div className="edit-banner edit-banner--error" role="alert">
               <p><strong>Fix these before publishing:</strong></p>
-              <ul>{errors.filter((e) => e.field !== 'changeNote').map((e) => <li key={e.field + e.message}>{e.message}</li>)}</ul>
+              <ul>{errors.map((e) => <li key={e.field + e.message}>{e.message}</li>)}</ul>
               <button type="button" className="button-secondary" onClick={backToEdit}>Back to editing</button>
             </div>
           )}

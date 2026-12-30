@@ -1,4 +1,4 @@
-// EditingHub — what "Edit / Review tools" opens: supervisor sign-in and the
+// EditingHub — what "Edit exams" opens: supervisor sign-in and the
 // editing links. Kept off the homepage so lookups stay the main job.
 import { useState } from 'react';
 import { useEditing } from './context';

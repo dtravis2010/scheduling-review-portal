@@ -50,6 +50,16 @@ describe('notices from the cards', () => {
     expect(await copied()).toContain('- No scheduling instructions on this card yet.');
   });
 
+  it('does not claim an exam is offered everywhere when its card has no facility table', async () => {
+    show(rec({ facilitiesNotSet: true, facilities: LIVE_FACILITIES.map((f) => ({ facilityId: f.id, availability: 'unknown', note: '' })) }));
+    expect(screen.getByRole('note')).toHaveTextContent('Check with a supervisor before booking.');
+    expect(screen.getAllByText('Where it’s offered has not been set on this card.').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Offered at all|Not offered at any/)).toBeNull();
+    const text = await copied();
+    expect(text).toContain('NOTE: This exam’s card does not list its facilities');
+    expect(text).not.toMatch(/Offered at all|Not offered at any/);
+  });
+
   it('warns when the visit-type columns look shifted (DI-5)', () => {
     show(rec({ columnsShifted: true }));
     expect(screen.getByRole('note')).toHaveTextContent('Visit type columns look shifted on this card; check with a supervisor.');

@@ -27,7 +27,8 @@ vi.mock('./audit', () => ({
 
 const { default: EditorPanel } = await import('./EditorPanel');
 const { default: EntityLinksPage } = await import('./EntityLinksPage');
-const { default: HistoryPage, PAGE_SIZE } = await import('./HistoryPage');
+const { default: HistoryPage } = await import('./HistoryPage');
+const { PAGE_SIZE } = await import('./pages/historySizes');
 const { parseCard, parseCRCard } = await import('./cardParser');
 const { buildCardHTML } = await import('./cardBuilder');
 const { STANDARD_STAT_BULLETS } = await import('./standardCallouts');
@@ -53,25 +54,25 @@ describe('entity matrix with Entity Links (ER-02)', () => {
 
   it('offers Remove only for codes that are not in Entity Links, and says they are dropped', () => {
     render(<Harness initial={sch()} entityLinks={links} />);
-    expect(screen.queryByRole('button', { name: 'Remove THA from this card' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove Allen (THA) from this card' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Remove THOLD from this card' })).toBeInTheDocument();
-    expect(screen.getByText(/THOLD is not on the Entity Links tab, so it is left off the card/)).toBeInTheDocument();
+    expect(screen.getByText(/THOLD is not on the Facilities tab, so it is left off the card/)).toBeInTheDocument();
   });
 
   it('refuses an unknown code with a visible message and adds a linked one', async () => {
     const onChange = vi.fn();
     render(<Harness initial={sch()} entityLinks={links} onChange={onChange} />);
-    await userEvent.type(screen.getByLabelText('New entity code'), 'thzz{Enter}');
-    expect(screen.getByRole('alert')).toHaveTextContent('THZZ is not on the Entity Links tab');
+    await userEvent.type(screen.getByLabelText('Facility code'), 'thzz{Enter}');
+    expect(screen.getByRole('alert')).toHaveTextContent('THZZ is not on the Facilities tab');
     expect(onChange).not.toHaveBeenCalled();
-    await userEvent.clear(screen.getByLabelText('New entity code'));
-    await userEvent.type(screen.getByLabelText('New entity code'), 'thb{Enter}');
+    await userEvent.clear(screen.getByLabelText('Facility code'));
+    await userEvent.type(screen.getByLabelText('Facility code'), 'thb{Enter}');
     expect(onChange.mock.calls.at(-1)[0].entityMatrix.map((r) => r.entity)).toEqual(['THA', 'THOLD', 'THB']);
   });
 
   it('keeps the old behaviour when the list is unknown', () => {
     render(<Harness initial={sch()} entityLinks={null} />);
-    expect(screen.getByRole('button', { name: 'Remove THA from this card' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove Allen (THA) from this card' })).toBeInTheDocument();
   });
 });
 
@@ -79,32 +80,37 @@ describe('empty STAT / ASAP / Special Needs (ER-14)', () => {
   it('shows the empty list as empty, with a button for the standard bullets', async () => {
     const onChange = vi.fn();
     render(<Harness initial={sch({ stat: [] })} onChange={onChange} />);
-    expect(screen.queryByLabelText('STAT Orders bullets, bullet 1')).toBeNull();
-    expect(screen.getByText(/No bullets: this box will be empty on the card/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Use standard bullets for STAT Orders bullets' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Open all' }));
+    expect(screen.queryByLabelText('STAT orders, bullet 1')).toBeNull();
+    expect(screen.getByText(/No bullets: the card will show “N\/A” in this box/)).toBeInTheDocument();
+    // An empty box now reads back empty (src/cardRead.js), so there is nothing to work around.
+    expect(screen.queryByText(/another box/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'See the standard wording for STAT orders' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Use standard bullets for STAT orders' }));
     expect(onChange.mock.calls.at(-1)[0].stat).toEqual(STANDARD_STAT_BULLETS);
-    expect(screen.getByLabelText('STAT Orders bullets, bullet 1')).toHaveValue(STANDARD_STAT_BULLETS[0]);
+    expect(screen.getByLabelText('STAT orders, bullet 1')).toHaveValue(STANDARD_STAT_BULLETS[0]);
   });
 
-  it('a card with bullets shows no empty-state hint', () => {
+  it('a card with bullets shows no empty-state hint', async () => {
     render(<Harness initial={sch()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Open all' }));
     expect(screen.queryByText(/No bullets/)).toBeNull();
     expect(screen.queryByRole('button', { name: /Use standard bullets/ })).toBeNull();
   });
 });
 
-describe('Entity Links URL check (ER-05)', () => {
+describe('Facility link check (ER-05)', () => {
   const links = { THA: { sch: 'https://ok.example/a', cr: '' } };
 
   it('refuses javascript: and bare paths, accepts https', async () => {
     render(<EntityLinksPage entityLinks={links} />);
-    const box = screen.getByLabelText('THA scheduling page link');
+    const box = screen.getByLabelText('Allen (THA) Scheduling page');
     await userEvent.clear(box);
     await userEvent.type(box, 'javascript:alert(1)');
     expect(screen.getByRole('alert')).toHaveTextContent(/full web address starting with https:\/\//);
     expect(box).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByRole('button', { name: 'Save THA links' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Save all unsaved rows' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save Allen (THA)' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save all changes' })).toBeDisabled();
 
     await userEvent.clear(box);
     await userEvent.type(box, '/sites/x');
@@ -113,15 +119,15 @@ describe('Entity Links URL check (ER-05)', () => {
     await userEvent.clear(box);
     await userEvent.type(box, 'https://ok.example/b');
     expect(screen.queryByRole('alert')).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Save THA links' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save Allen (THA)' }));
     expect(mocks.auditedSet).toHaveBeenCalledWith('entityLinks', 'THA', { sch: 'https://ok.example/b', cr: '' }, { label: 'THA' });
   });
 
   it('a blank link is allowed', async () => {
     render(<EntityLinksPage entityLinks={links} />);
-    await userEvent.clear(screen.getByLabelText('THA scheduling page link'));
+    await userEvent.clear(screen.getByLabelText('Allen (THA) Scheduling page'));
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Save THA links' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Save Allen (THA)' })).toBeEnabled();
   });
 });
 
@@ -135,22 +141,26 @@ describe('History (ER-08, ER-13)', () => {
     ];
     const onShowAll = vi.fn();
     render(<HistoryPage procedureBase="CT HEAD" onShowAll={onShowAll} />);
-    expect(screen.getByText('CT HEAD_SCH')).toBeInTheDocument();
-    expect(screen.getByText('CT HEAD_CR')).toBeInTheDocument();
-    expect(screen.getByText('CT HEAD_SCH (approve for publish)')).toBeInTheDocument();
-    expect(screen.queryByText('CT HEAD BRAIN LAB_SCH')).toBeNull();
-    expect(screen.queryByText('CT CHEST_SCH')).toBeNull();
-    expect(screen.getByRole('status')).toHaveTextContent('Showing only changes to CT HEAD');
+    const entries = screen.getAllByRole('button', { expanded: false });
+    expect(entries).toHaveLength(3);
+    expect(entries[0]).toHaveTextContent(/^CT HEAD.*Scheduling card/);
+    expect(entries[1]).toHaveTextContent(/^CT HEAD.*Clinical review card/);
+    expect(entries[2]).toHaveTextContent(/^CT HEADApproved to send to SharePoint/);
+    expect(screen.queryByText('CT HEAD BRAIN LAB')).toBeNull();
+    expect(screen.queryByText('CT CHEST')).toBeNull();
+    expect(screen.getByRole('region', { name: 'History for CT HEAD' })).toBeInTheDocument();
   });
 
   it('says when the list is cut off and loads older records on request', async () => {
     mocks.records = Array.from({ length: PAGE_SIZE + 3 }, (_, i) => rec(i, `EXAM ${i}_SCH`));
     render(<HistoryPage />);
-    expect(screen.getByRole('note')).toHaveTextContent(`Showing the newest ${PAGE_SIZE} changes`);
-    expect(screen.queryByText(`EXAM ${PAGE_SIZE + 1}_SCH`)).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: `Load older (next ${PAGE_SIZE})` }));
+    expect(screen.getByRole('note')).toHaveTextContent(`newest ${PAGE_SIZE} changes`);
+    await userEvent.type(screen.getByRole('searchbox'), `EXAM ${PAGE_SIZE + 1}`);
+    expect(screen.queryByText(`EXAM ${PAGE_SIZE + 1}`)).toBeNull();
+    expect(screen.getByRole('note')).toHaveTextContent('some matches may be missing');
+    await userEvent.click(screen.getByRole('button', { name: 'Load older changes' }));
     expect(mocks.limits.at(-1)).toBe(PAGE_SIZE * 2);
-    expect(screen.getByText(`EXAM ${PAGE_SIZE + 1}_SCH`)).toBeInTheDocument();
+    expect(screen.getByText(`EXAM ${PAGE_SIZE + 1}`)).toBeInTheDocument();
     expect(screen.queryByRole('note')).toBeNull();
     expect(screen.queryByRole('button', { name: /Load older/ })).toBeNull();
   }, 60000);
@@ -158,7 +168,7 @@ describe('History (ER-08, ER-13)', () => {
   it('per-card history with no match in the loaded page points at Load older', () => {
     mocks.records = Array.from({ length: PAGE_SIZE }, (_, i) => rec(i, `EXAM ${i}_SCH`));
     render(<HistoryPage procedureBase="CT HEAD" />);
-    expect(screen.getByText(/No changes for this filter among the newest 500/)).toBeInTheDocument();
+    expect(screen.getByText(/No matching changes among the newest 500/)).toBeInTheDocument();
   }, 30000);
 });
 

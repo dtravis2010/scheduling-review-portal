@@ -78,6 +78,18 @@ describe('what the cards show beyond the bot text', () => {
     expect(searchExams(exams, { query: 'ct gadget' }).results[0].exam.name).toBe('CT WIDGET');
   });
 
+  test('a card with no facility table is "not set", not "offered everywhere", and stays in facility results', () => {
+    const [schCard, crCard] = exam('CT WIDGET');
+    const exams = convert([
+      { ...schCard, Scheduling_x0020_Instructions: '<div>Old layout. NOT OFFERED AT (19): THA, THD.</div>' }, crCard, ...exam('CT GIZMO'),
+    ]);
+    const old = byName(exams, 'CT WIDGET');
+    expect(old.facilitiesNotSet).toBe(true);
+    expect(new Set(old.facilities.map((f) => f.availability))).toEqual(new Set(['unknown']));
+    expect(byName(exams, 'CT GIZMO').facilitiesNotSet).toBeUndefined();
+    expect(searchExams(exams, { query: 'ct widget', facilityId: 'THA' }).results.map((r) => r.exam.name)).toContain('CT WIDGET');
+  });
+
   test('visit-type columns shifted by one (a CPT in the code column) are flagged (DI-5)', () => {
     const shifted = convert(exam('CT WIDGET', {
       sch: { orderOptions: [{ visitType: 'CT WIDGET WO', code: '70000', cpt: 'No IV contrast', contrast: '', instructions: '' }] },
