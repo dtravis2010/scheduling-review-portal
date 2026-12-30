@@ -9,15 +9,18 @@ const isExam = (row) => row.RecordType === 'Exam';
 const hasOfferedAt = (row) => (row.OfferedAt || []).length > 0;
 
 // The export names a card with "/" written as "-"; links need the real name.
-const exportBase = (procedure) => String(procedure).replace(/\/+/g, '-').replace(/_(SCH|CR)$/, '');
+export const exportBase = (procedure) => String(procedure).replace(/\/+/g, '-').replace(/_(SCH|CR)$/, '');
 
-/** export base name -> { name, hasScheduling } for every card on the site. */
-export const indexCards = (dbProcedures) => {
+/**
+ * export base name -> { name, hasScheduling, facilitiesAssumed } for every card.
+ * `assumed` is what assumedFacilityCards() returned: cards with no facility list.
+ */
+export const indexCards = (dbProcedures, assumed = new Set()) => {
   const cards = new Map();
   for (const p of dbProcedures || []) {
     if (!/_(SCH|CR)$/.test(p?.Procedure || '')) continue;
     const base = exportBase(p.Procedure);
-    const card = cards.get(base) || { name: p.Procedure.replace(/_(SCH|CR)$/, ''), hasScheduling: false };
+    const card = cards.get(base) || { name: p.Procedure.replace(/_(SCH|CR)$/, ''), hasScheduling: false, facilitiesAssumed: assumed.has(base) };
     if (p.Procedure.endsWith('_SCH')) {
       card.hasScheduling = true;
       card.name = p.Procedure.replace(/_SCH$/, '');
@@ -41,6 +44,10 @@ const cardLink = (base, cards) => {
   if (!card) return '';
   return reviewHash(card.hasScheduling ? 'SCH' : 'CR', card.name, { edit: true });
 };
+
+/** True when the row's facilities were filled in because its card lists none. */
+export const facilitiesAssumed = (row, cards) =>
+  isExam(row) && !!cards.get(baseOfRow(row))?.facilitiesAssumed;
 
 export const rowLink = (row, cards) => {
   const base = baseOfRow(row);
@@ -122,6 +129,7 @@ export const buildFindings = (built, cards) => {
   const examRows = rows.filter(isExam);
   const outOfScopeTitles = new Set(rows.filter((r) => !isExam(r)).map((r) => r.Title));
   const nowhere = examRows.filter((r) => !hasOfferedAt(r));
+  const assumed = examRows.filter((r) => facilitiesAssumed(r, cards));
   const both = examRows.filter((r) => outOfScopeTitles.has(r.Title));
   const longNotes = rows
     .map((r) => ({ row: r, codes: [...String(r.ReviewNote || '').matchAll(/([A-Z]+) note > 200 chars/g)].map((m) => m[1]) }))
@@ -137,6 +145,11 @@ export const buildFindings = (built, cards) => {
       items: [], always: true,
     },
     { id: 'skipped', tone: 'problem', title: `${n(items.skipped, 'item is', 'items are')} left out of the file`, meaning: 'Each one says why. The rest of the file is not affected.', items: items.skipped },
+    {
+      id: 'assumed', tone: 'attention', title: `${n(assumed, 'exam has', 'exams have')} no facility list on the card`,
+      meaning: `The file says ${assumed.length === 1 ? 'it is' : 'each one is'} offered at every facility. Open the card and set where it is offered.`,
+      items: assumed.map((r) => rowItem(r, cards)),
+    },
     { id: 'needsReview', tone: 'attention', title: `${n(items.needsReview, 'row is', 'rows are')} marked “Needs review”`, meaning: 'These are sent. Fix the card first if the answer matters now.', items: items.needsReview },
     { id: 'nowhere', tone: 'attention', title: `${n(nowhere, 'exam is', 'exams are')} not offered at any facility`, meaning: 'Check that this is right.', items: nowhere.map((r) => rowItem(r, cards)) },
     { id: 'both', tone: 'attention', title: `${n(both, 'exam is', 'exams are')} also listed as out of scope`, meaning: 'The file holds two rows for these: one as an exam, one as out of scope.', items: both.map((r) => rowItem(r, cards)) },

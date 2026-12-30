@@ -1,6 +1,7 @@
 // useBotRows.js — builds the bot rows once for an open panel.
 import { useEffect, useEffectEvent, useState } from 'react';
 import { buildBotPayload } from '../botExport';
+import { assumedFacilityCards } from './assumedFacilities';
 import { changedRowsInSlices, hasRecord } from './exportFile';
 import { buildFindings, buildSummary, indexCards } from './findings';
 
@@ -32,7 +33,7 @@ export const useBotRows = ({ dbProcedures, oosProcedures, botPublishState, ready
         setData({ status: 'empty', inputs });
         return;
       }
-      const cards = indexCards(dbProcedures);
+      const cards = indexCards(dbProcedures, assumedFacilityCards(dbProcedures));
       setData({
         status: 'ready', inputs, built, cards,
         summary: buildSummary(built, cards),
