@@ -7,7 +7,12 @@ import userEvent from '@testing-library/user-event';
 
 vi.mock('./firebase', () => ({ db: {} }));
 const described = vi.hoisted(() => ({ changes: [] }));
-vi.mock('./editor/changes', () => ({ describeEditorChanges: () => described.changes }));
+// Only the list of named changes is stubbed; the editor itself uses the rest
+// of the module (its "Changed" markers) for real.
+vi.mock('./editor/changes', async (original) => ({
+  ...(await original()),
+  describeEditorChanges: () => described.changes,
+}));
 
 const { ProcedureCard } = await import('./review/ProcedureCard.jsx');
 const { default: FeedbackHost } = await import('./ui/FeedbackHost.jsx');

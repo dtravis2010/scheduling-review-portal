@@ -84,7 +84,7 @@ const openEditor = async (name = 'CT HEAD_SCH') => {
 };
 const openEditorAndType = async () => {
   await openEditor();
-  await userEvent.type(screen.getByRole('textbox', { name: 'THA notes' }), ' EDITED');
+  await userEvent.type(screen.getByRole('textbox', { name: 'Note for Allen (THA)' }), ' EDITED');
   expect(screen.getByRole('button', { name: 'Discard changes' })).toBeInTheDocument();
 };
 const openCard = (name) => userEvent.click(screen.getByRole('button', { name }));
@@ -98,7 +98,7 @@ describe('unsaved work (ER-01, ER-03)', () => {
     await userEvent.click(screen.getByRole('tab', { name: 'Clinical Review' }));
     expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('CT HEAD_SCH: card edits'));
     expect(screen.getByRole('tab', { name: 'Scheduling' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('textbox', { name: 'THA notes' })).toHaveValue(' EDITED');
+    expect(screen.getByRole('textbox', { name: 'Note for Allen (THA)' })).toHaveValue(' EDITED');
 
     window.confirm.mockReturnValue(true);
     await userEvent.click(screen.getByRole('tab', { name: 'Out of Scope' }));
@@ -139,7 +139,7 @@ describe('unsaved work (ER-01, ER-03)', () => {
     await openEditorAndType();
     await userEvent.click(within(cardOf('CT HEAD')).getByRole('checkbox', { name: /Review done/ }));
     await waitFor(() => expect(h.store.reviews['CT HEAD_SCH']?.isFinished).toBe(true));
-    expect(screen.getByRole('textbox', { name: 'THA notes' })).toHaveValue(' EDITED');
+    expect(screen.getByRole('textbox', { name: 'Note for Allen (THA)' })).toHaveValue(' EDITED');
     // Closing the editor lets the card move to Reviewed.
     await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'CT HEAD' })).toBeNull());
@@ -149,7 +149,7 @@ describe('unsaved work (ER-01, ER-03)', () => {
     render(<App />);
     await openEditorAndType();
     await userEvent.type(screen.getByRole('textbox', { name: 'Filter procedures or instructions' }), 'MRI');
-    expect(screen.getByRole('textbox', { name: 'THA notes' })).toHaveValue(' EDITED');
+    expect(screen.getByRole('textbox', { name: 'Note for Allen (THA)' })).toHaveValue(' EDITED');
     expect(screen.getByRole('heading', { name: 'MRI BRAIN' })).toBeInTheDocument();
   });
 
@@ -212,10 +212,10 @@ describe('Entity Links must load before saving (RP-06, ER-15)', () => {
     h.deferred.add('entityLinks');
     render(<App />);
     await userEvent.click(screen.getByRole('tab', { name: 'Entity Links' }));
-    expect(screen.getByRole('button', { name: 'Regenerate All Cards' })).toBeDisabled();
-    expect(screen.getByText(/off until the entity list has loaded/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Rebuild every card' })).toBeDisabled();
+    expect(screen.getByText(/off until the facility list has loaded/)).toBeInTheDocument();
     act(() => fire('entityLinks'));
-    expect(screen.getByRole('button', { name: 'Regenerate All Cards' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Rebuild every card' })).toBeEnabled();
   });
 
   test('a failed Entity Links listener shows a banner and keeps saves off', async () => {
@@ -246,11 +246,11 @@ describe('entity rows in the editor (ER-02)', () => {
   test('a linked entity has no Remove button; an unknown code is refused with a message', async () => {
     render(<App />);
     await openEditor();
-    expect(screen.queryByRole('button', { name: 'Remove THA from this card' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove Allen (THA) from this card' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Remove THB from this card' })).toBeNull();
-    await userEvent.type(screen.getByLabelText('New entity code'), 'thzz{Enter}');
-    expect(screen.getByText(/THZZ is not on the Entity Links tab/)).toBeInTheDocument();
-    expect(screen.queryByRole('textbox', { name: 'THZZ notes' })).toBeNull();
+    await userEvent.type(screen.getByLabelText('Facility code'), 'thzz{Enter}');
+    expect(screen.getByText(/THZZ is not on the Facilities tab/)).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Note for THZZ' })).toBeNull();
   });
 
   test('THB stays NO after saving (it can no longer be removed and flipped to YES)', async () => {
@@ -266,7 +266,7 @@ describe('entity rows in the editor (ER-02)', () => {
 
 describe('out-of-scope saves (ER-12)', () => {
   const tickOos = async () => {
-    const oos = screen.getAllByRole('checkbox').find((c) => /OUT OF SCOPE for all entities/.test(c.closest('label')?.textContent || ''));
+    const oos = screen.getAllByRole('checkbox').find((c) => /out of scope at every facility/.test(c.closest('label')?.textContent || ''));
     await userEvent.click(oos);
   };
 
@@ -281,7 +281,7 @@ describe('out-of-scope saves (ER-12)', () => {
 
     // Someone unticks Review done; a later save of the OOS card leaves it alone.
     act(() => { h.store.reviews['CT HEAD_SCH'].isFinished = false; fire('reviews'); });
-    await userEvent.type(screen.getByLabelText('Reason / instruction shown on the Out of Scope banner'), 'Call IR');
+    await userEvent.type(screen.getByLabelText('Reason shown on the out of scope banner'), 'Call IR');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(h.store.procedures['CT HEAD_SCH'].Scheduling_x0020_Instructions).toContain('Call IR'));
     expect(h.store.reviews['CT HEAD_SCH'].isFinished).toBe(false);
