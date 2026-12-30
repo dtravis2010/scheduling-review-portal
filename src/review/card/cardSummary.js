@@ -1,12 +1,11 @@
 // cardSummary.js — the one-line summary on a collapsed exam card, read from the
 // card itself. Parsing is the slow part, so each card HTML is parsed only once.
+import { facilityAnswersAssumed } from '../../cardLayout';
 import { parseCard, parseCRCard } from '../../cardParser';
 import { FACILITY_NAMES } from '../../lookup/liveExams';
 
 const MAX_CACHED = 1500;
 const MAX_NAMED = 4; // more facilities than this and the line gives the count only
-// The heading of the facility table's answer column (not the word in a note).
-const PERFORMS_HEADING = /<t[hd]\b[^>]*>(?:\s|<[^>]+>|&nbsp;)*performs\b/i;
 const cache = new Map();
 
 const names = (rows) => rows.map((r) => FACILITY_NAMES[r.entity] || r.entity).join(', ');
@@ -22,7 +21,7 @@ const summarize = (html, page) => {
   if (card.outOfScope) return 'Out of scope for every facility';
   // The parser fills in "offered everywhere" when a card has no facility table (an
   // older layout); saying that here would state something the card doesn't.
-  if (!PERFORMS_HEADING.test(html)) return 'No facility list on this card. Open it to see where it is offered';
+  if (facilityAnswersAssumed(html, card)) return 'No facility table on this card. An older layout may say where it is offered, so open it to check';
 
   const rows = card.entityMatrix || [];
   const offered = rows.filter((r) => r.performs === 'YES');

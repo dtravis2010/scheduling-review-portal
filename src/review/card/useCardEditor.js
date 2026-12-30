@@ -1,27 +1,42 @@
 // useCardEditor.js — the state behind one card's editor: open, change, save
 // (with its follow-up writes to the matching card) and close.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildCardHTML, buildCRCardHTML } from '../../cardBuilder';
-import { parseCard, parseCRCard } from '../../cardParser';
+import { facilityAnswersNotOnCard } from '../../cardLayout';
+import { readCard } from '../../cardRead';
 import { describeEditorChanges } from '../../editor/changes';
 import { facilityLabel } from '../../lookup/liveExams';
-import { compareRebuild } from '../../publish/roundTrip';
+import { canonicalText, portalCardHtml } from '../../publish/canonical';
+import { linkTargets } from '../../publish/roundTrip';
 import {
   approvalWho, cardKind, cardLabel, discardConfirmText, otherPage, plainError, sameEditorState,
 } from '../../reviewHelpers';
 import { confirmDialog, toast } from '../../ui/feedback';
 import { LINKS_NOT_READY_MSG } from '../shared';
-import { planSave } from './savePlan';
+import { buildCard, planSave, readSibling } from './savePlan';
 
 const FIELD = { SCH: 'Scheduling_x0020_Instructions', CR: 'Clinical_x0020_Review_x0020_Notes' };
-const build = (page, data, links) => (page === 'SCH' ? buildCardHTML(data, links) : buildCRCardHTML(data, links));
 
 const NO_CHANGES = [];
+const SAME = { linksChanged: false, textChanged: false };
+
+// How the stored card would differ if it were saved again with no edits.
+const rebuildDiff = (item, page, links) => {
+  try {
+    const stored = portalCardHtml(item);
+    const rebuilt = buildCard(page, readCard(page, stored), links);
+    return {
+      linksChanged: linkTargets(stored).join('\n') !== linkTargets(rebuilt).join('\n'),
+      textChanged: canonicalText(stored) !== canonicalText(rebuilt),
+    };
+  } catch {
+    return SAME;
+  }
+};
 
 // The stored card as an editor value, or null when its layout can't be read.
 const readForEditing = (html, page, examName) => {
   try {
-    const parsed = page === 'SCH' ? parseCard(html) : parseCRCard(html);
+    const parsed = readCard(page, html);
     // Pre-fill the exam name if the parser missed it.
     if (!parsed.procedureName) parsed.procedureName = examName;
     return parsed;
@@ -32,7 +47,7 @@ const readForEditing = (html, page, examName) => {
 };
 
 export const useCardEditor = (props) => {
-  const { group, page, item, contentHTML, entityLinks, startInEdit } = props;
+  const { group, page, item, sibling, contentHTML, entityLinks, startInEdit } = props;
   const examName = group.baseName;
   const cantOpen = `This card's layout couldn't be opened in the editor. Nothing was changed. Tell the portal owner it is ${cardLabel(examName, page)}.`;
 
@@ -45,6 +60,10 @@ export const useCardEditor = (props) => {
   const baseHtml = useRef(contentHTML);
   // The facility answers as last saved, to see which ones this edit changed.
   const savedMatrix = useRef(first?.value?.entityMatrix || []);
+
+  // Nothing on the stored card gives its facility answers, so the editor's answers were filled in by the
+  // parser. Stays true until answers have been stored on the card.
+  const [assumed, setAssumed] = useState(() => facilityAnswersNotOnCard(contentHTML, first?.value));
 
   const [openError, setOpenError] = useState(first && !first.value ? cantOpen : '');
   const [error, setError] = useState('');
@@ -67,11 +86,13 @@ export const useCardEditor = (props) => {
   const changes = useMemo(() => (changed ? describeEditorChanges(start, value, page) : NO_CHANGES), [changed, start, value, page]);
   // A card whose facility links are out of date can be saved without other
   // edits, to refresh the links (the export notice tells supervisors to).
-  const linksStale = useMemo(() => {
-    if (!start || !item) return false;
-    try { return compareRebuild(item, entityLinks).linksChanged; } catch { return false; }
-  }, [start, item, entityLinks]);
-  const dirty = changed || (isOpen && linksStale);
+  const rebuild = useMemo(() => (start && item ? rebuildDiff(item, page, entityLinks) : SAME), [start, item, page, entityLinks]);
+  const dirty = changed || (isOpen && rebuild.linksChanged);
+  // No facility table on the matching card: changed answers are not copied to it.
+  const siblingNoList = useMemo(() => {
+    if (!isOpen || !sibling) return false;
+    try { return readSibling(page, sibling).noList; } catch { return false; }
+  }, [isOpen, page, sibling]);
 
   const open = () => {
     const parsed = readForEditing(contentHTML, page, examName);
@@ -79,6 +100,7 @@ export const useCardEditor = (props) => {
     if (!parsed) return;
     baseHtml.current = contentHTML;
     savedMatrix.current = parsed.entityMatrix || [];
+    setAssumed(facilityAnswersNotOnCard(contentHTML, parsed));
     setValue(parsed);
     setStart(structuredClone(parsed));
     setError('');
@@ -105,7 +127,7 @@ export const useCardEditor = (props) => {
     let agreed = null;
     for (;;) {
       const plan = planSave({
-        ...latest.current, examName, value: snapshot, start, savedMatrix: savedMatrix.current, baseHtml: baseHtml.current,
+        ...latest.current, examName, value: snapshot, start, assumed, savedMatrix: savedMatrix.current, baseHtml: baseHtml.current,
       });
       const asked = JSON.stringify(plan.question);
       if (!plan.question || asked === agreed) return plan;
@@ -141,9 +163,11 @@ export const useCardEditor = (props) => {
       setError('');
       slowTimer = setTimeout(() => setPhase('slow'), 8000);
       try {
-        const newHTML = build(page, snapshot, links);
+        const newHTML = buildCard(page, snapshot, links);
         await onSaveProcedureContent(item.Procedure, FIELD[page], newHTML);
         baseHtml.current = newHTML;
+        // An out-of-scope card shows no facility answers, so none are stored yet.
+        if (!snapshot.outOfScope) setAssumed(false);
       } catch (e) {
         console.error(e);
         setError(`Couldn't save ${cardLabel(examName, page)}. ${plainError(e)}`);
@@ -159,7 +183,7 @@ export const useCardEditor = (props) => {
         const places = syncPlan.updated.map(facilityLabel).join(', ');
         try {
           const sibData = { ...syncPlan.sibParsed, procedureName: syncPlan.sibParsed.procedureName || examName, entityMatrix: syncPlan.matrix };
-          await onSaveProcedureContent(sibling.Procedure, FIELD[sibPage], build(sibPage, sibData, links));
+          await onSaveProcedureContent(sibling.Procedure, FIELD[sibPage], buildCard(sibPage, sibData, links));
           notes.push(`Also updated on the ${sibKind}: ${places}.${sibApprovalNote}`);
           savedMatrix.current = snapshot.entityMatrix || [];
         } catch (e) {
@@ -170,6 +194,10 @@ export const useCardEditor = (props) => {
         savedMatrix.current = snapshot.entityMatrix || [];
       }
 
+      if (plan.notCopied.length) {
+        notes.push(`Not copied to the ${sibKind}, which has no facility table: ${plan.notCopied.map(facilityLabel).join(', ')}. Set its answers on that card.`);
+      }
+
       if (oosSiblingParsed) {
         try {
           const sibData = {
@@ -178,7 +206,7 @@ export const useCardEditor = (props) => {
             outOfScope: true,
             outOfScopeReason: snapshot.outOfScopeReason || '',
           };
-          await onSaveProcedureContent(sibling.Procedure, FIELD[sibPage], build(sibPage, sibData, links));
+          await onSaveProcedureContent(sibling.Procedure, FIELD[sibPage], buildCard(sibPage, sibData, links));
           notes.push(`The ${sibKind} is now out of scope with the same reason.${sibApprovalNote}`);
         } catch (e) {
           console.error(e);
@@ -225,7 +253,12 @@ export const useCardEditor = (props) => {
   };
 
   return {
-    isOpen, value, setValue, start, changed, dirty, changes, phase, error, openError,
+    isOpen, value, setValue, start, changed, dirty, changes, phase, error, openError, assumed, siblingNoList,
+    // An old-layout card, for reading while its editor is open: its facility
+    // text is not carried into the form.
+    oldCardHtml: assumed && !start?.outOfScope ? contentHTML : '',
+    // Saving without edits would do more than refresh the facility links.
+    rebuilds: assumed || rebuild.textChanged,
     saving: phase === 'saving' || phase === 'slow',
     open, discard, save, saveAndClose,
   };

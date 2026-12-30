@@ -146,6 +146,8 @@
 .xc-editor { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
 .xc-editor > .ui-hint { margin-top: var(--space-2); }
 .xc-subheading { margin: 0; color: var(--color-text); font-size: var(--text-lg); scroll-margin-top: var(--space-5); }
+.xc-old { margin-top: var(--space-3); }
+.xc-old summary { cursor: pointer; font-weight: 600; min-height: 1.75rem; }
 .xc-lines { white-space: pre-line; }
 .xc-editor-cols { margin-top: var(--space-4); }
 .xc-editor-form { min-width: 0; }

@@ -2,13 +2,16 @@
 // is on screen: what is unsaved, and Discard / Save / Save and close.
 import { useEffect, useRef } from 'react';
 
-const unsavedText = ({ changed, dirty, changes }) => {
+const unsavedText = ({ changed, dirty, changes, rebuilds }) => {
   if (changed) {
     if (!changes.length) return 'Unsaved changes';
     return `${changes.length} unsaved ${changes.length === 1 ? 'change' : 'changes'}`;
   }
-  // Nothing was typed, but the facility links on the stored card are out of date.
-  return dirty ? 'Facility links on this card are out of date. Save to update them.' : '';
+  // Nothing was typed, but saving would still change the stored card.
+  if (!dirty) return '';
+  return rebuilds
+    ? 'You haven’t changed anything. Saving rebuilds this card in the current layout.'
+    : 'Facility links on this card are out of date. Save to update them.';
 };
 
 const PHASE_TEXT = {

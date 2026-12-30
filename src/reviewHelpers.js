@@ -98,6 +98,13 @@ const changeLines = (changes) => {
   return lines;
 };
 
+const filledInText = ({ offered, notOffered, outOfScope, wasOutOfScope, replacesText }) => {
+  const why = wasOutOfScope
+    ? 'This card was out of scope for every facility, and the editor now shows every facility as Offered.'
+    : 'This card had no facility table, so the editor started every facility as Offered.';
+  return `${why} Saving stores: Offered at ${offered}, Not offered at ${notOffered}, Out of scope at ${outOfScope}.${replacesText ? ' Anything the old layout says about facilities is replaced, so check it first.' : ''}`;
+};
+
 /**
  * The question to ask before a card save that does more than change this card:
  * { title, body, details, confirmLabel, cancelLabel, tone } for confirmDialog,
@@ -113,11 +120,15 @@ const changeLines = (changes) => {
  *                                          for another reason ('' when blank); null when it isn't
  * @param {boolean} a.oosMarksDone          Out of scope will mark both cards Review done
  * @param {boolean} a.storedChanged         someone else saved this card since the editor opened
+ * @param {object|null} a.filledIn          facility answers about to be stored that no stored card gave:
+ *                                          { offered, notOffered, outOfScope, wasOutOfScope,
+ *                                          replacesText (the card has old-layout text the editor can't read) }
+ * @param {string[]} a.notCopied            changed facilities the matching card won't get (it has no facility table)
  * @param {Array} a.changes                 describeEditorChanges() result, listed after the consequences
  */
 export const saveConfirmText = ({
   examName, page = 'SCH', thisApproval = null, siblingUpdated = [], siblingApproval = null,
-  oosOverwritesSibling = false, oosReasonReplaced = null, oosMarksDone = false, storedChanged = false, changes = [],
+  oosOverwritesSibling = false, oosReasonReplaced = null, oosMarksDone = false, storedChanged = false, filledIn = null, notCopied = [], changes = [],
 }) => {
   const details = [];
   const sib = cardKind(otherPage(page));
@@ -142,7 +153,21 @@ export const saveConfirmText = ({
   if (oosMarksDone) {
     details.push('Both cards will be marked Review done.');
   }
-  if (details.length === 0) return null;
+  if (details.length === 0 && !filledIn) return null;
+  // Said when a question is asked anyway; not a reason to ask one.
+  if (notCopied.length > 0) {
+    details.push(`Not copied to the ${sib}, which has no facility table: ${notCopied.map(facilityLabel).join(', ')}.`);
+  }
+  if (filledIn) {
+    return {
+      title: 'Save these facility answers?',
+      body: `${filledInText(filledIn)}${details.length > 0 ? '\n\nAbout this save:' : ''}`,
+      details: [...details, ...changeLines(changes)],
+      confirmLabel: 'Save these answers',
+      cancelLabel: 'Go back and check',
+      tone: storedChanged || oosOverwritesSibling || filledIn.replacesText ? 'danger' : 'default',
+    };
+  }
   return {
     title: `Save ${cardLabel(examName, page)}?`,
     body: 'Saving does more than change this card:',
