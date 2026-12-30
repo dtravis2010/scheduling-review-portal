@@ -8,6 +8,6 @@ test('the copied steps name the flow, the file and what stays the same', () => {
   assert.match(text, /2\. Upload the file Bot_Rows_2026-12-30\.json to it\./);
   assert.match(text, /3\. Tell the site owner/);
   assert.match(text, /- 1 row in the file:/);
-  assert.match(text, /What will change:\n.*\n- That is the whole row, including anything changed there by hand since the last upload\./);
+  assert.match(text, /What will change:\n.*\n- Every field that is in the file is written over, including anything changed there by hand since the last upload\./);
   assert.match(text, /Rules, reference terms and facility records are not in the file/);
 });

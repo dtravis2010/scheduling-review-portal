@@ -12,7 +12,7 @@ export const uploadSteps = (fileName) => [
 
 export const willChange = (rowCount) => [
   `${plural(rowCount, 'row')} in the file: each one replaces the matching row in the bot’s list, field for field.`,
-  'That is the whole row, including anything changed there by hand since the last upload.',
+  'Every field that is in the file is written over, including anything changed there by hand since the last upload.',
 ];
 
 export const willNotChange = () => [
