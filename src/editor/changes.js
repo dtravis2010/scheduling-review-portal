@@ -8,9 +8,13 @@
 // with short, human-readable before / after text ('' when there was none).
 // An empty array means nothing changed.
 //
-// PLACEHOLDER: the card editor work replaces this body. The signature and the
-// return shape above are fixed; other screens already call it.
-export const describeEditorChanges = (baseline, value, kind = 'SCH') => {
-  void baseline; void value; void kind;
-  return [];
-};
+// Several changed bullets in one list come back as lines ("• …\n• …"), so show
+// before / after with `white-space: pre-line`.
+import { facilityLabel } from '../lookup/liveExams.js';
+import { diffEditor } from './diff.js';
+
+// The same list with the editor section each change belongs to (for the form).
+export const changesBySection = (baseline, value, kind = 'SCH') => diffEditor(baseline, value, kind, facilityLabel);
+
+export const describeEditorChanges = (baseline, value, kind = 'SCH') =>
+  changesBySection(baseline, value, kind).map(({ label, before, after }) => ({ label, before, after }));
