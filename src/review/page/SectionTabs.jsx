@@ -4,6 +4,7 @@
 import { useEffect, useRef } from 'react';
 import { REVIEW_SECTIONS } from '../../ui/routes';
 import { PANEL_ID, tabId } from './messages';
+import ScrollStrip from './ScrollStrip';
 
 export default function SectionTabs({ page, onOpen }) {
   const stripRef = useRef(null);
@@ -14,8 +15,8 @@ export default function SectionTabs({ page, onOpen }) {
     const tab = strip?.querySelector('[aria-selected="true"]');
     if (!tab) return;
     const left = tab.offsetLeft - strip.offsetLeft;
-    if (left < strip.scrollLeft || left + tab.offsetWidth > strip.scrollLeft + strip.clientWidth) {
-      strip.scrollLeft = left - 16;
+    if (left < strip.scrollLeft + 44 || left + tab.offsetWidth > strip.scrollLeft + strip.clientWidth - 44) {
+      strip.scrollLeft = left - 48; // clear of the arrow
     }
   }, [page]);
 
@@ -34,7 +35,7 @@ export default function SectionTabs({ page, onOpen }) {
   };
 
   return (
-    <div className="ep-tabs" role="tablist" aria-label="Sections" ref={stripRef} onKeyDown={onKeyDown}>
+    <ScrollStrip className="ep-tabs" role="tablist" aria-label="Sections" stripRef={stripRef} onKeyDown={onKeyDown}>
       {REVIEW_SECTIONS.map((s) => (
         <button
           key={s.page}
@@ -50,6 +51,6 @@ export default function SectionTabs({ page, onOpen }) {
           {s.label}
         </button>
       ))}
-    </div>
+    </ScrollStrip>
   );
 }

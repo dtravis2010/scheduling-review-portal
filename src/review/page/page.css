@@ -69,6 +69,7 @@
   display: flex;
   gap: var(--space-1);
   overflow-x: auto;
+  scroll-padding-inline: 2.75rem;
   padding: 5px 5px 0;
   border-bottom: 1px solid var(--color-border-strong);
   scrollbar-width: thin;
@@ -91,7 +92,32 @@
 .ep-tab:hover { background: var(--color-neutral-bg); color: var(--color-text); }
 .ep-tab[aria-selected='true'] { border-bottom-color: var(--th-blue); color: var(--th-blue); }
 
+/* A row that scrolls sideways when it doesn't fit, and its arrows. */
+.ep-strip { position: relative; min-width: 0; }
+.ep-strip-arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 1;
+  width: var(--control-height);
+  height: var(--control-height);
+  transform: translateY(-50%);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+  color: var(--th-blue);
+  font: inherit;
+  font-size: var(--text-xl);
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+.ep-strip-arrow--left { left: 0; }
+.ep-strip-arrow--right { right: 0; }
+#section-panel:focus, .ep-results-count:focus { outline: none; }
+
 /* ---- at a glance ---- */
+.ep-glance-label { margin-bottom: var(--space-1); font-size: var(--text-sm); color: var(--color-text-muted); }
 .ep-cards { scroll-margin-top: var(--space-3); }
 .ep-cards > * + * { margin-top: var(--space-3); }
 .ep-glance ul { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-2); padding: 0; list-style: none; }
@@ -194,11 +220,14 @@
 /* ---- the list and its states ---- */
 .ep-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
 /* Keyboard focus must not land under the bar that stays in view. */
-.ep-list-item, .ep-list-item :is(a, button, input, select, textarea, summary) { scroll-margin-top: 8.5rem; }
+.ep-list-item, .ep-list-item :is(a, button, input, select, textarea, summary) { scroll-margin-top: calc(var(--editor-sticky-top, 0px) + var(--space-3)); }
+/* In an open editor its "Jump to" bar stays in view too. */
+.ep-list-item .ed-section :is(a, button, input, select, textarea, summary) { scroll-margin-top: calc(var(--editor-sticky-top, 0px) + 7rem); }
 .ep-list-item:focus { outline: none; }
 .ep-show-more { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); padding: var(--space-4) 0; font-size: var(--text-sm); color: var(--color-text-muted); }
 
 .ep-one { flex-wrap: wrap; align-items: center; }
+.ep-no-section { margin-bottom: var(--space-4); }
 .ep-one p { flex: 1 1 14rem; font-size: var(--text-md); overflow-wrap: anywhere; }
 .ep-empty { text-align: center; }
 .ep-empty > * + * { margin-top: var(--space-3); }
@@ -228,10 +257,9 @@
 .ep-check input { width: 1.25rem; height: 1.25rem; accent-color: var(--th-blue); }
 
 @media (max-width: 900px) {
-  /* One row each that scrolls inside its own strip. */
-  .ep-glance ul { display: flex; overflow-x: auto; padding: 5px; margin: -5px; }
-  .ep-glance li { flex: 0 0 11rem; }
-  .ep-chips { flex-wrap: nowrap; overflow-x: auto; padding: 5px; margin: var(--space-1) -5px -5px; }
+  /* The bar stays in view, so its chips keep to one row. */
+  .ep-glance ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ep-chips { flex-wrap: nowrap; overflow-x: auto; scroll-padding-inline: 2.75rem; scrollbar-width: none; padding: 5px; margin: var(--space-1) -5px -5px; }
   .ep-chip { flex: none; }
 }
 @media (max-width: 640px) {
@@ -240,17 +268,17 @@
   .ep-more { position: static; }
   .ep-toolbar .ui-btn { padding-inline: var(--space-3); }
   .ep-menu { left: 0; width: 100%; }
-  .ep-search { flex-basis: 9rem; }
-  .ep-type { flex: 0 1 8.5rem; }
+  .ep-glance ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ep-glance li:last-child { grid-column: 1 / -1; }
+  .ep-tile { gap: var(--space-2); min-height: 3rem; }
+  .ep-search { flex-basis: 8rem; }
+  .ep-type { flex: 0 1 10.5rem; }
   .ep-status { flex: 1 1 100%; }
   .ep-status button { flex: 1; padding: 0 var(--space-1); }
   .ep-results-actions { margin-left: 0; }
-  /* The bar that stays in view is one row taller here. */
-  .ep-list-item, .ep-list-item :is(a, button, input, select, textarea, summary) { scroll-margin-top: 11.5rem; }
 }
 /* Short windows (a phone on its side, 200% zoom): a bar that stays put would
    cover most of the list. */
 @media (max-height: 520px) {
   .ep-find { position: static; }
-  .ep-list-item, .ep-list-item :is(a, button, input, select, textarea, summary) { scroll-margin-top: var(--space-3); }
 }
