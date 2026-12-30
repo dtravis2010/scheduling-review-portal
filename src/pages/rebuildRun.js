@@ -11,7 +11,7 @@
 import { doc, setDoc, collection, getDocs } from 'firebase/firestore';
 import { db } from '../firebase';
 import { logEvent, logBulk } from '../audit';
-import { facilityAnswersAssumed } from '../cardLayout';
+import { facilityAnswersNotOnCard } from '../cardLayout';
 import { readCard } from '../cardRead';
 import { buildCardHTML, buildCRCardHTML } from '../cardBuilder';
 import { plainError } from './plainError';
@@ -41,7 +41,9 @@ const rebuildOne = ({ id, data }, entityLinks) => {
   if (!html) return { result: !isSCH && data.Scheduling_x0020_Instructions ? 'olderForm' : 'empty' };
   const parsed = readCard(isSCH ? 'SCH' : 'CR', html);
   if (parsed.outOfScope) return { result: 'outOfScope' };
-  if (facilityAnswersAssumed(html, parsed)) return { result: 'noFacilities' };
+  // Also an out of scope card with no kept contents: rebuilding it would write
+  // "Offered everywhere" into the contents it keeps for later.
+  if (facilityAnswersNotOnCard(html, parsed)) return { result: 'noFacilities' };
   const newHTML = isSCH ? buildCardHTML(parsed, entityLinks) : buildCRCardHTML(parsed, entityLinks);
   return newHTML === html ? { result: 'same' } : { result: 'changed', fieldName, html, newHTML };
 };
