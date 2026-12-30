@@ -26,6 +26,8 @@
 .ed-jump .ui-btn { padding: 0 var(--space-2); white-space: nowrap; }
 .ed-dot { width: 0.5rem; height: 0.5rem; border-radius: var(--radius-pill); background: var(--th-soft-blue); }
 
+.ed > .ed-assumed { margin-bottom: var(--space-3); }
+
 /* ---- sections ---- */
 .ed-section {
   margin-bottom: var(--space-3);
@@ -59,6 +61,7 @@ button[aria-expanded='true'] > .ed-chevron { transform: rotate(45deg); }
 /* ---- fields ---- */
 .ed .ui-hint { font-size: var(--text-xs); }
 .ed-grow { field-sizing: content; min-height: var(--control-height); max-height: 30rem; overflow-wrap: anywhere; }
+.ed-one-line { resize: none; }
 .ed-tall .ed-grow { min-height: 8rem; }
 .ed-caution {
   padding: var(--space-1) var(--space-2);
@@ -176,10 +179,18 @@ button[aria-expanded='true'] > .ed-chevron { transform: rotate(45deg); }
 @container editor (min-width: 640px) {
   .ed-pair { grid-template-columns: 1fr 1fr; }
   .ed-epic-grid { grid-template-columns: 2fr 1fr 1fr; }
-  .ed-order-grid { grid-template-columns: 3fr 1fr 1.25fr 1.25fr; }
-  .ed-f-instructions { grid-column: 1 / -1; }
   .ed-bullet { flex-direction: row; align-items: flex-start; }
   .ed-facility { grid-template-columns: 11rem auto minmax(0, 1fr); padding-block: var(--space-1); }
+}
+/* The name takes a line of its own until there is room beside it: short codes
+   squeezed in next to it would break in the middle. */
+@container editor (min-width: 480px) {
+  .ed-order-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ed-f-visitType, .ed-f-instructions { grid-column: 1 / -1; }
+}
+@container editor (min-width: 840px) {
+  .ed-order-grid { grid-template-columns: 3fr 1fr 1.25fr 1.25fr; }
+  .ed-f-visitType { grid-column: auto; }
 }
 @container editor (min-width: 1040px) {
   .ed-facility-list { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(var(--ed-half), auto); grid-auto-flow: column; }

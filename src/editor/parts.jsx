@@ -8,12 +8,37 @@ export const GrowingText = ({ value, className = '', ...rest }) => {
   const ref = useRef(null);
   useLayoutEffect(() => {
     const el = ref.current;
-    if (cssSizesText || !el) return;
-    el.style.height = 'auto';
-    if (el.scrollHeight) el.style.height = `${el.scrollHeight + 2}px`;
+    if (cssSizesText || !el) return undefined;
+    const fit = () => {
+      el.style.height = 'auto';
+      if (el.scrollHeight) el.style.height = `${el.scrollHeight + 2}px`;
+    };
+    fit();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    // A narrower box wraps onto more lines. Its own change of height is ignored.
+    let width = el.clientWidth;
+    const watch = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      fit();
+    });
+    watch.observe(el);
+    return () => watch.disconnect();
   }, [value]);
   return <textarea ref={ref} rows={1} className={`ui-textarea ed-grow ${className}`} value={value ?? ''} {...rest} />;
 };
+
+// One line of text that wraps instead of being cut off when it is longer than
+// the box. It never holds a line break: Enter does nothing and pasted ones become spaces.
+const oneLine = (text) => text.replace(/^[\r\n]+|[\r\n]+$/g, '').replace(/[ \t]*[\r\n]+[ \t]*/g, ' ');
+const WrappingLine = ({ onChange, ...rest }) => (
+  <GrowingText
+    className="ed-one-line"
+    onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.preventDefault(); }}
+    onChange={(e) => onChange(oneLine(e.target.value))}
+    {...rest}
+  />
+);
 
 // A labelled text field. `context` is read out after the label but not shown
 // ("Code, order option 2"), so repeated fields can be told apart. `caution` is
@@ -21,21 +46,15 @@ export const GrowingText = ({ value, className = '', ...rest }) => {
 export const TextField = ({ label, context = '', hint, caution, value, onChange, multiline = false, className = '', ...rest }) => {
   const id = useId();
   const describedBy = [hint && `${id}-hint`, caution && `${id}-caution`].filter(Boolean).join(' ') || undefined;
-  const Box = multiline ? GrowingText : 'input';
   return (
     <div className={`ui-field ${className}`}>
       <label className="ui-label" htmlFor={id}>
         {label}{context && <span className="ui-visually-hidden">, {context}</span>}
       </label>
       {hint && <div className="ui-hint" id={`${id}-hint`}>{hint}</div>}
-      <Box
-        {...(multiline ? {} : { type: 'text', className: 'ui-input' })}
-        id={id}
-        value={value || ''}
-        onChange={(e) => onChange(e.target.value)}
-        aria-describedby={describedBy}
-        {...rest}
-      />
+      {multiline
+        ? <GrowingText id={id} value={value || ''} onChange={(e) => onChange(e.target.value)} aria-describedby={describedBy} {...rest} />
+        : <WrappingLine id={id} value={value || ''} onChange={onChange} aria-describedby={describedBy} {...rest} />}
       {caution && <div className="ed-caution" id={`${id}-caution`}>{caution}</div>}
     </div>
   );
@@ -57,5 +76,15 @@ export const RowTools = ({ name, index, count, onMove, onRemove }) => (
 );
 
 export const Said = ({ children }) => <div className="ui-visually-hidden" role="status">{children}</div>;
+
+// Shown when the stored card has no facility list, so the answers on screen
+// were filled in rather than read from it.
+export const AssumedFacilities = () => (
+  <div className="ui-banner ui-banner--attention ed-assumed" role="note" aria-label="This card has no facility list">
+    <p>
+      <strong>This card has no facility list.</strong> Every facility below starts as Offered because the card does not say. Set each one before you save.
+    </p>
+  </div>
+);
 
 export const Empty = ({ children }) => <p className="ed-empty">{children}</p>;

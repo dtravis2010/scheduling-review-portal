@@ -9,7 +9,7 @@
 //  - a code that isn't listed can't be added (it would be dropped on save).
 import { useId, useMemo, useState } from 'react';
 import { facilityLabel } from '../lookup/liveExams';
-import { GrowingText } from './parts';
+import { AssumedFacilities, GrowingText } from './parts';
 import { ANSWERS, answerWord, countAnswers, plural } from './words';
 
 const FacilityName = ({ code }) => {
@@ -95,7 +95,7 @@ const AddFacility = ({ rows, isListed, onAdd }) => {
   );
 };
 
-export const FacilityTable = ({ rows, baseline, entityLinks, edit, offerUndo }) => {
+export const FacilityTable = ({ rows, baseline, entityLinks, assumed = false, edit, offerUndo }) => {
   const findId = useId();
   const [find, setFind] = useState('');
   const listed = entityLinks && Object.keys(entityLinks).length > 0 ? entityLinks : null;
@@ -131,6 +131,7 @@ export const FacilityTable = ({ rows, baseline, entityLinks, edit, offerUndo }) 
 
   return (
     <div className="ed-facilities">
+      {assumed && <AssumedFacilities />}
       <p className="ed-count" role="status">
         {countAnswers(rows)}{words.length > 0 && <span> (showing {shown.length} of {rows.length})</span>}
       </p>

@@ -83,6 +83,8 @@ describe('empty STAT / ASAP / Special Needs (ER-14)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Open all' }));
     expect(screen.queryByLabelText('STAT orders, bullet 1')).toBeNull();
     expect(screen.getByText(/No bullets: the card will show “N\/A” in this box/)).toBeInTheDocument();
+    // An empty box now reads back empty (src/cardRead.js), so there is nothing to work around.
+    expect(screen.queryByText(/another box/)).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'See the standard wording for STAT orders' }));
     await userEvent.click(screen.getByRole('button', { name: 'Use standard bullets for STAT orders' }));
     expect(onChange.mock.calls.at(-1)[0].stat).toEqual(STANDARD_STAT_BULLETS);
