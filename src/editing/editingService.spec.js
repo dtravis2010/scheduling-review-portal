@@ -65,7 +65,7 @@ describe('drafts and publishing', () => {
     const { exam, version } = await svc.publish(AVERY, 'mri-brain', NOTE);
     expect(exam.scheduling).toEqual(['Schedule 60 minutes.']);
     expect(exam.version).toBe(2);
-    expect(version.publishedBy).toMatchObject({ uid: 'u-avery', name: 'Avery Lead' });
+    expect(version.publishedBy).toMatchObject({ uid: 'u-avery', name: 'Avery Morgan' });
     expect(await svc.getDraft(AVERY, 'mri-brain')).toBeNull();
   });
 
@@ -238,7 +238,7 @@ describe('what a change affects', () => {
     await svc.startDraft(AVERY, 'mri-brain');
     await svc.saveDraft(AVERY, 'mri-brain', { scheduling: ['Schedule 60 minutes.'] });
     const { version } = await svc.publish({ ...AVERY, name: 'Someone Else' }, 'mri-brain', NOTE);
-    expect(version.publishedBy.name).toBe('Avery Lead');
+    expect(version.publishedBy.name).toBe('Avery Morgan');
   });
 });
 
@@ -258,7 +258,7 @@ describe('version history', () => {
       changeNote: 'Front desk searches for ankle',
       affects: ['search'],
     });
-    expect(h[1]).toMatchObject({ publishedBy: { name: 'Avery Lead' }, affects: ['guidance'] });
+    expect(h[1]).toMatchObject({ publishedBy: { name: 'Avery Morgan' }, affects: ['guidance'] });
     expect(h[1].publishedAt < h[0].publishedAt).toBe(true);
   });
 
@@ -297,7 +297,7 @@ describe('two supervisors editing the same exam', () => {
 
     const p = await svc.previewDraft(BLAKE, 'mri-brain');
     expect(p.stale).toBe(true);
-    expect(p.newer.map((v) => v.publishedBy.name)).toEqual(['Avery Lead']);
+    expect(p.newer.map((v) => v.publishedBy.name)).toEqual(['Avery Morgan']);
     const err = await svc.publish(BLAKE, 'mri-brain', NOTE).catch((e) => e);
     expect(err.code).toBe('stale');
     expect(err.newer).toHaveLength(1);

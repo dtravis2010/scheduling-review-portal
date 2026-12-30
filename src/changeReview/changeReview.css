@@ -30,12 +30,12 @@
 .cr-pill--low { background: var(--color-neutral-bg); color: var(--color-neutral-text); }
 .cr-pill--done { border-color: var(--color-ok-border); background: var(--color-ok-bg); color: var(--color-ok-text); }
 .cr-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 0.8rem; margin-top: 1rem; }
-.cr-btn { min-height: var(--control-height); padding: 0.6rem 1.1rem; border-radius: var(--radius-md); border: 1px solid var(--color-border-strong); background: var(--color-surface); color: var(--color-text); font-size: var(--text-md); font-weight: 700; cursor: pointer; }
+.cr-btn { min-height: var(--control-height); padding: 0.6rem 1.1rem; border-radius: var(--radius-md); border: 1px solid var(--color-border-strong); background: var(--color-surface); color: var(--color-text); font-size: var(--text-sm); font-weight: 700; cursor: pointer; }
 .cr-btn:hover:not(:disabled) { background: var(--color-neutral-bg); }
 .cr-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 .cr-btn--primary, .cr-btn--approve { background: var(--th-blue); border-color: var(--th-blue); color: var(--color-text-on-brand); }
 .cr-btn--primary:hover:not(:disabled), .cr-btn--approve:hover:not(:disabled) { background: var(--th-blue-hover); border-color: var(--th-blue-hover); }
-.cr-actions .cr-btn { font-size: var(--text-lg); padding: 0.8rem 1.6rem; }
+.cr-actions .cr-btn { padding: 0.8rem 1.6rem; }
 .cr-btn--change, .cr-btn--comment { border-color: var(--th-blue); color: var(--th-blue); }
 .cr-help { margin-top: 0.5rem; }
 .cr-change { display: flex; flex-direction: column; gap: 0.4rem; margin-top: 0.5rem; font-weight: 700; }
@@ -44,7 +44,7 @@
 .cr-nav { display: flex; justify-content: space-between; margin-top: 1.2rem; }
 .cr-bulk { margin-top: 1.2rem; padding: 1rem; border-radius: 12px; border: 1px dashed var(--color-border); display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: center; }
 .cr-bulk p { margin: 0; flex-basis: 100%; }
-.cr-link { background: none; border: none; color: var(--color-link); font-size: var(--text-md); cursor: pointer; padding: 0; text-decoration: underline; text-underline-offset: 2px; }
+.cr-link { background: none; border: none; color: var(--color-link); font-size: var(--text-sm); cursor: pointer; padding: 0; text-decoration: underline; text-underline-offset: 2px; }
 .cr-hint { color: var(--color-text-muted); font-size: var(--text-sm); margin: 0 0 0.4rem !important; }
 .cr-block--question { border-color: var(--color-attention-border); background: var(--color-attention-bg); }
 .cr-block--question h3, .cr-block--question .cr-hint { color: var(--color-attention-text); }

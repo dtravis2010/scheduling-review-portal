@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react';
 import FindExam from './lookup/FindExam';
 import ErrorBoundary from './ErrorBoundary';
 import './lookup/lookup.css';
@@ -173,13 +173,12 @@ const pageKeyOf = (hash) => {
   return editing ? `editing-${editing.name}` : pageOf(hash);
 };
 
-// Names the browser tab. Find an exam names its own tab after the open exam, so
-// its pages pass no title here; leaving a titled page puts that name back.
+// Names the browser tab, before the page is painted, so it is right while the
+// page's own code still loads. Find an exam passes no title: it adds the open
+// exam's name itself, once it is on screen.
 const usePageFrame = (page, title) => {
-  useEffect(() => {
-    if (!title) return undefined;
-    document.title = `${title} – ${SITE}`;
-    return () => { document.title = FIND_TITLE; };
+  useLayoutEffect(() => {
+    document.title = title ? `${title} – ${SITE}` : FIND_TITLE;
   }, [title]);
   // A new page starts at its top, not where the last one was scrolled to.
   useEffect(() => { document.documentElement.scrollTop = 0; }, [page]);

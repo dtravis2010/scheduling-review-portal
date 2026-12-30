@@ -4,7 +4,7 @@ import { PREVIEW_SUPERVISORS } from '../previewPeople.js';
 
 export const SUPERVISORS = PREVIEW_SUPERVISORS;
 
-export const AVERY = { uid: 'u-avery', email: 'avery.lead@example.org', name: 'Avery Lead' };
+export const AVERY = { uid: 'u-avery', email: 'avery.morgan@example.org', name: 'Avery Morgan' };
 export const BLAKE = { uid: 'u-blake', email: 'Blake.Sup@example.org', name: 'Blake Sup' };
 export const FORMER = { uid: 'u-former', email: 'former.sup@example.org', name: 'Former Sup' };
 export const VIEWER = { uid: 'u-viewer', email: 'viewer@example.org', name: 'Just Looking' };

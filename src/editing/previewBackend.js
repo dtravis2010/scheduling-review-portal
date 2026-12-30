@@ -6,7 +6,9 @@ import { createMemoryStore } from './memoryStore';
 import { getPublishedExams } from '../lookup/examSource';
 import { PREVIEW_PEOPLE, PREVIEW_SUPERVISORS } from './previewPeople';
 
-const STORE_KEY = 'portal-preview-edits-v1';
+// v2: the made-up people changed. Saved v1 data lists the old ones, and
+// the new ones could not edit with it.
+const STORE_KEY = 'portal-preview-edits-v2';
 const USER_KEY = 'portal-preview-user-v1';
 
 const readUser = () => {

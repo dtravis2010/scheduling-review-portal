@@ -1,13 +1,14 @@
 // Screen tests: the editing pages with the preview backend (in-memory, no
 // Firebase), driven the way a supervisor would use them.
-import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EditingProvider } from './EditingContext';
 import EditingRoute from './EditingRoute';
 import { createPreviewBackend } from './previewBackend';
 
 let backend;
+afterEach(cleanup);
 beforeEach(() => {
   localStorage.clear();
   backend = createPreviewBackend();
@@ -46,7 +47,8 @@ describe('editing screens', () => {
     expect((await backend.store.getExam('ct-mako')).aliases).not.toContain('robotic ankle planning');
 
     await user.click(screen.getByRole('button', { name: 'Publish now' }));
-    expect(await screen.findByText(/Add a short note explaining why/)).toBeInTheDocument();
+    // Listed at the top and beside the box itself.
+    expect(await screen.findAllByText(/Add a short note explaining why/)).toHaveLength(2);
 
     await user.type(screen.getByLabelText('Why are you making this change?'), 'Front desk asked for ankle wording');
     await user.click(screen.getByRole('button', { name: 'Publish now' }));
@@ -66,6 +68,18 @@ describe('editing screens', () => {
     await user.click(screen.getByRole('button', { name: 'Preview and publish' }));
     const alert = await screen.findByText('Fix these before publishing:');
     expect(alert.closest('[role="alert"]')).toHaveTextContent('"ct leg" is already a search word for "CT Lower Extremity"');
+  });
+
+  it('names a missing change note in the list of things to fix', async () => {
+    const user = userEvent.setup();
+    await backend.signInAs('u-avery');
+    show('#edit/ct-mako');
+    await user.type(await screen.findByLabelText('Search words'), '{Control>}{End}{/Control}{Enter}ankle robot scan');
+    await user.click(screen.getByRole('button', { name: 'Preview and publish' }));
+    await user.click(await screen.findByRole('button', { name: 'Publish now' }));
+    const banner = (await screen.findByText('Fix these before publishing:')).closest('[role="alert"]');
+    expect(banner.querySelectorAll('li')).toHaveLength(1);
+    expect(banner.querySelector('li')).not.toBeEmptyDOMElement();
   });
 
   it('flags a conflict and lets a supervisor mark it as intended', async () => {
