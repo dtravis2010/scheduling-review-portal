@@ -1,19 +1,22 @@
 // src/review/page/ExamList.jsx — the cards of one section: the first 50, then
 // more on request, plus any card with an open editor or unsaved comment.
+import { useMemo } from 'react';
 import { ProcedureCard } from '../ProcedureCard';
 import { otherPage } from '../../reviewHelpers';
 import { cardKey } from './cardIndex';
+import { useKeepFocus } from './useKeepFocus';
 
 export const PAGE_SIZE = 50;
 
 /**
- * facts: exams to list. focusKey: the exam the address names (opened).
+ * facts: exams to list. order: every card key of the section. focusKey: the exam the address names (opened).
  * cardProps: what every card gets. data: useReviewData().
  */
 export default function ExamList({
-  facts, page, limit, onShowMore, cardStates, focusKey, focusRef, startInEdit, expanded, remountKey, mismatchesByBase, data, cardProps,
+  facts, order, page, limit, onShowMore, cardStates, focusKey, focusRef, startInEdit, expanded, remountKey, mismatchesByBase, data, cardProps,
 }) {
-  const shown = facts.filter((f, i) => i < limit || cardStates[f.dbKey]);
+  const shown = useMemo(() => facts.filter((f, i) => i < limit || cardStates[f.dbKey]), [facts, limit, cardStates]);
+  useKeepFocus(order, useMemo(() => shown.map((f) => f.dbKey), [shown]));
   const remaining = facts.length - shown.length;
   return (
     <>
@@ -22,7 +25,7 @@ export default function ExamList({
           const focused = dbKey === focusKey;
           const siblingKey = cardKey(group.baseName, otherPage(page));
           return (
-            <div key={`${dbKey}|${remountKey(group.baseName)}`} ref={focused ? focusRef : undefined} tabIndex={focused ? -1 : undefined} className="ep-list-item">
+            <div key={`${dbKey}|${remountKey(group.baseName)}`} data-card={dbKey} ref={focused ? focusRef : undefined} tabIndex={focused ? -1 : undefined} className="ep-list-item">
               <ProcedureCard
                 group={group}
                 page={page}

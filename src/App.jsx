@@ -20,7 +20,7 @@ import { cardKey, findMismatches, groupExams, sameNameKey } from './review/page/
 import ExamList, { PAGE_SIZE } from './review/page/ExamList';
 import { applyFilters, examFacts, isNarrowed, sectionTotals } from './review/page/filters';
 import { FilterBar, GlanceStrip, ResultsLine } from './review/page/FilterBar';
-import { EmptyList, ListSkeleton, NoSuchExam, OneExamNote } from './review/page/ListStates';
+import { EmptyList, ListSkeleton, NoSuchExam, NoSuchSection, OneExamNote } from './review/page/ListStates';
 import {
   BOT_STATE_ERROR_MSG, LINKS_ERROR_MSG, OOS_ERROR_MSG, PANEL_ID, PUBLISH_ERROR_MSG, tabId,
 } from './review/page/messages';
@@ -30,6 +30,7 @@ import ResultPanel from './review/page/ResultPanel';
 import { PAGE_CARD } from './review/page/resultText';
 import SectionTabs from './review/page/SectionTabs';
 import { useFileActions } from './review/page/useFileActions';
+import { focusCard } from './review/page/useKeepFocus';
 import { useListFilters } from './review/page/useListFilters';
 import { useReviewData } from './review/page/useReviewData';
 import { useReviewRoute } from './review/page/useReviewRoute';
@@ -71,7 +72,7 @@ export default function App() {
       setRemounts((prev) => ({ ...prev, [key]: next.visit }));
     }
   }, [isBusy, reportFacilities]);
-  const { route, go, showAllHistory } = useReviewRoute({ hasUnsaved, askToLeave, onArrive });
+  const { route, go, editorClosed, showAllHistory } = useReviewRoute({ hasUnsaved, askToLeave, onArrive });
   const { page } = route;
   const onCardPage = page === 'SCH' || page === 'CR';
 
@@ -143,13 +144,26 @@ export default function App() {
     onRemoveApproval: removeApproval,
   };
 
+  const justCreated = useRef(null);
   const createCards = async (choice) => {
     if (entityLinksStatus !== 'ready') throw new Error(LINKS_NOT_READY_MSG);
     await saveNewCards(buildNewCards(choice, entityLinks), dbProcedures);
+    justCreated.current = choice;
     toast(`Created ${choice.baseName}.`, {
       tone: 'ok',
       action: { label: 'Open it', onClick: () => editExam(choice.baseName, choice.makeSCH ? 'SCH' : 'CR') },
     });
+  };
+
+  // Once the dialog closes, go to the new card, unless that would first have to
+  // ask about unsaved work in this section.
+  const closeNewModal = () => {
+    setShowNewModal(false);
+    const made = justCreated.current;
+    justCreated.current = null;
+    if (!made) return;
+    const target = (page === 'CR' ? made.makeCR : !made.makeSCH) ? 'CR' : 'SCH';
+    if (target === page || !hasUnsaved()) go(reviewHash(target, made.baseName));
   };
 
   // ---- the list ----
@@ -165,6 +179,7 @@ export default function App() {
     () => (onCardPage ? examFacts({ groups, page, cardHashes, publishState, reviewsDB, mismatchesByBase }) : []),
     [onCardPage, groups, page, cardHashes, publishState, reviewsDB, mismatchesByBase],
   );
+  const cardOrder = useMemo(() => facts.map((f) => f.dbKey), [facts]);
   const totals = useMemo(() => sectionTotals(facts), [facts]);
   const { matching, listed, counts } = useMemo(() => applyFilters(facts, filters), [facts, filters]);
 
@@ -203,8 +218,17 @@ export default function App() {
     if (!focusKey) return;
     topRef.current?.scrollIntoView?.({ block: 'start' });
     const card = focusRef.current;
-    if (card && !card.contains(document.activeElement)) card.focus({ preventScroll: true });
+    if (card && !card.contains(document.activeElement)) focusCard(card, { preventScroll: true });
   }, [focusKey, route.visit]);
+
+  // Closing the editor of the exam in the address takes "/edit" off it.
+  const editorOpen = !!cardStates[focusKey]?.editorOpen;
+  const lastEditor = useRef({});
+  useEffect(() => {
+    const last = lastEditor.current;
+    lastEditor.current = { key: focusKey, open: editorOpen };
+    if (last.key === focusKey && last.open && !editorOpen) editorClosed();
+  }, [focusKey, editorOpen, editorClosed]);
 
   // ---- actions above the tabs ----
 
@@ -295,6 +319,7 @@ export default function App() {
         )}
         <ExamList
           facts={displayed}
+          order={cardOrder}
           page={page}
           limit={limit}
           onShowMore={() => setMore({ list: listId, limit: limit + PAGE_SIZE })}
@@ -373,7 +398,7 @@ export default function App() {
         <ResultPanel result={files.result} onDismiss={files.dismissResult} />
 
         <SectionTabs page={page} onOpen={(p) => go(reviewHash(p))} />
-        <div id={PANEL_ID} role="tabpanel" aria-labelledby={tabId(page)}>
+        <div id={PANEL_ID} role="tabpanel" tabIndex={-1} aria-labelledby={tabId(page)}>
           {page === 'OFFERED' && (
             <AvailabilityOverview
               dbProcedures={dbProcedures}
@@ -387,12 +412,13 @@ export default function App() {
           )}
           {page === 'OOS' && <OutOfScopePage oosProcedures={oosProcedures} status={oosStatus} />}
           {page === 'HISTORY' && <HistoryPage procedureBase={route.historyFor} onShowAll={showAllHistory} />}
+          {route.unknown && <NoSuchSection name={route.unknown} onClear={() => go(reviewHash('SCH'))} />}
           {onCardPage && drawList()}
         </div>
       </div>
       <NewProcedureModal
         isOpen={showNewModal}
-        onClose={() => setShowNewModal(false)}
+        onClose={closeNewModal}
         onCreate={createCards}
         existingProcedures={dbProcedures}
       />

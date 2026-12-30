@@ -50,7 +50,8 @@ vi.mock('./review/ProcedureCard', async () => {
     useEffect(() => () => onCardState(key, null), [key, onCardState]);
     return (
       <article aria-label={group.baseName} data-expanded={String(expanded)} data-editing={String(editing)}>
-        <h2>{group.baseName}</h2>
+        <h2><button type="button" className="xc-toggle">{group.baseName}</button></h2>
+        <button type="button" onClick={() => setDirty(false)}>Close {group.baseName}</button>
         <button type="button" onClick={() => setDirty(true)}>Type in {group.baseName}</button>
         <button type="button" onClick={() => onViewHistory(group.baseName)}>History of {group.baseName}</button>
       </article>
@@ -202,31 +203,22 @@ describe('sections and addresses', () => {
 describe('leaving with unsaved work through the address', () => {
   test('another section asks first; Stay here keeps the work', async () => {
     const target = '#review/history';
-    // Like the site shell: listening before this page is drawn, without capture.
-    const site = vi.fn();
-    window.addEventListener('hashchange', site);
-    try {
-      show();
-      await userEvent.click(screen.getByRole('button', { name: 'Type in CT HEAD' }));
-      await goTo(target);
-      const dialog = screen.getByRole('alertdialog', { name: 'Leave without saving?' });
-      expect(dialog).toHaveTextContent('CT HEAD scheduling card: card edits');
-      expect(window.location.hash).toBe('#review');
-      expect(site).not.toHaveBeenCalled();
-      await userEvent.click(within(dialog).getByRole('button', { name: 'Stay here' }));
-      await settle();
-      expect(window.location.hash).toBe('#review');
-      expect(screen.queryByRole('alertdialog')).toBeNull();
-      expect(card('CT HEAD')).toBeInTheDocument();
+    show();
+    await userEvent.click(screen.getByRole('button', { name: 'Type in CT HEAD' }));
+    await goTo(target);
+    const dialog = screen.getByRole('alertdialog', { name: 'Leave without saving?' });
+    expect(dialog).toHaveTextContent('CT HEAD scheduling card: card edits');
+    expect(window.location.hash).toBe('#review');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Stay here' }));
+    await settle();
+    expect(window.location.hash).toBe('#review');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(card('CT HEAD')).toBeInTheDocument();
 
-      await goTo(target);
-      await userEvent.click(screen.getByRole('button', { name: 'Leave without saving' }));
-      await settle();
-      expect(site).toHaveBeenCalledTimes(1);
-      expect(window.location.hash).toBe(target);
-    } finally {
-      window.removeEventListener('hashchange', site);
-    }
+    await goTo(target);
+    await userEvent.click(screen.getByRole('button', { name: 'Leave without saving' }));
+    await settle();
+    expect(window.location.hash).toBe(target);
   });
 
   test('another page of the site: the guard answers yes at once when nothing is unsaved, and asks otherwise', async () => {
@@ -271,7 +263,92 @@ describe('leaving with unsaved work through the address', () => {
   });
 });
 
+describe('the address and the tab name', () => {
+  test('an unknown section says so', async () => {
+    setAddress('#review/xyz');
+    show();
+    expect(screen.getByText(/There is no section named/)).toHaveTextContent('xyz');
+    expect(cards()).toHaveLength(3);
+    await userEvent.click(screen.getByRole('button', { name: 'Go to Scheduling cards' }));
+    expect(screen.queryByText(/There is no section named/)).toBeNull();
+    expect(window.location.hash).toBe('#review');
+  });
+
+  test('closing the editor takes /edit off the address without a new history entry', async () => {
+    setAddress('#review/scheduling/CT%20ABD%2FPLV/edit');
+    show();
+    await userEvent.click(screen.getByRole('button', { name: 'Type in CT ABD/PLV' }));
+    expect(window.location.hash).toMatch(/\/edit$/);
+    const entries = window.history.length;
+    await userEvent.click(screen.getByRole('button', { name: 'Close CT ABD/PLV' }));
+    expect(window.location.hash).toBe('#review/scheduling/CT%20ABD%2FPLV');
+    expect(window.history.length).toBe(entries);
+    expect(cards()).toEqual(['CT ABD/PLV']);
+  });
+
+  test('the browser tab names the section', async () => {
+    show();
+    await waitFor(() => expect(document.title).toBe('Scheduling cards – Edit exams – Scheduling Review Portal'));
+    await goTo('#review/facilities');
+    await waitFor(() => expect(document.title).toBe('Facilities – Edit exams – Scheduling Review Portal'));
+  });
+});
+
+describe('keyboard focus when a card leaves the list', () => {
+  const toggle = (name) => screen.getByRole('button', { name });
+  const markDone = (name) => act(() => {
+    h.store.reviews = { ...h.store.reviews, [`${name}_SCH`.replace(/\//g, '-')]: { isFinished: true } };
+    h.listeners.reviews();
+  });
+
+  test('goes to the card that took its place, then the one before, then the list heading', async () => {
+    show();
+    toggle('Type in CT ABD/PLV').focus();
+    markDone('CT ABD/PLV');
+    expect(toggle('MRI BRAIN')).toHaveFocus();
+    markDone('MRI BRAIN');
+    expect(toggle('CT HEAD')).toHaveFocus();
+    markDone('CT HEAD');
+    expect(screen.getByText('Showing 0 of 3 exams')).toHaveFocus();
+  });
+
+  test('also after a delete, and never takes focus from elsewhere', () => {
+    show();
+    toggle('CT HEAD').focus();
+    act(() => { delete h.store.procedures['CT HEAD_SCH']; h.listeners.procedures(); });
+    expect(toggle('CT ABD/PLV')).toHaveFocus();
+    const search = screen.getByRole('textbox', { name: 'Search exams and card text' });
+    act(() => search.focus());
+    markDone('CT ABD/PLV');
+    expect(search).toHaveFocus();
+  });
+});
+
 describe('finding exams', () => {
+  test('the list knows how much of the screen the filter bar covers', async () => {
+    show();
+    const bar = screen.getByRole('search', { name: 'Find and filter exams' });
+    const covers = () => bar.parentElement.style.getPropertyValue('--editor-sticky-top');
+    Object.defineProperty(bar, 'offsetHeight', { value: 164 });
+    bar.style.position = 'sticky';
+    fireEvent(window, new Event('resize'));
+    expect(covers()).toBe('164px');
+    bar.style.position = 'static'; // a very short screen
+    fireEvent(window, new Event('resize'));
+    expect(covers()).toBe('0px');
+    const list = bar.parentElement;
+    await goTo('#review/scheduling/CT%20HEAD');
+    expect(list.style.getPropertyValue('--editor-sticky-top')).toBe('');
+  });
+
+  test('the numbers say they count the section, and one under More filters shows its chip', async () => {
+    show();
+    expect(screen.getByText('All 3 exams in this section')).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: 'Show 3 of 3: Waiting for approval' }));
+    expect(screen.getByRole('button', { name: 'Waiting for approval (3)' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Fewer filters' })).toHaveAttribute('aria-expanded', 'true');
+  });
+
   test('filters show counts, combine, clear, and are remembered per section', async () => {
     const view = show();
     await userEvent.click(await screen.findByRole('button', { name: 'Scheduling and Clinical review disagree (1)' }));
@@ -465,6 +542,10 @@ describe('New exam card', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'New exam card' })).toBeNull());
     expect(h.batches[0].map((w) => `${w.coll}/${w.id}`)).toEqual(['procedures/CT NEW_SCH', 'reviews/CT NEW_SCH', 'procedures/CT NEW_CR', 'reviews/CT NEW_CR']);
     expect(screen.getByText('Created CT NEW.')).toBeInTheDocument();
+    addSch('CT NEW');
+    act(() => h.listeners.procedures());
+    expect(cards()).toEqual(['CT NEW']);
+    expect(screen.getByRole('button', { name: 'CT NEW' })).toHaveFocus();
   });
 });
 

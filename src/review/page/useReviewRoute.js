@@ -3,21 +3,32 @@
 // unsaved work.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { setNavGuard } from '../../ui/navGuard';
-import { parseReviewHash, reviewHash } from '../../ui/routes';
+import { parseReviewHash, REVIEW_SECTIONS, reviewHash, sectionLabel } from '../../ui/routes';
 
-const START = { page: 'SCH', examName: '', edit: false };
-const sameAddress = (a, b) => a.page === b.page && a.examName === b.examName && a.edit === b.edit;
+const START = { page: 'SCH', examName: '', edit: false, unknown: '' };
+const sameAddress = (a, b) => a.page === b.page && a.examName === b.examName && a.edit === b.edit && a.unknown === b.unknown;
+
+// What an address opens, or null when it is not one of ours. unknown: a section
+// name that doesn't exist (parseReviewHash shows Scheduling cards for it).
+const readAddress = (hash) => {
+  const parsed = parseReviewHash(hash);
+  if (!parsed) return null;
+  let slug = hash.split('/').filter(Boolean)[1] || '';
+  try { slug = decodeURIComponent(slug); } catch { /* badly encoded: show it as typed */ }
+  const known = !slug || REVIEW_SECTIONS.some((s) => s.slug === slug.toLowerCase());
+  return { ...parsed, unknown: known ? '' : slug };
+};
 
 /**
  * @param {() => boolean} hasUnsaved       is there work a section change would lose
  * @param {() => Promise<boolean>} askToLeave   true when the person agrees to lose it
  * @param {(route) => void} onArrive       called before a new address is shown
- * @returns {{ route, go, showAllHistory }}
- *   route: { page, examName, edit, historyFor, visit }; visit grows on every arrival.
+ * @returns {{ route, go, editorClosed, showAllHistory }}
+ *   route: { page, examName, edit, unknown, historyFor, visit }; visit grows on every arrival.
  */
 export const useReviewRoute = ({ hasUnsaved, askToLeave, onArrive }) => {
   const [route, setRoute] = useState(() => ({
-    ...START, ...parseReviewHash(window.location.hash), historyFor: '', visit: 1,
+    ...START, ...readAddress(window.location.hash), historyFor: '', visit: 1,
   }));
   const current = useRef({ route, hash: window.location.hash });
   const asking = useRef(false);
@@ -38,7 +49,7 @@ export const useReviewRoute = ({ hasUnsaved, askToLeave, onArrive }) => {
 
   // From a button on this page. historyFor: open History for one exam.
   const go = useCallback(async (hash, { historyFor = '' } = {}) => {
-    const next = parseReviewHash(hash);
+    const next = readAddress(hash);
     if (next.page !== current.current.route.page && hasUnsaved() && !(await ask())) return;
     show({ ...next, historyFor }, hash);
     // The hashchange this fires finds the address already shown and does nothing.
@@ -49,12 +60,13 @@ export const useReviewRoute = ({ hasUnsaved, askToLeave, onArrive }) => {
   // the page, and puts the address back on "stay".
   useEffect(() => setNavGuard(async () => !hasUnsaved() || ask()), [ask, hasUnsaved]);
 
-  // From a link, Back / Forward or a typed address, between sections. Capture
-  // phase, so a refused move is put back before Home.jsx takes note of it.
+  // From a link, Back / Forward or a typed address, between sections.
+  // Home.jsx listens too and may hear of a move first, even one refused here;
+  // it copes with that itself, so nothing below relies on the order.
   useEffect(() => {
-    const onHashChange = (e) => {
+    const onHashChange = () => {
       const { hash } = window.location;
-      const next = parseReviewHash(hash);
+      const next = readAddress(hash);
       if (!next) return; // another page of the site: see the guard above
       const { route: shown, hash: shownHash } = current.current;
       if (sameAddress(next, shown)) {
@@ -66,7 +78,6 @@ export const useReviewRoute = ({ hasUnsaved, askToLeave, onArrive }) => {
       } else if (next.page !== shown.page && hasUnsaved()) {
         // Put the address back first (replaceState fires no hashchange, so this
         // can't loop), then ask.
-        e.stopImmediatePropagation();
         window.history.replaceState(window.history.state, '', shownHash || reviewHash(shown.page));
         ask().then((ok) => {
           if (!ok) return;
@@ -77,11 +88,30 @@ export const useReviewRoute = ({ hasUnsaved, askToLeave, onArrive }) => {
       }
       show(next, hash);
     };
-    window.addEventListener('hashchange', onHashChange, true);
-    return () => window.removeEventListener('hashchange', onHashChange, true);
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
   }, [ask, hasUnsaved, show]);
+
+  // The address must not say "/edit" once the editor is closed: a reload or a
+  // copied link would open it again. Replaced, so Back is not affected.
+  const editorClosed = useCallback(() => {
+    const { route: shown } = current.current;
+    if (!shown.edit) return;
+    const hash = reviewHash(shown.page, shown.examName);
+    const next = { ...shown, edit: false };
+    current.current = { route: next, hash };
+    window.history.replaceState(window.history.state, '', hash);
+    setRoute(next);
+  }, []);
+
+  // Name the section in the browser tab. After a tick, because Home.jsx names
+  // the whole page right after this page is first drawn.
+  useEffect(() => {
+    const timer = setTimeout(() => { document.title = `${sectionLabel(route.page)} – Edit exams – Scheduling Review Portal`; }, 0);
+    return () => clearTimeout(timer);
+  }, [route.page]);
 
   const showAllHistory = useCallback(() => show({ ...START, page: 'HISTORY' }, current.current.hash), [show]);
 
-  return { route, go, showAllHistory };
+  return { route, go, editorClosed, showAllHistory };
 };

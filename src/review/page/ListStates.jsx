@@ -65,6 +65,15 @@ export function OneExamNote({ page, name, onShowAll }) {
   );
 }
 
+export function NoSuchSection({ name, onClear }) {
+  return (
+    <div className="ui-banner ui-banner--attention ep-one ep-no-section" role="status">
+      <p>There is no section named <strong>{name}</strong>. Showing Scheduling cards instead.</p>
+      <button type="button" className="ui-btn" onClick={onClear}>Go to Scheduling cards</button>
+    </div>
+  );
+}
+
 export function NoSuchExam({ page, name, onShowAll, onOpenOther }) {
   const other = PAGE_CARD[page === 'SCH' ? 'CR' : 'SCH'];
   return (
