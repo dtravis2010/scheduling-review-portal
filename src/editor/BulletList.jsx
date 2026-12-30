@@ -31,7 +31,7 @@ const StandardWording = ({ title, standard, count, onUse }) => {
 };
 
 // title: shown as a heading when given; `name` is what buttons and labels call the list.
-export const BulletList = ({ field, title, name = title, hint, empty, caution, placeholder, bullets, standard, edit, offerUndo }) => {
+export const BulletList = ({ field, title, name = title, hint, empty, placeholder, bullets, standard, edit, offerUndo }) => {
   const headingId = useId();
   const rowName = (b, i) => (String(b).trim() ? `'${short(b)}'` : `bullet ${i + 1} of ${name}`);
   const { boxRef, said, update, add, move, remove, replaceAll } = useRowList({
@@ -44,7 +44,6 @@ export const BulletList = ({ field, title, name = title, hint, empty, caution, p
       {hint && <p className="ui-hint">{hint}</p>}
       {isStandard && <p className="ed-same"><span aria-hidden="true">✓ </span>This is the standard wording.</p>}
       {!bullets.length && <Empty>{empty}</Empty>}
-      {!bullets.length && caution && <p className="ed-caution">{caution}</p>}
       {bullets.map((b, i) => (
         <div key={i} className="ed-bullet" data-row={i}>
           <GrowingText aria-label={`${name}, bullet ${i + 1}`} placeholder={placeholder} value={b} onChange={(e) => update(i, e.target.value)} />

@@ -3,6 +3,7 @@
 //
 //   value     what parseCard / parseCRCard returned; onChange gets the same shape
 //   baseline  optional: the value when the editor opened, to mark what changed
+//   facilitiesAssumed  true when the stored card has no facility list (src/cardLayout.js)
 import { useMemo } from 'react';
 import { STANDARD_STAT_BULLETS, STANDARD_ASAP_BULLETS, STANDARD_SPECIAL_NEEDS_BULLETS } from './standardCallouts';
 import { Basics, MoreOptions } from './editor/Basics';
@@ -12,7 +13,7 @@ import { EpicOrderables } from './editor/EpicOrderables';
 import { FacilityTable } from './editor/FacilityTable';
 import { useEdit, useUndo } from './editor/hooks';
 import { OrderOptions } from './editor/OrderOptions';
-import { TextField } from './editor/parts';
+import { AssumedFacilities, TextField } from './editor/parts';
 import { Sections } from './editor/Sections';
 import { TipSheets } from './editor/TipSheets';
 import { countAnswers, plural, short } from './editor/words';
@@ -34,12 +35,9 @@ const CALLOUTS = [
   { field: 'asap', title: 'ASAP, same day and next day', standard: STANDARD_ASAP_BULLETS },
   { field: 'specialNeeds', title: 'Special needs', standard: STANDARD_SPECIAL_NEEDS_BULLETS },
 ];
-// The card reader takes the next bullets it finds when one of these boxes is empty.
-const EMPTY_BOX_CAUTION = 'To keep it that way, add one bullet that says N/A. An empty box can pick up another box’s bullets the next time this card is edited.';
 
 const schedulingSections = (value, tools) => {
   const { orderOptions = [], sharedEntityNotes = [] } = value;
-  const anyBullets = sharedEntityNotes.length > 0 || CALLOUTS.some((c) => value[c.field]?.length);
   return [
     {
       id: 'orders',
@@ -63,7 +61,7 @@ const schedulingSections = (value, tools) => {
       where: 'The three colored boxes at the bottom of the card.',
       summary: CALLOUTS.map((c) => `${c.title.split(',')[0]}: ${(value[c.field] || []).length || 'none'}`).join(' · '),
       content: CALLOUTS.map((c) => (
-        <BulletList key={c.field} {...c} bullets={value[c.field] || []} empty="No bullets: the card will show “N/A” in this box." caution={anyBullets ? EMPTY_BOX_CAUTION : ''} {...tools} />
+        <BulletList key={c.field} {...c} bullets={value[c.field] || []} empty="No bullets: the card will show “N/A” in this box." {...tools} />
       )),
     },
   ];
@@ -114,7 +112,7 @@ const clinicalSections = (value, tools, setField, tipSheetsBank) => {
   ];
 };
 
-const EditorPanel = ({ value, onChange, kind = 'SCH', tipSheetsBank = [], entityLinks = null, baseline = null }) => {
+const EditorPanel = ({ value, onChange, kind = 'SCH', tipSheetsBank = [], entityLinks = null, baseline = null, facilitiesAssumed = false }) => {
   const edit = useEdit(value, onChange);
   const offerUndo = useUndo();
   const tools = { edit, offerUndo };
@@ -146,7 +144,7 @@ const EditorPanel = ({ value, onChange, kind = 'SCH', tipSheetsBank = [], entity
     title: "Where it's offered",
     where: 'The facility table on the card.',
     summary: countAnswers(matrix),
-    content: <FacilityTable rows={matrix} baseline={baseline} entityLinks={entityLinks} {...tools} />,
+    content: <FacilityTable rows={matrix} baseline={baseline} entityLinks={entityLinks} assumed={facilitiesAssumed} {...tools} />,
   };
   // An out-of-scope card shows only its top and the notice, so only those are offered.
   const middle = value.outOfScope ? [] : [
@@ -157,6 +155,7 @@ const EditorPanel = ({ value, onChange, kind = 'SCH', tipSheetsBank = [], entity
 
   return (
     <div className="ed">
+      {facilitiesAssumed && !value.outOfScope && <AssumedFacilities />}
       <Sections sections={sections} startOpen={START_OPEN} />
     </div>
   );

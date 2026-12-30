@@ -194,6 +194,47 @@ describe('facility table', () => {
   });
 });
 
+describe('a card with no facility list', () => {
+  const said = 'This card has no facility list';
+
+  it('says so at the top and above the facility table, without taking the focus', async () => {
+    const { user } = await show(schValue, { facilitiesAssumed: true, openAll: false });
+    expect(document.body).toHaveFocus();
+    const notes = screen.getAllByRole('note', { name: said });
+    expect(notes).toHaveLength(2);
+    expect(notes[0]).toHaveTextContent('Every facility below starts as Offered because the card does not say. Set each one before you save.');
+    expect(notes[1].closest('section')).toHaveAccessibleName("Where it's offered");
+    // Closing the section leaves the one at the top.
+    await press(user, "Where it's offered");
+    expect(screen.getAllByRole('note', { name: said })).toHaveLength(1);
+  });
+
+  it('is on clinical review cards too, and not while the card is out of scope', async () => {
+    const { user } = await show(crValue, { kind: 'CR', facilitiesAssumed: true });
+    expect(screen.getAllByRole('note', { name: said })).toHaveLength(2);
+    await user.click(screen.getByRole('checkbox', { name: /out of scope at every facility/ }));
+    expect(screen.queryByRole('note', { name: said })).toBeNull();
+  });
+
+  it('is absent by default', async () => {
+    await show();
+    expect(screen.queryByRole('note', { name: said })).toBeNull();
+  });
+});
+
+describe('one-line fields', () => {
+  it('wrap long text but never hold a line break', async () => {
+    const { user, last } = await show();
+    const box = screen.getByLabelText('Visit type, order option 1');
+    expect(box.tagName).toBe('TEXTAREA');
+    await user.clear(box);
+    await user.type(box, 'CT ABD{Enter}');
+    expect(last().orderOptions[0].visitType).toBe('CT ABD');
+    await user.paste('\r\nAND\r\nPELVIS\n');
+    expect(last().orderOptions[0].visitType).toBe('CT ABD AND PELVIS');
+  });
+});
+
 describe('rows that can be added, moved and removed', () => {
   it('order options: add, type, reorder with the focus following, remove and undo', async () => {
     const { user, last } = await show();
