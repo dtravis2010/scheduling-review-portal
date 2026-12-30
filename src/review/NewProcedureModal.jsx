@@ -1,10 +1,10 @@
-// src/review/NewProcedureModal.jsx — the "new card" dialog of the Edit / Review page.
+// src/review/NewProcedureModal.jsx — the "New exam card" dialog of the Edit exams page.
 import React, { useState } from 'react';
 import { toDocId } from '../docIds';
 import { plainError } from '../reviewHelpers';
 import { MODALITY_MAP } from './shared';
 
-// Modal: create a brand-new procedure (SCH and/or CR Firestore docs).
+// Creates the starting scheduling and / or clinical review card of a brand-new exam.
 // A real dialog: labelled, Escape closes, Tab stays inside, focus goes back to
 // the button that opened it, and it scrolls in short windows / at 200% zoom.
 const NewProcedureModal = ({ isOpen, onClose, onCreate, existingProcedures }) => {
@@ -12,11 +12,13 @@ const NewProcedureModal = ({ isOpen, onClose, onCreate, existingProcedures }) =>
   const [modalityId, setModalityId] = useState(1);
   const [makeSCH, setMakeSCH] = useState(true);
   const [makeCR, setMakeCR] = useState(true);
-  const [error, setError] = useState('');
+  // { field: 'name' | 'cards' | 'save', text }: shown next to what needs fixing.
+  const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const dialogRef = React.useRef(null);
+  const nameRef = React.useRef(null);
   const uid = React.useId();
-  const ids = { title: `${uid}-title`, name: `${uid}-name`, hint: `${uid}-hint`, modality: `${uid}-modality` };
+  const ids = { title: `${uid}-title`, name: `${uid}-name`, hint: `${uid}-hint`, nameError: `${uid}-name-error`, type: `${uid}-type`, cardsHint: `${uid}-cards-hint`, cardsError: `${uid}-cards-error` };
 
   React.useEffect(() => {
     if (isOpen) {
@@ -24,7 +26,7 @@ const NewProcedureModal = ({ isOpen, onClose, onCreate, existingProcedures }) =>
       setModalityId(1);
       setMakeSCH(true);
       setMakeCR(true);
-      setError('');
+      setError(null);
       setBusy(false);
     }
   }, [isOpen]);
@@ -60,15 +62,22 @@ const NewProcedureModal = ({ isOpen, onClose, onCreate, existingProcedures }) =>
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   };
 
-  const handleSubmit = async () => {
-    setError('');
+  const refuseName = (text) => {
+    setError({ field: 'name', text });
+    nameRef.current?.focus();
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (busy) return;
+    setError(null);
     const trimmed = name.trim().toUpperCase();
     if (!trimmed) {
-      setError('Procedure name is required.');
+      refuseName('Type the exam name.');
       return;
     }
     if (!makeSCH && !makeCR) {
-      setError('Pick at least one of Scheduling or Clinical Review.');
+      setError({ field: 'cards', text: 'Choose at least one card to create.' });
       return;
     }
     // Uniqueness check on the sanitized doc id, not the raw name — slashes
@@ -79,11 +88,11 @@ const NewProcedureModal = ({ isOpen, onClose, onCreate, existingProcedures }) =>
     const existsSCH = existing('_SCH');
     const existsCR = existing('_CR');
     if (makeSCH && existsSCH) {
-      setError(`A scheduling card named "${existsSCH.Procedure}" already exists.`);
+      refuseName(`${existsSCH.Procedure.replace(/_SCH$/, '')} already has a scheduling card. Open that card to change it.`);
       return;
     }
     if (makeCR && existsCR) {
-      setError(`A clinical review card named "${existsCR.Procedure}" already exists.`);
+      refuseName(`${existsCR.Procedure.replace(/_CR$/, '')} already has a clinical review card. Open that card to change it.`);
       return;
     }
 
@@ -91,105 +100,78 @@ const NewProcedureModal = ({ isOpen, onClose, onCreate, existingProcedures }) =>
     try {
       await onCreate({ baseName: trimmed, modalityId, makeSCH, makeCR });
       onClose();
-    } catch (e) {
-      setError(`Couldn't create the procedure. ${plainError(e)}`);
+    } catch (err) {
+      setError({ field: 'save', text: `Couldn\u2019t create the exam card. ${plainError(err)}` });
     } finally {
       setBusy(false);
     }
   };
 
-  const overlayStyle = {
-    position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)',
-    display: 'flex', alignItems: 'flex-start', justifyContent: 'center', zIndex: 100,
-    overflowY: 'auto', padding: '1rem'
-  };
-  const modalStyle = {
-    background: 'var(--card-bg, #0f172a)',
-    border: '1px solid rgba(255,255,255,0.12)',
-    borderRadius: '0.75rem', padding: '1.5rem',
-    width: 'min(520px, 100%)', boxShadow: '0 20px 60px rgba(0,0,0,0.5)',
-    maxHeight: 'calc(100dvh - 2rem)', overflowY: 'auto', margin: 'auto'
-  };
-  const labelStyle = { fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#60a5fa', fontWeight: 700, marginBottom: 6, display: 'block' };
-  const inputStyle = {
-    width: '100%', background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(148,163,184,0.6)',
-    borderRadius: '0.375rem', padding: '0.5rem 0.75rem', color: 'var(--text-primary, #f1f5f9)',
-    fontSize: '0.9rem', fontFamily: 'inherit'
-  };
+  const nameError = error?.field === 'name' ? error.text : '';
+  const cardsError = error?.field === 'cards' ? error.text : '';
 
   return (
-    <div style={overlayStyle} onClick={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
+    <div className="ui-dialog-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
       <div
         ref={dialogRef}
-        style={modalStyle}
+        className="ui-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby={ids.title}
         onKeyDown={trapTab}
       >
-        <h2 id={ids.title} style={{ margin: 0, marginBottom: '1rem', fontSize: '1.25rem', color: 'var(--text-primary, #f1f5f9)' }}>New procedure</h2>
-
-        <div style={{ marginBottom: '1rem' }}>
-          <label htmlFor={ids.name} style={labelStyle}>Procedure Name</label>
-          <input
-            id={ids.name}
-            style={inputStyle}
-            placeholder="e.g. CT HEAD"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && !busy) handleSubmit(); }}
-            aria-describedby={ids.hint}
-            autoFocus
-          />
-          <div id={ids.hint} style={{ fontSize: '0.8rem', color: 'var(--text-muted, #94a3b8)', marginTop: 4 }}>
-            Use ALL CAPS. The portal adds _SCH and _CR to the name for you.
+        <h2 id={ids.title} className="ui-dialog-title">New exam card</h2>
+        <form className="ep-new-card" onSubmit={handleSubmit} noValidate>
+          <div className="ui-field">
+            <label htmlFor={ids.name} className="ui-label">Exam name</label>
+            <input
+              id={ids.name}
+              ref={nameRef}
+              className="ui-input"
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (nameError) setError(null);
+              }}
+              aria-describedby={nameError ? `${ids.hint} ${ids.nameError}` : ids.hint}
+              aria-invalid={nameError ? true : undefined}
+              autoComplete="off"
+              autoFocus
+            />
+            <span id={ids.hint} className="ui-hint">For example CT HEAD. It is saved in capital letters.</span>
+            {nameError && <span id={ids.nameError} role="alert" className="ui-error-text">{nameError}</span>}
           </div>
-        </div>
 
-        <div style={{ marginBottom: '1rem' }}>
-          <label htmlFor={ids.modality} style={labelStyle}>Modality</label>
-          <select
-            id={ids.modality}
-            style={{ ...inputStyle, cursor: 'pointer' }}
-            value={modalityId}
-            onChange={(e) => setModalityId(Number(e.target.value))}
-          >
-            <option value={1}>CT / NM</option>
-            <option value={2}>MRI</option>
-            <option value={3}>GI & Fluoro</option>
-            <option value={4}>Vascular Ultrasound</option>
-            <option value={5}>General Ultrasound</option>
-          </select>
-        </div>
+          <div className="ui-field">
+            <label htmlFor={ids.type} className="ui-label">Exam type</label>
+            <select id={ids.type} className="ui-select" value={modalityId} onChange={(e) => setModalityId(Number(e.target.value))}>
+              {Object.entries(MODALITY_MAP).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </select>
+          </div>
 
-        <fieldset style={{ marginBottom: '1rem', border: 0, padding: 0 }}>
-          <legend style={labelStyle}>Create</legend>
-          <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: '0.9rem', color: 'var(--text-primary, #f1f5f9)' }}>
-              <input type="checkbox" checked={makeSCH} onChange={(e) => setMakeSCH(e.target.checked)} />
+          <fieldset aria-describedby={cardsError ? `${ids.cardsHint} ${ids.cardsError}` : ids.cardsHint}>
+            <legend className="ui-label">Cards to create</legend>
+            <label className="ep-check">
+              <input type="checkbox" checked={makeSCH} onChange={(e) => { setMakeSCH(e.target.checked); setError(null); }} />
               Scheduling card
             </label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: '0.9rem', color: 'var(--text-primary, #f1f5f9)' }}>
-              <input type="checkbox" checked={makeCR} onChange={(e) => setMakeCR(e.target.checked)} />
-              Clinical Review card
+            <label className="ep-check">
+              <input type="checkbox" checked={makeCR} onChange={(e) => { setMakeCR(e.target.checked); setError(null); }} />
+              Clinical review card
             </label>
-          </div>
-        </fieldset>
+            <p id={ids.cardsHint} className="ui-hint">New cards start with every facility set to Offered. Open the card afterwards to correct that and add instructions.</p>
+            {cardsError && <p id={ids.cardsError} role="alert" className="ui-error-text">{cardsError}</p>}
+          </fieldset>
 
-        {error && (
-          <div role="alert" style={{ background: 'rgba(248,113,113,0.15)', border: '1px solid rgba(248,113,113,0.4)', color: '#fca5a5', padding: '0.5rem 0.75rem', borderRadius: '0.375rem', marginBottom: '1rem', fontSize: '0.85rem' }}>
-            {error}
-          </div>
-        )}
+          {error?.field === 'save' && <div role="alert" className="ui-banner ui-banner--problem"><p>{error.text}</p></div>}
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', flexWrap: 'wrap' }}>
-          <button type="button" className="btn" onClick={onClose} disabled={busy} style={{ background: 'rgba(255,255,255,0.08)', color: 'var(--text-muted)' }}>
-            Cancel
-          </button>
-          <button type="button" className="btn btn-primary" onClick={handleSubmit} disabled={busy}>
-            {busy ? 'Creating…' : 'Create Procedure'}
-          </button>
-        </div>
+          <div className="ui-dialog-actions">
+            <button type="button" className="ui-btn" onClick={onClose} disabled={busy}>Cancel</button>
+            <button type="submit" className="ui-btn ui-btn--primary" disabled={busy}>
+              {busy ? 'Creating…' : 'Create exam card'}
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );

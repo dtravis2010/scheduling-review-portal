@@ -69,6 +69,8 @@ beforeEach(() => {
     h.store.procedures[`${n}_CR`] = { Procedure: `${n}_CR`, ModalityId: 1, Entity0Id: 24, Clinical_x0020_Review_x0020_Notes: crHtml(n) };
   }
   h.writes = [];
+  window.history.replaceState(null, '', '#review');
+  sessionStorage.clear();
   h.deferred.clear();
   h.failing.clear();
   vi.spyOn(window, 'confirm').mockReturnValue(true);
@@ -94,31 +96,31 @@ describe('unsaved work (ER-01, ER-03)', () => {
     render(<App />);
     await openEditorAndType();
     window.confirm.mockReturnValue(false);
-    await userEvent.click(screen.getByRole('tab', { name: 'Clinical Review' }));
-    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('CT HEAD_SCH: card edits'));
-    expect(screen.getByRole('tab', { name: 'Scheduling' })).toHaveAttribute('aria-selected', 'true');
+    await userEvent.click(screen.getByRole('tab', { name: 'Clinical review cards' }));
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('CT HEAD scheduling card: card edits'));
+    expect(screen.getByRole('tab', { name: 'Scheduling cards' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('textbox', { name: 'THA notes' })).toHaveValue(' EDITED');
 
     window.confirm.mockReturnValue(true);
-    await userEvent.click(screen.getByRole('tab', { name: 'Out of Scope' }));
-    expect(screen.getByRole('tab', { name: 'Out of Scope' })).toHaveAttribute('aria-selected', 'true');
+    await userEvent.click(screen.getByRole('tab', { name: 'Out of scope list' }));
+    expect(screen.getByRole('tab', { name: 'Out of scope list' })).toHaveAttribute('aria-selected', 'true');
   });
 
   test('switching tabs with a typed comment asks first', async () => {
     render(<App />);
     await userEvent.type(screen.getByRole('textbox', { name: 'Reviewer comments for CT HEAD_SCH' }), 'my note');
     window.confirm.mockReturnValue(false);
-    await userEvent.click(screen.getByRole('tab', { name: 'Clinical Review' }));
-    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('CT HEAD_SCH: comment'));
+    await userEvent.click(screen.getByRole('tab', { name: 'Clinical review cards' }));
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('CT HEAD scheduling card: comment'));
     expect(screen.getByRole('textbox', { name: 'Reviewer comments for CT HEAD_SCH' })).toHaveValue('my note');
   });
 
   test('no question when nothing is unsaved', async () => {
     render(<App />);
     await openEditor();
-    await userEvent.click(screen.getByRole('tab', { name: 'Clinical Review' }));
+    await userEvent.click(screen.getByRole('tab', { name: 'Clinical review cards' }));
     expect(window.confirm).not.toHaveBeenCalled();
-    expect(screen.getByRole('tab', { name: 'Clinical Review' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Clinical review cards' })).toHaveAttribute('aria-selected', 'true');
   });
 
   test('the per-card History shortcut asks when another card has unsaved text', async () => {
@@ -127,7 +129,7 @@ describe('unsaved work (ER-01, ER-03)', () => {
     window.confirm.mockReturnValue(false);
     await userEvent.click(screen.getByRole('button', { name: 'History for CT HEAD' }));
     expect(window.confirm).toHaveBeenCalled();
-    expect(screen.getByRole('tab', { name: 'Scheduling' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Scheduling cards' })).toHaveAttribute('aria-selected', 'true');
   });
 
   test('Review done keeps an open editor (and its edits) on screen', async () => {
@@ -144,7 +146,8 @@ describe('unsaved work (ER-01, ER-03)', () => {
   test('a filter that does not match keeps the card being edited on screen', async () => {
     render(<App />);
     await openEditorAndType();
-    await userEvent.type(screen.getByRole('textbox', { name: 'Filter procedures or instructions' }), 'MRI');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Search exams and card text' }), 'MRI');
+    expect(await screen.findByText(/One card you are still working on stays/)).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'THA notes' })).toHaveValue(' EDITED');
     expect(screen.getByRole('heading', { name: 'MRI BRAIN' })).toBeInTheDocument();
   });
@@ -152,8 +155,9 @@ describe('unsaved work (ER-01, ER-03)', () => {
   test('a typed comment survives a filter that hides its card', async () => {
     render(<App />);
     await userEvent.type(screen.getByRole('textbox', { name: 'Reviewer comments for CT HEAD_SCH' }), 'keep me');
-    await userEvent.type(screen.getByRole('textbox', { name: 'Filter procedures or instructions' }), 'MRI');
-    await userEvent.clear(screen.getByRole('textbox', { name: 'Filter procedures or instructions' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Search exams and card text' }), 'MRI');
+    expect(await screen.findByText(/One card you are still working on stays/)).toBeInTheDocument();
+    await userEvent.clear(screen.getByRole('textbox', { name: 'Search exams and card text' }));
     expect(screen.getByRole('textbox', { name: 'Reviewer comments for CT HEAD_SCH' })).toHaveValue('keep me');
   });
 
@@ -180,13 +184,13 @@ describe('Entity Links must load before saving (RP-06, ER-15)', () => {
     h.deferred.add('entityLinks');
     render(<App />);
     await openEditorAndType();
-    expect(screen.getByText(/Entity Links list hasn.t loaded yet/)).toBeInTheDocument();
+    expect(screen.getByText(/facility list hasn.t loaded yet/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Save & close/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     expect(h.writes).toHaveLength(0);
 
     act(() => fire('entityLinks'));
-    expect(screen.queryByText(/Entity Links list hasn.t loaded yet/)).toBeNull();
+    expect(screen.queryByText(/facility list hasn.t loaded yet/)).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: /Save & close/ }));
     await waitFor(() => expect(h.store.procedures['CT HEAD_SCH'].Scheduling_x0020_Instructions).toContain('EDITED'));
     // Saved with the links: THA keeps its hyperlink.
@@ -204,7 +208,7 @@ describe('Entity Links must load before saving (RP-06, ER-15)', () => {
   test('Regenerate All Cards waits for the list', async () => {
     h.deferred.add('entityLinks');
     render(<App />);
-    await userEvent.click(screen.getByRole('tab', { name: 'Entity Links' }));
+    await userEvent.click(screen.getByRole('tab', { name: 'Facilities' }));
     expect(screen.getByRole('button', { name: 'Regenerate All Cards' })).toBeDisabled();
     expect(screen.getByText(/off until the entity list has loaded/)).toBeInTheDocument();
     act(() => fire('entityLinks'));
@@ -214,7 +218,7 @@ describe('Entity Links must load before saving (RP-06, ER-15)', () => {
   test('a failed Entity Links listener shows a banner and keeps saves off', async () => {
     h.failing.add('entityLinks');
     render(<App />);
-    expect(screen.getByText(/Couldn.t load the Entity Links list/)).toBeInTheDocument();
+    expect(screen.getByText(/Couldn.t load the facility list/)).toBeInTheDocument();
     await openEditorAndType();
     expect(screen.getByRole('button', { name: /Save & close/ })).toBeDisabled();
   });
@@ -222,16 +226,16 @@ describe('Entity Links must load before saving (RP-06, ER-15)', () => {
   test('a failed publishState listener shows a banner', () => {
     h.failing.add('publishState');
     render(<App />);
-    expect(screen.getByText(/Couldn.t load which cards are approved and published/)).toBeInTheDocument();
+    expect(screen.getByText(/Couldn.t load which cards are approved and sent to SharePoint/)).toBeInTheDocument();
   });
 
-  test('New procedure is refused until the list has loaded', async () => {
+  test('A new exam card is refused until the list has loaded', async () => {
     h.deferred.add('entityLinks');
     render(<App />);
-    await userEvent.click(screen.getByRole('button', { name: '+ New Procedure' }));
-    await userEvent.type(screen.getByLabelText('Procedure Name'), 'CT NEW');
-    await userEvent.click(screen.getByRole('button', { name: 'Create Procedure' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Couldn.t create the procedure/);
+    await userEvent.click(screen.getByRole('button', { name: 'New exam card' }));
+    await userEvent.type(screen.getByLabelText('Exam name'), 'CT NEW');
+    await userEvent.click(screen.getByRole('button', { name: 'Create exam card' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Couldn.t create the exam card/);
   });
 });
 
@@ -305,13 +309,13 @@ describe('out-of-scope saves (ER-12)', () => {
 describe('search and CSV', () => {
   test('search matches visible text, not markup (ER-07)', async () => {
     render(<App />);
-    const box = screen.getByRole('textbox', { name: 'Filter procedures or instructions' });
+    const box = screen.getByRole('textbox', { name: 'Search exams and card text' });
     await userEvent.type(box, 'border-collapse');
+    expect(await screen.findByText(/No exams match your search and filters/)).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'CT HEAD' })).toBeNull();
-    expect(screen.getByText(/No procedures match your filters/)).toBeInTheDocument();
     await userEvent.clear(box);
     await userEvent.type(box, 'call a & b');
-    expect(screen.getByRole('heading', { name: 'CT HEAD' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'CT HEAD' })).toBeInTheDocument();
   });
 
   test('comments CSV neutralises formulas (ER-11)', async () => {
@@ -324,7 +328,8 @@ describe('search and CSV', () => {
     URL.revokeObjectURL = () => {};
     try {
       render(<App />);
-      await userEvent.click(screen.getByRole('button', { name: /Comments CSV/ }));
+      await userEvent.click(screen.getByRole('button', { name: 'More' }));
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Download reviewer comments as a spreadsheet' }));
     } finally {
       globalThis.Blob = OrigBlob;
     }
