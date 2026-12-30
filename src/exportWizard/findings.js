@@ -13,7 +13,7 @@ export const exportBase = (procedure) => String(procedure).replace(/\/+/g, '-').
 
 /**
  * export base name -> { name, hasScheduling, facilitiesAssumed } for every card.
- * `assumed` is what assumedFacilityCards() returned: cards with no facility list.
+ * `assumed` is what assumedFacilityCards() returned: cards with no facility table.
  */
 export const indexCards = (dbProcedures, assumed = new Set()) => {
   const cards = new Map();
@@ -146,7 +146,7 @@ export const buildFindings = (built, cards) => {
     },
     { id: 'skipped', tone: 'problem', title: `${n(items.skipped, 'item is', 'items are')} left out of the file`, meaning: 'Each one says why. The rest of the file is not affected.', items: items.skipped },
     {
-      id: 'assumed', tone: 'attention', title: `${n(assumed, 'exam has', 'exams have')} no facility list on the card`,
+      id: 'assumed', tone: 'attention', title: `${n(assumed, 'exam has', 'exams have')} no facility table on the card`,
       meaning: `The file says ${assumed.length === 1 ? 'it is' : 'each one is'} offered at every facility. Open the card and set where it is offered.`,
       items: assumed.map((r) => rowItem(r, cards)),
     },

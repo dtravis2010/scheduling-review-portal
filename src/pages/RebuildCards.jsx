@@ -14,7 +14,7 @@ const noFacilitiesNote = (names) => {
   const one = names.length === 1;
   const some = names.slice(0, NAMED).map(cardName).join('; ');
   const more = names.length > NAMED ? `; and ${names.length - NAMED} more` : '';
-  return `${cards(names.length)} ${one ? 'has' : 'have'} no facility list and ${one ? 'is left as it is' : 'are left as they are'}: ${some}${more}. Open ${one ? 'it and set its' : 'each one and set its'} facility answers.`;
+  return `${cards(names.length)} ${one ? 'has' : 'have'} no facility table and ${one ? 'is left as it is' : 'are left as they are'}: ${some}${more}. Open ${one ? 'it and set its' : 'each one and set its'} facility answers.`;
 };
 
 // The message of the last rebuild that had problems. It stays on screen until
@@ -38,7 +38,7 @@ const Summary = ({ result }) => {
         </ul>
         {noFacilities.length > NAMED && (
           <details>
-            <summary>Show all {cards(noFacilities.length)} with no facility list</summary>
+            <summary>Show all {cards(noFacilities.length)} with no facility table</summary>
             <ul className="pages-bullets">{noFacilities.map((n) => <li key={n}>{cardName(n)}</li>)}</ul>
           </details>
         )}

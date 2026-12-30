@@ -1,4 +1,4 @@
-// assumedFacilities.js — which cards have no facility list of their own.
+// assumedFacilities.js — which cards have no facility table of their own.
 //
 // The card reader answers "offered at every facility" for such a card and the
 // export carries that answer. The file stays as it is; the panel points it out.

@@ -276,12 +276,12 @@ describe('Rebuild every card', () => {
     expect(screen.getByText('1 card marked out of scope, left alone')).toBeInTheDocument();
   });
 
-  it('leaves cards with no facility list exactly as stored, and names them in the question and the summary', async () => {
+  it('leaves cards with no facility table exactly as stored, and names them in the question and the summary', async () => {
     mocks.cards = [card('CT OLD_SCH', '<div>CT OLD</div><p>Call the desk.</p>'), card('CT ONE_SCH', html('CT ONE'))];
     show(<EntityLinksPage entityLinks={links} />);
     await start();
     const box = await dialog();
-    const note = '1 card has no facility list and is left as it is: CT OLD, scheduling. Open it and set its facility answers.';
+    const note = '1 card has no facility table and is left as it is: CT OLD, scheduling. Open it and set its facility answers.';
     expect(box).toHaveTextContent('1 card will change. The other one stays as it is.');
     expect(box).toHaveTextContent(note);
     await userEvent.click(within(box).getByRole('button', { name: 'Rebuild 1 card' }));
@@ -291,11 +291,11 @@ describe('Rebuild every card', () => {
     expect(mocks.logBulk).toHaveBeenCalledWith('procedures', 'Regenerate all cards', { updated: 1, skipped: 1, total: 2 });
   });
 
-  it('has nothing to ask when only cards with no facility list are left, and still names them', async () => {
+  it('has nothing to ask when only cards with no facility table are left, and still names them', async () => {
     mocks.cards = ['A', 'B', 'C', 'D', 'E', 'F'].map((n) => card(`CT ${n}_SCH`, `<div>CT ${n}</div>`));
     show(<EntityLinksPage entityLinks={links} />);
     await start();
-    expect(await screen.findByText(/^6 cards have no facility list and are left as they are: .*CT E, scheduling; and 1 more\. Open each one/)).toBeInTheDocument();
+    expect(await screen.findByText(/^6 cards have no facility table and are left as they are: .*CT E, scheduling; and 1 more\. Open each one/)).toBeInTheDocument();
     expect(screen.getByText('CT F, scheduling')).toBeInTheDocument();
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(mocks.setDoc).not.toHaveBeenCalled();

@@ -3,7 +3,7 @@
 //
 //   value     what parseCard / parseCRCard returned; onChange gets the same shape
 //   baseline  optional: the value when the editor opened, to mark what changed
-//   facilitiesAssumed  true when the stored card has no facility list (src/cardLayout.js)
+//   facilitiesAssumed  true when the stored card has no facility table (src/cardLayout.js)
 import { useMemo } from 'react';
 import { STANDARD_STAT_BULLETS, STANDARD_ASAP_BULLETS, STANDARD_SPECIAL_NEEDS_BULLETS } from './standardCallouts';
 import { Basics, MoreOptions } from './editor/Basics';

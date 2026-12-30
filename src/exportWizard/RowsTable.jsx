@@ -89,7 +89,7 @@ export default function RowsTable({ rows, cards, onOpenCard }) {
             <option value={SHOW.EXAMS}>Exams</option>
             <option value={SHOW.OUT_OF_SCOPE}>Out of scope</option>
             <option value={SHOW.NEEDS_REVIEW}>Marked “Needs review”</option>
-            <option value={SHOW.NOT_SET}>Facilities not set on the card</option>
+            <option value={SHOW.NOT_SET}>No facility table on the card</option>
           </select>
         </label>
         <label className="ui-field">

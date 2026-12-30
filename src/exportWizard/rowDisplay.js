@@ -23,7 +23,7 @@ export const toDisplayRow = (row, cards) => {
   const otherNames = String(row.Aliases || '').split('|').filter((n) => n && n !== row.Title);
   const offeredEverywhere = offered.length === CODES.length;
   const assumed = facilitiesAssumed(row, cards);
-  const offeredCount = `${offeredEverywhere ? `All ${CODES.length}` : `${offered.length} of ${CODES.length}`} facilities${assumed ? ' (not set on the card)' : ''}`;
+  const offeredCount = `${offeredEverywhere ? `All ${CODES.length}` : `${offered.length} of ${CODES.length}`} facilities${assumed ? ' (no facility table on the card)' : ''}`;
   const kind = outOfScope ? 'Out of scope' : 'Exam';
   return {
     key: row.RowKey,

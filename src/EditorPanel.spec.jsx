@@ -194,15 +194,15 @@ describe('facility table', () => {
   });
 });
 
-describe('a card with no facility list', () => {
-  const said = 'This card has no facility list';
+describe('a card with no facility table', () => {
+  const said = 'This card has no facility table';
 
   it('says so at the top and above the facility table, without taking the focus', async () => {
     const { user } = await show(schValue, { facilitiesAssumed: true, openAll: false });
     expect(document.body).toHaveFocus();
     const notes = screen.getAllByRole('note', { name: said });
     expect(notes).toHaveLength(2);
-    expect(notes[0]).toHaveTextContent('Every facility below starts as Offered because the card does not say. Set each one before you save.');
+    expect(notes[0]).toHaveTextContent('Every facility below starts as Offered. An older layout may list its facilities in the card’s text, so check that, then set each one before you save.');
     expect(notes[1].closest('section')).toHaveAccessibleName("Where it's offered");
     // Closing the section leaves the one at the top.
     await press(user, "Where it's offered");

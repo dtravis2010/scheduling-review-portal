@@ -73,13 +73,13 @@ test('each finding comes from the rows', () => {
   assert.deepEqual(found, { needsReview: ['A'], nowhere: ['B'], both: ['PET CT'], longNotes: ['D'], noMatchNames: ['E'] });
 });
 
-test('cards with no facility list are named, except out of scope rows', () => {
+test('cards with no facility table are named, except out of scope rows', () => {
   const marked = indexCards([{ Procedure: 'CT HEAD_SCH' }, { Procedure: 'CT ABD/PLV_SCH' }], new Set(['CT ABD-PLV']));
   const rows = [exam('CT HEAD', 'CT HEAD'), exam('CT ABD/PLV', 'CT ABD-PLV'), listEntry('PET CT'),
     { ...listEntry('X'), SourceDocument: 'Portal card CT ABD-PLV (OOS banner, exported 2026-12-30)' }];
   const [finding, ...others] = buildFindings(builtOf(rows), marked);
   assert.deepEqual(others, []);
-  assert.equal(finding.title, '1 exam has no facility list on the card');
+  assert.equal(finding.title, '1 exam has no facility table on the card');
   assert.match(finding.meaning, /offered at every facility/);
   assert.deepEqual(finding.items.map((i) => [i.name, i.href]), [['CT ABD/PLV', '#review/scheduling/CT%20ABD%2FPLV/edit']]);
 });

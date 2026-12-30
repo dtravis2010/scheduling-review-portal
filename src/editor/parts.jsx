@@ -77,12 +77,12 @@ export const RowTools = ({ name, index, count, onMove, onRemove }) => (
 
 export const Said = ({ children }) => <div className="ui-visually-hidden" role="status">{children}</div>;
 
-// Shown when the stored card has no facility list, so the answers on screen
+// Shown when the stored card has no facility table, so the answers on screen
 // were filled in rather than read from it.
 export const AssumedFacilities = () => (
-  <div className="ui-banner ui-banner--attention ed-assumed" role="note" aria-label="This card has no facility list">
+  <div className="ui-banner ui-banner--attention ed-assumed" role="note" aria-label="This card has no facility table">
     <p>
-      <strong>This card has no facility list.</strong> Every facility below starts as Offered because the card does not say. Set each one before you save.
+      <strong>This card has no facility table the editor can read.</strong> Every facility below starts as Offered. An older layout may list its facilities in the card&rsquo;s text, so check that, then set each one before you save.
     </p>
   </div>
 );

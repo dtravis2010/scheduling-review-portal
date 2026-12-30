@@ -168,19 +168,19 @@ describe('step 1', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
-  test('a practice card with no facility list is flagged, marked and findable, and still downloads unchanged', async () => {
+  test('a practice card with no facility table is flagged, marked and findable, and still downloads unchanged', async () => {
     const practice = practiceCards.filter((p) => /^BONE SCAN \(NM\)_/.test(p.Procedure));
     expect(practice).not.toHaveLength(0);
     const dbProcedures = [...procedures, ...practice];
     const { user } = await openPanel({ dbProcedures });
     await atStep(1);
     expect(screen.getByRole('heading', { name: 'Things to look at before you send (4)' })).toBeInTheDocument();
-    const list = screen.getByRole('list', { name: '1 exam has no facility list on the card' });
+    const list = screen.getByRole('list', { name: '1 exam has no facility table on the card' });
     expect(within(list).getByRole('link', { name: 'BONE SCAN (NM)' })).toHaveAttribute('href', '#review/scheduling/BONE%20SCAN%20(NM)/edit');
     await user.click(screen.getByRole('button', { name: 'See every row (4)' }));
-    await user.selectOptions(screen.getByLabelText('Show'), 'Facilities not set on the card');
+    await user.selectOptions(screen.getByLabelText('Show'), 'No facility table on the card');
     expect(screen.getByText('Showing 1 to 1 of 1 row')).toBeInTheDocument();
-    expect(screen.getByRole('row', { name: /BONE SCAN/ })).toHaveTextContent('All 20 facilities (not set on the card)');
+    expect(screen.getByRole('row', { name: /BONE SCAN/ })).toHaveTextContent('All 20 facilities (no facility table on the card)');
     await next(user);
     await user.click(await screen.findByRole('button', { name: 'Download 4 rows' }));
     const fresh = botExport.buildBotPayload({ dbProcedures, oosProcedures }).payload;
