@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useId, useMemo, useRef, useState } from 'react';
 import { searchExams, availabilityAt, tokenize } from './search';
 import { getPublishedExams, getFacilities, getCategories } from './examSource';
 import ExamDetail from './ExamDetail';
@@ -106,11 +106,11 @@ const storeSlashOn = (on) => {
   }
 };
 
-// Facility choices lead with the code ("THFW – Fort Worth"), sorted by code,
-// so typing the code from an order picks it in the menu.
+// Facility choices read "Fort Worth (THFW)", as on every other screen. One
+// without a name shows its code alone.
 const facilityOptionLabel = (f) => {
   const name = String(f.name || '').replace(/\s*\([^()]*\)\s*$/, (m) => (m.includes(`(${f.id})`) ? '' : m)).trim();
-  return name && name !== f.id ? `${f.id} – ${name}` : f.id;
+  return name && name !== f.id ? `${name} (${f.id})` : f.id;
 };
 
 // Live exam ids are readable ("exam-ct-ext-lower"), so a link to an exam that
@@ -282,7 +282,9 @@ const FindExam = ({
   useEffect(() => {
     document.title = picked ? `${picked.name} – ${PAGE_TITLE}` : PAGE_TITLE;
   }, [picked]);
-  useEffect(() => () => { document.title = PAGE_TITLE; }, []);
+  // In the layout phase, so it can't overwrite the title of the page that
+  // replaces this one (Home.jsx sets that in the same phase, after this).
+  useLayoutEffect(() => () => { document.title = PAGE_TITLE; }, []);
 
   const setSelectedId = (id) => {
     setSelectedIdState(id);
@@ -470,7 +472,7 @@ const FindExam = ({
   const noMatches = results.length === 0 && notOfferedAtFacility.length === 0;
 
   const sortedFacilities = useMemo(
-    () => [...FACILITIES].sort((x, y) => String(x.id).localeCompare(String(y.id))),
+    () => [...FACILITIES].sort((x, y) => facilityOptionLabel(x).localeCompare(facilityOptionLabel(y))),
     [FACILITIES],
   );
   const firstHiddenId = results.length ? notOfferedAtFacility[0]?.exam.id : null;

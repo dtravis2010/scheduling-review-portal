@@ -14,9 +14,9 @@ const WORDS = [
   ['Out of scope', 'We don’t schedule it. Transfer the call to the entity schedulers.'],
   ['Scheduling and Clinical review disagree', 'The two cards for one exam give different answers for the same facility.'],
   ['Review done', 'Someone has checked this card and ticked it off.'],
-  ['Changed since it was last sent', 'The card here is newer than the copy in SharePoint.'],
-  ['Approved to send', 'The card may go in the next file for SharePoint. Editing the card cancels the approval.'],
-  ['Export for bot', 'Downloads one file with every card and the out of scope list. The Teams chat bot answers from it once it is uploaded.'],
+  ['Changed since last sent to SharePoint', 'The card here is newer than the copy in SharePoint.'],
+  ['Approved to send', 'The card may go in the next file for SharePoint. Editing the card ends the approval.'],
+  ['Export for bot', 'Makes one file from the cards and the out of scope list. The Teams chat bot answers from it once it is uploaded.'],
 ];
 
 export default function HelpPage({ isSample = false }) {
@@ -38,26 +38,27 @@ export default function HelpPage({ isSample = false }) {
           </li>
           <li>
             <strong>Edit it</strong>
-            Change where it is offered, the notes or the instructions.
+            The card opens for editing. Change where it is offered, the notes or the instructions.
           </li>
           <li>
             <strong>Save it</strong>
-            Everyone who uses this site sees the change. If you changed a facility’s answer, the exam’s other
+            Press “Save” or “Save and close”. Everyone who uses this site sees the change. If you changed a facility’s answer, the exam’s other
             card is updated to match.
           </li>
           <li>
             <strong>Check it</strong>
-            Open the exam in Find an exam and press “Check for updates”. If something is wrong, History can
-            bring back an earlier version.
+            Open the exam in Find an exam and press “Check for updates”. If something is wrong, open History
+            in Edit exams and put back the earlier version.
           </li>
           <li>
             <strong>Export for bot</strong>
-            In Edit exams, press “Export for bot”. A file downloads to your computer. The bot does not know
-            about your change yet.
+            In Edit exams, press “Export for bot”. A panel opens with three steps: check what will be sent,
+            download the file, then upload it. The bot does not know about your change until the file is uploaded.
           </li>
           <li>
             <strong>Upload the file</strong>
-            In Power Automate, run the flow named “{FLOW_NAME}” and give it that file.
+            In Power Automate, open the flow named “{FLOW_NAME}” and upload the file to it. Then tell the
+            site owner it is uploaded, and keep the file.
           </li>
         </ol>
       </section>

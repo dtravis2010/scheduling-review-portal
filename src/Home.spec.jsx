@@ -133,6 +133,16 @@ describe('live routes', () => {
     },
   );
 
+  it('names the tab for the page while its code is still loading', async () => {
+    await liveHome('#find');
+    await screen.findByRole('heading', { name: 'Live lookup' });
+    go('#review');
+    expect(screen.getByRole('status')).toHaveTextContent('Loading the exam cards…');
+    expect(document.title).toBe('Edit exams – Scheduling Review Portal');
+    expect(await screen.findByRole('heading', { name: 'Edit and review tools' })).toBeInTheDocument();
+    expect(document.title).toBe('Edit exams – Scheduling Review Portal');
+  });
+
   it('opens Find an exam for an address it doesn’t know', async () => {
     await liveHome('#reviewer');
     expect(await screen.findByRole('heading', { name: 'Live lookup' })).toBeInTheDocument();
