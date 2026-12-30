@@ -1,7 +1,7 @@
 // rowDisplay.js — one bot row in words a supervisor recognises.
 import { CODES } from '../botExport.js';
 import { facilityLabel } from '../lookup/liveExams.js';
-import { plainReviewNote, rowLink } from './findings.js';
+import { facilitiesAssumed, plainReviewNote, rowLink } from './findings.js';
 
 const ANSWERS = { RESTRICTED: 'Offered, with a note', 'ENTITY SCHEDULES': 'Out of scope', 'NOT OFFERED': 'Not offered' };
 
@@ -22,6 +22,8 @@ export const toDisplayRow = (row, cards) => {
   const exceptions = String(row.EntityExceptions || '').split('\n').filter(Boolean).map(readException);
   const otherNames = String(row.Aliases || '').split('|').filter((n) => n && n !== row.Title);
   const offeredEverywhere = offered.length === CODES.length;
+  const assumed = facilitiesAssumed(row, cards);
+  const offeredCount = `${offeredEverywhere ? `All ${CODES.length}` : `${offered.length} of ${CODES.length}`} facilities${assumed ? ' (not set on the card)' : ''}`;
   const kind = outOfScope ? 'Out of scope' : 'Exam';
   return {
     key: row.RowKey,
@@ -32,18 +34,19 @@ export const toDisplayRow = (row, cards) => {
     type: row.Modality,
     offered,
     offeredEverywhere,
-    offeredCount: offeredEverywhere ? `All ${CODES.length} facilities` : `${offered.length} of ${CODES.length} facilities`,
+    offeredCount,
+    facilitiesAssumed: assumed,
     exceptions,
     otherNames,
     answer: outOfScope ? row.Answer || '' : '',
     needsReview: row.Status === 'Needs review',
     reviewNote: plainReviewNote(row.ReviewNote),
-    searchText: [row.Title, kind, row.Modality, ...offered, ...exceptions.map((e) => `${e.facility} ${e.note}`), ...otherNames]
+    searchText: [row.Title, kind, row.Modality, outOfScope ? '' : offeredCount, ...offered, ...exceptions.map((e) => `${e.facility} ${e.note}`), ...otherNames]
       .join(' ').toLowerCase(),
   };
 };
 
-export const SHOW = { ALL: 'all', EXAMS: 'exams', OUT_OF_SCOPE: 'outOfScope', NEEDS_REVIEW: 'needsReview' };
+export const SHOW = { ALL: 'all', EXAMS: 'exams', OUT_OF_SCOPE: 'outOfScope', NEEDS_REVIEW: 'needsReview', NOT_SET: 'notSet' };
 
 /** Every word typed must appear somewhere in the row. */
 export const filterRows = (rows, { query = '', show = SHOW.ALL, type = '' }) => {
@@ -52,7 +55,8 @@ export const filterRows = (rows, { query = '', show = SHOW.ALL, type = '' }) => 
     (show === SHOW.ALL
       || (show === SHOW.EXAMS && !r.outOfScope)
       || (show === SHOW.OUT_OF_SCOPE && r.outOfScope)
-      || (show === SHOW.NEEDS_REVIEW && r.needsReview))
+      || (show === SHOW.NEEDS_REVIEW && r.needsReview)
+      || (show === SHOW.NOT_SET && r.facilitiesAssumed))
     && (!type || r.type === type)
     && words.every((w) => r.searchText.includes(w)));
 };

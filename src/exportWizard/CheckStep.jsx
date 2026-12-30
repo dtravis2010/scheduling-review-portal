@@ -92,7 +92,7 @@ export default function CheckStep({ data, choice, onChoose, payload, onOpenCard 
         <Summary lines={summary} onOpenCard={onOpenCard} />
       </section>
       <section>
-        <h4 className="bew-subtitle">Things to look at before you send</h4>
+        <h4 className="bew-subtitle">Things to look at before you send{findings.length > 0 && ` (${findings.length})`}</h4>
         <Findings findings={findings} onOpenCard={onOpenCard} />
       </section>
       <Choice choice={choice} onChoose={onChoose} total={built.payload.length} changed={changed} recordExists={recordExists} />
