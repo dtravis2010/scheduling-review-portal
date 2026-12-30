@@ -6,16 +6,21 @@
 // something the card says. Any screen that shows, saves or exports facility
 // answers asks here first whether they were read from the card or filled in.
 import { DEFAULT_ENTITIES } from './cardParser';
+import { OOS_PRESERVED_MARKER } from './cardBuilder';
 
 let inertDoc = null;
+
+const inert = (html) => {
+  inertDoc ||= document.implementation.createHTMLDocument('');
+  const div = inertDoc.createElement('div');
+  div.innerHTML = html;
+  return div;
+};
 
 // Looks for the facility table the way the parser finds it.
 export const hasFacilityTable = (html) => {
   if (!html) return false;
-  inertDoc ||= document.implementation.createHTMLDocument('');
-  const div = inertDoc.createElement('div');
-  div.innerHTML = html;
-  const table = [...div.querySelectorAll('table')].find((t) => {
+  const table = [...inert(html).querySelectorAll('table')].find((t) => {
     const text = t.textContent.toLowerCase();
     return text.includes('entity') && text.includes('performs');
   });
@@ -28,7 +33,21 @@ export const isParserDefaultMatrix = (matrix) =>
   && matrix.length === DEFAULT_ENTITIES.length
   && matrix.every((r, i) => r.entity === DEFAULT_ENTITIES[i] && r.performs === 'YES' && !r.notes);
 
-// True when the facility answers in `parsed` (what parseCard / parseCRCard
-// returned for `html`) were filled in by the parser and not read from the card.
+// A card that is out of scope everywhere shows no facility table, but the
+// builder keeps the rest of the card (its facility answers too) in a hidden
+// block, and the parser reads them from there.
+const hasKeptContents = (html) =>
+  !!html && html.includes(OOS_PRESERVED_MARKER) && !!inert(html).querySelector(`[${OOS_PRESERVED_MARKER}]`);
+
+// True when nothing in the stored card gives its facility answers, so the ones
+// in `parsed` (what parseCard / parseCRCard returned for `html`) were filled in
+// by the parser. Also true for an out of scope card with no kept contents: its
+// editor would show every facility as Offered once out of scope is turned off.
+export const facilityAnswersNotOnCard = (html, parsed) =>
+  !!parsed && isParserDefaultMatrix(parsed.entityMatrix) && !hasFacilityTable(html) && !hasKeptContents(html);
+
+// True when the card, as it stands, would be shown, saved or exported with
+// facility answers it does not give. An out of scope card is shown as out of
+// scope, so it is not counted here.
 export const facilityAnswersAssumed = (html, parsed) =>
-  !!parsed && !parsed.outOfScope && isParserDefaultMatrix(parsed.entityMatrix) && !hasFacilityTable(html);
+  !!parsed && !parsed.outOfScope && facilityAnswersNotOnCard(html, parsed);

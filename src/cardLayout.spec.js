@@ -1,9 +1,9 @@
 // A card with no facility table parses as "offered at every facility". These
 // checks tell that filled-in answer apart from one the card really gives.
 import { describe, expect, it } from 'vitest';
-import { buildCardHTML, buildCRCardHTML } from './cardBuilder';
+import { buildCardHTML, buildCRCardHTML, stripOOSPreserved } from './cardBuilder';
 import { parseCard, parseCRCard, DEFAULT_ENTITIES } from './cardParser';
-import { facilityAnswersAssumed, hasFacilityTable, isParserDefaultMatrix } from './cardLayout';
+import { facilityAnswersAssumed, facilityAnswersNotOnCard, hasFacilityTable, isParserDefaultMatrix } from './cardLayout';
 
 const matrix = (answer = () => 'YES') =>
   DEFAULT_ENTITIES.map((entity, i) => ({ entity, performs: answer(i), notes: '' }));
@@ -48,6 +48,24 @@ describe('facilityAnswersAssumed', () => {
   it('is false for a card that is out of scope everywhere', () => {
     const html = schCard({ outOfScope: true, outOfScopeReason: 'Scheduled by the facility' });
     expect(facilityAnswersAssumed(html, parseCard(html))).toBe(false);
+  });
+
+  it('an out of scope card that kept its contents gives its own answers, even when all are Offered', () => {
+    for (const entityMatrix of [matrix(), matrix((i) => (i === 3 ? 'NO' : 'YES'))]) {
+      const html = schCard({ outOfScope: true, outOfScopeReason: 'Scheduled by the facility', entityMatrix });
+      const parsed = parseCard(html);
+      expect(parsed.outOfScope).toBe(true);
+      expect(hasFacilityTable(html)).toBe(false);
+      expect(facilityAnswersNotOnCard(html, parsed)).toBe(false);
+    }
+  });
+
+  it('an out of scope card with no kept contents has no answers of its own, but is not counted while out of scope', () => {
+    const html = stripOOSPreserved(schCard({ outOfScope: true, outOfScopeReason: 'Scheduled by the facility' }));
+    const parsed = parseCard(html);
+    expect(parsed.outOfScope).toBe(true);
+    expect(facilityAnswersNotOnCard(html, parsed)).toBe(true);
+    expect(facilityAnswersAssumed(html, parsed)).toBe(false);
   });
 
   it('reads a clinical review card the same way', () => {
