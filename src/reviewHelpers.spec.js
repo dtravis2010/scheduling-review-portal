@@ -118,6 +118,19 @@ describe('save confirmation', () => {
     expect(details.at(-1)).toBe('…and 2 more changes');
   });
 
+  test('filled-in facility answers get their own question, with the other consequences in it', () => {
+    const filledIn = { offered: 18, notOffered: 1, outOfScope: 1, wasOutOfScope: false };
+    const plain = ask({ filledIn });
+    expect(plain).toMatchObject({ title: 'Save these facility answers?', confirmLabel: 'Save these answers', cancelLabel: 'Go back and check', details: [] });
+    expect(plain.body).toBe('This card had no facility table, so the editor started every facility as Offered. Saving stores: Offered at 18, Not offered at 1, Out of scope at 1.');
+    expect(ask({ filledIn, storedChanged: true })).toMatchObject({ tone: 'danger', details: [expect.stringContaining('Someone else saved')] });
+  });
+
+  test('answers that are not copied are mentioned, but are no reason to ask', () => {
+    expect(ask({ notCopied: ['THA'] })).toBeNull();
+    expect(ask({ notCopied: ['THA'], storedChanged: true }).details[1]).toContain('Not copied to the clinical review card, which has no facility table: Allen (THA).');
+  });
+
   test('discard names the card and what is lost', () => {
     const q = discardConfirmText('CT HEAD', 'CR', [{ label: 'Notes', before: 'a', after: 'b' }]);
     expect(q).toMatchObject({ title: 'Discard your changes to the clinical review card for CT HEAD?', confirmLabel: 'Discard changes', tone: 'danger' });

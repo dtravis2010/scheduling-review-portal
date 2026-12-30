@@ -1,37 +1,72 @@
 // savePlan.js — works out everything one card save will write, before anything
 // is written, and the question to ask about it. Pure: reads its arguments only.
-import { parseCard, parseCRCard } from '../../cardParser';
+import { facilityAnswersNotOnCard, isParserDefaultMatrix } from '../../cardLayout';
+import { buildCardHTML, buildCRCardHTML } from '../../cardBuilder';
+import { readCard } from '../../cardRead';
 import { describeEditorChanges } from '../../editor/changes';
 import { applyPerforms, changedPerforms } from '../../performsSync';
 import { cardPublishStatus } from '../../publish/changes';
 import { otherPage, saveConfirmText } from '../../reviewHelpers';
 import { shownOosReason } from '../shared';
 
+export const buildCard = (page, data, links) => (page === 'SCH' ? buildCardHTML(data, links) : buildCRCardHTML(data, links));
+
+// The matching card as the answer copy reads it. `noList`: it has no facility
+// list, so the parser's "offered everywhere" was filled in.
+export const readSibling = (page, sibling) => {
+  const sibPage = otherPage(page);
+  const html = sibPage === 'SCH'
+    ? (sibling.Scheduling_x0020_Instructions || '')
+    : (sibling.Clinical_x0020_Review_x0020_Notes || sibling.Scheduling_x0020_Instructions || '');
+  const parsed = readCard(sibPage, html);
+  return { parsed, noList: facilityAnswersNotOnCard(html, parsed) };
+};
+
+const count = (rows, performs) => rows.filter((r) => r.performs === performs).length;
+
+// What to say about facility answers this save would store although no stored
+// card gave them, or null. That is a card without a facility table, or one that
+// stops being out of scope and still has the parser's filled-in list (marking a
+// card without a table out of scope keeps that list in the card's hidden block).
+const filledInAnswers = ({ contentHTML, page, value, start, assumed, entityLinks }) => {
+  if (value.outOfScope) return null; // no facility answers are shown or used
+  const wasOutOfScope = !!start?.outOfScope;
+  if (!assumed && !(wasOutOfScope && isParserDefaultMatrix(value.entityMatrix))) return null;
+  // Counted on the card as it will be stored: the builder lists every facility
+  // that has a link, and only those, whatever rows the editor holds.
+  const rows = readCard(page, buildCard(page, value, entityLinks)).entityMatrix || [];
+  return {
+    wasOutOfScope, replacesText: !wasOutOfScope && !!contentHTML,
+    offered: count(rows, 'YES'), notOffered: count(rows, 'NO'), outOfScope: count(rows, 'OOS'),
+  };
+};
+
 /**
+ * assumed: nothing on the card being saved gave its facility answers when the editor opened.
+ * notCopied: facilities whose changed answer stays on this card, because the
+ * matching card has no facility table to change. Copying would have to store
+ * "Offered" there for every other facility, which nobody said.
  * @returns {{
  *   syncPlan: null | { sibParsed, matrix, updated: string[] },
- *   oosSiblingParsed: object | null, oosFirstTime: boolean,
+ *   notCopied: string[], oosSiblingParsed: object | null, oosFirstTime: boolean,
  *   thisApproved: boolean, siblingApproved: boolean, question: object | null,
  * }}
  */
 export const planSave = ({
-  page, examName, value, start, savedMatrix, baseHtml, contentHTML, sibling,
+  page, examName, value, start, assumed = false, savedMatrix, baseHtml, contentHTML, sibling, entityLinks,
   contentHash, publishState, siblingHash, siblingPublishState,
 }) => {
-  const sibIsSch = otherPage(page) === 'SCH';
-
   // One shared answer per facility: facilities whose YES / NO / OOS changed in
   // this edit get the same answer on the matching card (SCH <-> CR). Notes stay
   // with their own card; untouched facilities are left alone.
   const answers = value.outOfScope ? new Map() : changedPerforms(savedMatrix, value.entityMatrix || []);
   let syncPlan = null;
+  let notCopied = [];
   if (answers.size && sibling) {
-    const sibHTML = sibIsSch
-      ? (sibling.Scheduling_x0020_Instructions || '')
-      : (sibling.Clinical_x0020_Review_x0020_Notes || sibling.Scheduling_x0020_Instructions || '');
-    const sibParsed = sibIsSch ? parseCard(sibHTML) : parseCRCard(sibHTML);
+    const { parsed: sibParsed, noList } = readSibling(page, sibling);
     const { matrix, updated } = applyPerforms(sibParsed.entityMatrix || [], answers);
-    if (updated.length) syncPlan = { sibParsed, matrix, updated };
+    if (noList) notCopied = [...answers.values()].map((a) => a.entity);
+    else if (updated.length) syncPlan = { sibParsed, matrix, updated };
   }
 
   // Out of scope is copied to the matching card (never auto-unchecked). One that
@@ -41,10 +76,10 @@ export const planSave = ({
   let oosSiblingParsed = null;
   let oosReasonReplaced = null;
   if (value.outOfScope && sibling) {
-    const siblingHTML = sibIsSch
-      ? (sibling.Scheduling_x0020_Instructions || '')
-      : (sibling.Clinical_x0020_Review_x0020_Notes || '');
-    const parsed = sibIsSch ? parseCard(siblingHTML) : parseCRCard(siblingHTML);
+    const sibPage = otherPage(page);
+    const parsed = readCard(sibPage, (sibPage === 'SCH'
+      ? sibling.Scheduling_x0020_Instructions
+      : sibling.Clinical_x0020_Review_x0020_Notes) || '');
     const sameReason = shownOosReason(parsed.outOfScopeReason) === shownOosReason(value.outOfScopeReason);
     if (!parsed.outOfScope || !sameReason) {
       oosSiblingParsed = parsed;
@@ -67,7 +102,9 @@ export const planSave = ({
     oosReasonReplaced,
     oosMarksDone: oosFirstTime,
     storedChanged: contentHTML !== baseHtml,
+    filledIn: filledInAnswers({ contentHTML, page, value, start, assumed, entityLinks }),
+    notCopied,
     changes: describeEditorChanges(start, value, page),
   });
-  return { syncPlan, oosSiblingParsed, oosFirstTime, thisApproved, siblingApproved, question };
+  return { syncPlan, notCopied, oosSiblingParsed, oosFirstTime, thisApproved, siblingApproved, question };
 };

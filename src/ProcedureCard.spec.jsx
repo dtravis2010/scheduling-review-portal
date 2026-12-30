@@ -13,12 +13,19 @@ vi.mock('./editor/changes', async (original) => ({
   ...(await original()),
   describeEditorChanges: () => described.changes,
 }));
+// The real editor, with a note of the props it was given.
+const panel = vi.hoisted(() => ({ props: null }));
+vi.mock('./EditorPanel', async (original) => {
+  const { default: Real } = await original();
+  return { default: (props) => { panel.props = props; return <Real {...props} />; } };
+});
 
 const { ProcedureCard } = await import('./review/ProcedureCard.jsx');
 const { default: FeedbackHost } = await import('./ui/FeedbackHost.jsx');
 const { resetFeedback } = await import('./ui/feedback');
 const { cardSummary } = await import('./review/card/cardSummary');
-const { buildCardHTML, buildCRCardHTML } = await import('./cardBuilder');
+const { buildCardHTML, buildCRCardHTML, stripOOSPreserved } = await import('./cardBuilder');
+const { readCard } = await import('./cardRead');
 
 const matrix = (performs, codes = ['THA', 'THB']) => codes.map((entity) => ({ entity, performs: performs[entity] || 'YES', notes: '' }));
 const sch = (extra = {}) => buildCardHTML({ procedureName: 'CT HEAD', modality: 'CT', entityMatrix: matrix({}), orderOptions: [], sharedEntityNotes: [], stat: [], asap: [], specialNeeds: [], ...extra });
@@ -51,6 +58,8 @@ const openMenu = () => click('button', 'More actions for CT HEAD');
 const NOT_OFFERED = /: (No, does not perform|Not offered)/;
 const setNotOffered = (i = 0) => userEvent.click(screen.getAllByRole('radio', { name: NOT_OFFERED })[i]);
 const typeNote = (text) => userEvent.type(screen.getByRole('textbox', { name: /THA notes|Note for .*THA\b/ }), text);
+const editCr = () => click('button', 'Edit the clinical review card for CT HEAD');
+const tickOutOfScope = () => userEvent.click(screen.getAllByRole('checkbox').find((c) => /out of scope/i.test(c.closest('label')?.textContent || '')));
 const commentBox = () => screen.getByLabelText('Review comment on the scheduling card for CT HEAD');
 const asked = () => window.confirm.mock.calls.at(-1)?.[0];
 
@@ -125,7 +134,7 @@ describe('summary line', () => {
   test('out of scope, empty, and a card without a facility table', () => {
     expect(cardSummary(cr({ outOfScope: true, outOfScopeReason: '' }), 'CR')).toBe('Out of scope for every facility');
     expect(cardSummary('', 'SCH')).toBe('This card is empty');
-    expect(cardSummary('<div>Call the entity that performs it</div>', 'SCH')).toBe('No facility list on this card. Open it to see where it is offered');
+    expect(cardSummary('<div>Call the entity that performs it</div>', 'SCH')).toBe('No facility table on this card. An older layout may say where it is offered, so open it to check');
   });
 });
 
@@ -270,8 +279,7 @@ describe('card editor', () => {
   test('out of scope: asks, marks both cards out of scope and Review done', async () => {
     const { onSaveProcedureContent, onUpdateReview } = setup();
     await edit();
-    const box = screen.getAllByRole('checkbox').find((c) => /out of scope/i.test(c.closest('label')?.textContent || ''));
-    await userEvent.click(box);
+    await tickOutOfScope();
     await click('button', 'Save');
     await waitFor(() => expect(onUpdateReview).toHaveBeenCalledTimes(2));
     expect(asked()).toContain('The clinical review card also becomes out of scope');
@@ -315,6 +323,133 @@ describe('card editor', () => {
     window.confirm.mockReturnValue(true);
     await click('button', 'Discard changes');
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+  });
+});
+
+describe('empty boxes stay empty', () => {
+  const noStat = () => sch({ stat: [], asap: ['Call the site'], specialNeeds: ['Lift'] });
+
+  test('an unrelated edit does not fill an empty STAT box', async () => {
+    const { onSaveProcedureContent } = setup({ group: groupOf(noStat()) });
+    await edit();
+    await typeNote('x');
+    await click('button', 'Save');
+    await waitFor(() => expect(onSaveProcedureContent).toHaveBeenCalledTimes(1));
+    expect(readCard('SCH', onSaveProcedureContent.mock.calls[0][2])).toMatchObject({ stat: [], asap: ['Call the site'], specialNeeds: ['Lift'] });
+  });
+
+  test.each([['answer', () => setNotOffered()], ['out of scope', () => tickOutOfScope()]])('nor does copying an %s to the matching scheduling card', async (_what, change) => {
+    const { onSaveProcedureContent } = setup({ page: 'CR', group: groupOf(noStat()) });
+    await editCr();
+    await change();
+    await click('button', 'Save');
+    await waitFor(() => expect(onSaveProcedureContent).toHaveBeenCalledTimes(2));
+    const [name, , html] = onSaveProcedureContent.mock.calls[1];
+    expect(name).toBe('CT HEAD_SCH');
+    expect(readCard('SCH', html)).toMatchObject({ stat: [], asap: ['Call the site'], specialNeeds: ['Lift'] });
+  });
+});
+
+const LINKS = Object.fromEntries(['THA', 'THB'].map((c) => [c, { sch: `https://example.org/${c}` }]));
+
+describe('a card with no facility table', () => {
+  const OLD = '<div>Old layout. Call the site.</div>';
+  const performsIn = (html, page = 'SCH') => readCard(page, html).entityMatrix.map((r) => r.performs);
+
+  test('the editor warns, and the bar says why Save is on with no edits', async () => {
+    setup({ group: groupOf(OLD), entityLinks: LINKS });
+    await edit();
+    expect(panel.props.facilitiesAssumed).toBe(true);
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    // The old text stays readable: the editor can't carry it over.
+    expect(within(screen.getByText('The card as it is stored now').closest('details')).getByText('Old layout. Call the site.')).toBeInTheDocument();
+    expect(screen.getByText(/Saving rebuilds this card in the current layout/)).toBeInTheDocument();
+  });
+
+  test('a card with a list is not flagged, and out-of-date links keep their own message', async () => {
+    setup({ entityLinks: LINKS });
+    await edit();
+    expect(panel.props.facilitiesAssumed).toBe(false);
+    expect(screen.getByText(/Facility links on this card are out of date/)).toBeInTheDocument();
+  });
+
+  test('a note-only save asks with the real counts; going back writes nothing', async () => {
+    window.confirm.mockReturnValue(false);
+    const { onSaveProcedureContent } = setup({ group: groupOf(OLD) });
+    await edit();
+    await typeNote('x');
+    await click('button', 'Save');
+    expect(asked()).toContain('Save these facility answers?');
+    expect(asked()).toContain('Offered at 20, Not offered at 0, Out of scope at 0.');
+    expect(asked()).toContain('Anything the old layout says about facilities is replaced');
+    expect(onSaveProcedureContent).not.toHaveBeenCalled();
+    window.confirm.mockReturnValue(true);
+    await click('button', 'Save');
+    await waitFor(() => expect(onSaveProcedureContent).toHaveBeenCalledTimes(1));
+    // The answers are stored now, so the next save doesn't ask again.
+    expect(panel.props.facilitiesAssumed).toBe(false);
+  });
+
+  test('the counts are those of the stored card, which lists the facilities that have a link', async () => {
+    const { onSaveProcedureContent } = setup({ group: groupOf(OLD), entityLinks: LINKS });
+    await edit();
+    await setNotOffered();
+    await click('button', 'Save');
+    expect(asked()).toContain('Offered at 1, Not offered at 1, Out of scope at 0.');
+    await waitFor(() => expect(performsIn(onSaveProcedureContent.mock.calls[0][2])).toEqual(['NO', 'YES']));
+  });
+
+  test('only answers the supervisor changed are copied to the matching card', async () => {
+    const { onSaveProcedureContent } = setup({ group: groupOf(OLD, cr({ entityMatrix: matrix({ THB: 'NO' }) })) });
+    await edit();
+    await setNotOffered();
+    await click('button', 'Save');
+    await waitFor(() => expect(onSaveProcedureContent).toHaveBeenCalledTimes(2));
+    expect(window.confirm).toHaveBeenCalledTimes(1);
+    expect(asked()).toContain('Offered at 19, Not offered at 1, Out of scope at 0.');
+    expect(asked()).toContain('copied to the clinical review card for Allen (THA).');
+    expect(performsIn(onSaveProcedureContent.mock.calls[1][2], 'CR')).toEqual(['NO', 'NO']);
+  });
+
+  test('a matching card with no facility table is left alone, and that is said', async () => {
+    const { onSaveProcedureContent } = setup({ group: { ...groupOf(), crItem: { Procedure: 'CT HEAD_CR', Clinical_x0020_Review_x0020_Notes: '' } } }, { host: true });
+    await edit();
+    expect(screen.getByText(/has no facility table, so facility answers you change here are not copied/)).toBeInTheDocument();
+    await setNotOffered();
+    await click('button', 'Save');
+    expect(await screen.findByText(/Not copied to the clinical review card, which has no facility table: Allen \(THA\)/)).toBeInTheDocument();
+    expect(onSaveProcedureContent.mock.calls.map((c) => c[0])).toEqual(['CT HEAD_SCH']);
+  });
+
+  test('stored out of scope with nothing kept: switching it off asks before saving', async () => {
+    const { onSaveProcedureContent } = setup({ group: groupOf(stripOOSPreserved(sch({ outOfScope: true })), '') });
+    await edit();
+    expect(panel.props.facilitiesAssumed).toBe(true);
+    await tickOutOfScope();
+    window.confirm.mockReturnValue(false);
+    await click('button', 'Save');
+    expect(asked()).toContain('Save these facility answers?');
+    expect(asked()).toContain('Offered at 20, Not offered at 0');
+    expect(onSaveProcedureContent).not.toHaveBeenCalled();
+  });
+
+  test('marked out of scope, then back in scope: asks before storing the filled-in list', async () => {
+    const { onSaveProcedureContent, update } = setup({ group: groupOf(OLD, '') });
+    await edit();
+    await tickOutOfScope();
+    await click('button', 'Save and close');
+    await waitFor(() => expect(onSaveProcedureContent).toHaveBeenCalledTimes(1));
+    expect(asked()).not.toContain('facility answers'); // none are stored
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).toBeNull());
+
+    update({ group: groupOf(onSaveProcedureContent.mock.calls[0][2], '') });
+    await edit();
+    await tickOutOfScope();
+    window.confirm.mockReturnValue(false);
+    await click('button', 'Save');
+    expect(asked()).toContain('This card was out of scope for every facility');
+    expect(asked()).toContain('Offered at 20, Not offered at 0');
+    expect(onSaveProcedureContent).toHaveBeenCalledTimes(1);
   });
 });
 
