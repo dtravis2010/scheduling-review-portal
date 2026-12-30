@@ -253,7 +253,7 @@ describe('saved list versions', () => {
     expect(getDocs).toHaveBeenCalledTimes(2);
     expect(localStorage.getItem('findExam.liveExams.v1')).toBeNull();
     expect(localStorage.getItem('findExam.liveExams.v2')).toBeNull();
-    expect(CACHE_KEY).toBe('findExam.liveExams.v3');
+    expect(CACHE_KEY).toBe('findExam.liveExams.v4');
   });
 
   it('a list saved by another build of the page is read again, not shown', async () => {

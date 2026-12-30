@@ -10,8 +10,9 @@
 // and clinicalReview holds only the card's notes.
 // v3: exams carry about / columnsShifted / scopeConflict and the modality
 // warning; each saved list also records the build that converted it.
-export const CACHE_KEY = 'findExam.liveExams.v3';
-const OLD_KEYS = ['findExam.liveExams.v1', 'findExam.liveExams.v2'];
+// v4: exams carry facilitiesNotSet (a card with no facility table).
+export const CACHE_KEY = 'findExam.liveExams.v4';
+const OLD_KEYS = ['findExam.liveExams.v1', 'findExam.liveExams.v2', 'findExam.liveExams.v3'];
 
 // A saved list younger than this is used as is, with no Firestore reads.
 export const FRESH_MS = 30 * 60 * 1000;

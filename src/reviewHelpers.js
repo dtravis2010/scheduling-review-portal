@@ -100,7 +100,7 @@ const changeLines = (changes) => {
 
 const filledInText = ({ offered, notOffered, outOfScope, wasOutOfScope, replacesText }) => {
   const why = wasOutOfScope
-    ? 'This card was out of scope for every facility, and the editor now shows every facility as Offered.'
+    ? 'This card was out of scope for every facility, and the editor started every facility as Offered.'
     : 'This card had no facility table, so the editor started every facility as Offered.';
   return `${why} Saving stores: Offered at ${offered}, Not offered at ${notOffered}, Out of scope at ${outOfScope}.${replacesText ? ' Anything the old layout says about facilities is replaced, so check it first.' : ''}`;
 };
@@ -123,12 +123,13 @@ const filledInText = ({ offered, notOffered, outOfScope, wasOutOfScope, replaces
  * @param {object|null} a.filledIn          facility answers about to be stored that no stored card gave:
  *                                          { offered, notOffered, outOfScope, wasOutOfScope,
  *                                          replacesText (the card has old-layout text the editor can't read) }
+ * @param {string[]} a.oldTextLost          card kinds whose old-layout text is replaced by the out of scope notice
  * @param {string[]} a.notCopied            changed facilities the matching card won't get (it has no facility table)
  * @param {Array} a.changes                 describeEditorChanges() result, listed after the consequences
  */
 export const saveConfirmText = ({
   examName, page = 'SCH', thisApproval = null, siblingUpdated = [], siblingApproval = null,
-  oosOverwritesSibling = false, oosReasonReplaced = null, oosMarksDone = false, storedChanged = false, filledIn = null, notCopied = [], changes = [],
+  oosOverwritesSibling = false, oosReasonReplaced = null, oosMarksDone = false, storedChanged = false, filledIn = null, oldTextLost = [], notCopied = [], changes = [],
 }) => {
   const details = [];
   const sib = cardKind(otherPage(page));
@@ -153,6 +154,9 @@ export const saveConfirmText = ({
   if (oosMarksDone) {
     details.push('Both cards will be marked Review done.');
   }
+  if (oldTextLost.length > 0) {
+    details.push(`The ${oldTextLost.join(' and the ')} ${oldTextLost.length > 1 ? 'have' : 'has'} an older layout. That text is replaced, including anything it says about where the exam is offered. History keeps the earlier version.`);
+  }
   if (details.length === 0 && !filledIn) return null;
   // Said when a question is asked anyway; not a reason to ask one.
   if (notCopied.length > 0) {
@@ -174,7 +178,7 @@ export const saveConfirmText = ({
     details: [...details, ...changeLines(changes)],
     confirmLabel: storedChanged ? 'Replace their version' : touchesSibling ? 'Save both cards' : 'Save card',
     cancelLabel: 'Keep editing',
-    tone: storedChanged || oosOverwritesSibling ? 'danger' : 'default',
+    tone: storedChanged || oosOverwritesSibling || oldTextLost.length > 0 ? 'danger' : 'default',
   };
 };
 

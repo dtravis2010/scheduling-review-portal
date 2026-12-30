@@ -5,7 +5,8 @@
 // the THR Scheduling Knowledge list always read a card the same way. It only
 // reads data; nothing here writes to Firestore or changes the bot export.
 import { buildBotPayload, cleanText, CODES, mapCode } from '../botExport.js';
-import { parseCRCard } from '../cardParser.js';
+import { facilityAnswersAssumed } from '../cardLayout.js';
+import { parseCard, parseCRCard } from '../cardParser.js';
 import { MODALITY_WARNINGS, MODALITY_WARNING_MARKER } from '../cardBuilder.js';
 import { sameNameWords, spellOut } from './search.js';
 
@@ -275,6 +276,7 @@ export const rowToExam = (row, card = null) => {
   const about = outOfScope ? [] : [...new Set(cr.about || [])]
     .filter((t) => !(cardWarning && loose(t).includes(loose(cardWarning))));
   const shifted = !outOfScope && hasShiftedColumns(row.SchedulingInstructions);
+  const notSet = !outOfScope && !!card?.facilitiesNotSet;
   return {
     id: String(row.RowKey).toLowerCase(),
     kind: 'exam',
@@ -289,6 +291,7 @@ export const rowToExam = (row, card = null) => {
     clinicalReview: outOfScope ? [] : [...(warning ? [warning] : []), ...notes],
     ...(about.length ? { about } : {}),
     ...(shifted ? { columnsShifted: true } : {}),
+    ...(notSet ? { facilitiesNotSet: true } : {}),
     tipSheets: outOfScope ? [] : cr.tipSheets,
     epicOrderables: outOfScope ? [] : cr.epicOrderables,
     // Out of scope: the entities schedule it themselves, so at every facility
@@ -297,7 +300,9 @@ export const rowToExam = (row, card = null) => {
       ? CODES.map((code) => ({
         facilityId: code, availability: 'transfer', note: structureText(row.Answer).join(' ') || TRANSFER_NOTE, crNote: '', noteUrl: '',
       }))
-      : addCardFacilityDetails(facilitiesFor(row), card),
+      : notSet
+        ? CODES.map((code) => ({ facilityId: code, availability: 'unknown', note: '', crNote: '', noteUrl: '' }))
+        : addCardFacilityDetails(facilitiesFor(row), card),
     needsReview: row.Status === 'Needs review',
     ...(outOfScope ? { outOfScope: true } : {}),
     // The stored card names (no _SCH / _CR), for the "Edit this exam" links.
@@ -402,7 +407,12 @@ const readCard = (byBase, p) => {
   if (stored.includes(MODALITY_WARNING_MARKER)) card.modalityWarning = true;
   try {
     if (kind === 'SCH') {
-      card.schLinks = readEntityLinks(p.Scheduling_x0020_Instructions).links;
+      const html = p.Scheduling_x0020_Instructions || '';
+      const { links, hasTable } = readEntityLinks(html);
+      card.schLinks = links;
+      // No facility table: the bot row says "offered everywhere", but the card
+      // does not. Only these cards are read a second time.
+      card.facilitiesNotSet = !hasTable && facilityAnswersAssumed(html, parseCard(html));
       return;
     }
     const html = p.Clinical_x0020_Review_x0020_Notes || p.Scheduling_x0020_Instructions || '';

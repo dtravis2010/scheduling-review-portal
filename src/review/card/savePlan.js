@@ -1,12 +1,12 @@
 // savePlan.js — works out everything one card save will write, before anything
 // is written, and the question to ask about it. Pure: reads its arguments only.
-import { facilityAnswersNotOnCard, isParserDefaultMatrix } from '../../cardLayout';
+import { facilityAnswersNotOnCard, isParserDefaultMatrix, markFacilitiesNotSet } from '../../cardLayout';
 import { buildCardHTML, buildCRCardHTML } from '../../cardBuilder';
 import { readCard } from '../../cardRead';
 import { describeEditorChanges } from '../../editor/changes';
 import { applyPerforms, changedPerforms } from '../../performsSync';
 import { cardPublishStatus } from '../../publish/changes';
-import { otherPage, saveConfirmText } from '../../reviewHelpers';
+import { cardKind, otherPage, saveConfirmText } from '../../reviewHelpers';
 import { shownOosReason } from '../shared';
 
 export const buildCard = (page, data, links) => (page === 'SCH' ? buildCardHTML(data, links) : buildCRCardHTML(data, links));
@@ -48,7 +48,7 @@ const filledInAnswers = ({ contentHTML, page, value, start, assumed, entityLinks
  * "Offered" there for every other facility, which nobody said.
  * @returns {{
  *   syncPlan: null | { sibParsed, matrix, updated: string[] },
- *   notCopied: string[], oosSiblingParsed: object | null, oosFirstTime: boolean,
+ *   notCopied: string[], oosSiblingParsed: object | null (marked when nobody set its answers), oosFirstTime: boolean,
  *   thisApproved: boolean, siblingApproved: boolean, question: object | null,
  * }}
  */
@@ -75,14 +75,19 @@ export const planSave = ({
   // question says so.
   let oosSiblingParsed = null;
   let oosReasonReplaced = null;
+  // Cards whose old-layout text goes when they are stored as out of scope.
+  const oldTextLost = value.outOfScope && !start?.outOfScope && assumed && contentHTML ? [cardKind(page)] : [];
   if (value.outOfScope && sibling) {
     const sibPage = otherPage(page);
-    const parsed = readCard(sibPage, (sibPage === 'SCH'
+    const html = (sibPage === 'SCH'
       ? sibling.Scheduling_x0020_Instructions
-      : sibling.Clinical_x0020_Review_x0020_Notes) || '');
+      : sibling.Clinical_x0020_Review_x0020_Notes) || '';
+    const parsed = readCard(sibPage, html);
+    const notSet = facilityAnswersNotOnCard(html, parsed);
     const sameReason = shownOosReason(parsed.outOfScopeReason) === shownOosReason(value.outOfScopeReason);
     if (!parsed.outOfScope || !sameReason) {
-      oosSiblingParsed = parsed;
+      oosSiblingParsed = markFacilitiesNotSet({ ...parsed, outOfScope: true }, notSet);
+      if (notSet && html && !parsed.outOfScope) oldTextLost.push(cardKind(sibPage));
       if (parsed.outOfScope) oosReasonReplaced = (parsed.outOfScopeReason || '').trim();
     }
   }
@@ -101,6 +106,7 @@ export const planSave = ({
     oosOverwritesSibling: !!oosSiblingParsed,
     oosReasonReplaced,
     oosMarksDone: oosFirstTime,
+    oldTextLost,
     storedChanged: contentHTML !== baseHtml,
     filledIn: filledInAnswers({ contentHTML, page, value, start, assumed, entityLinks }),
     notCopied,

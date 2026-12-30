@@ -451,6 +451,44 @@ describe('a card with no facility table', () => {
     expect(asked()).toContain('Offered at 20, Not offered at 0');
     expect(onSaveProcedureContent).toHaveBeenCalledTimes(1);
   });
+
+  // Another edit beside the switch used to get past the question: the filled-in
+  // answers sat in the out of scope card as if the card had given them.
+  test.each([
+    ['a note', () => typeNote('call'), 'Offered at 20, Not offered at 0'],
+    ['one answer', () => setNotOffered(), 'Offered at 19, Not offered at 1'],
+  ])('marked out of scope, reopened, back in scope with %s changed: still asks', async (_what, change, counts) => {
+    const { onSaveProcedureContent, update } = setup({ group: groupOf(OLD, '') });
+    await edit();
+    await tickOutOfScope();
+    await click('button', 'Save and close');
+    await waitFor(() => expect(onSaveProcedureContent).toHaveBeenCalledTimes(1));
+    expect(asked()).toContain('The scheduling card has an older layout. That text is replaced');
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).toBeNull());
+
+    update({ group: groupOf(onSaveProcedureContent.mock.calls[0][2], '') });
+    await edit();
+    expect(panel.props.facilitiesAssumed).toBe(true);
+    await tickOutOfScope();
+    await change();
+    window.confirm.mockReturnValue(false);
+    await click('button', 'Save');
+    expect(asked()).toContain('Save these facility answers?');
+    expect(asked()).toContain(counts);
+    expect(onSaveProcedureContent).toHaveBeenCalledTimes(1);
+  });
+
+  test('a matching card with no facility table keeps the mark when it is made out of scope too', async () => {
+    const { onSaveProcedureContent } = setup({ group: groupOf(sch(), OLD) });
+    await edit();
+    await tickOutOfScope();
+    await click('button', 'Save');
+    await waitFor(() => expect(onSaveProcedureContent).toHaveBeenCalledTimes(2));
+    expect(asked()).toContain('The clinical review card has an older layout. That text is replaced');
+    const [own, matching] = onSaveProcedureContent.mock.calls.map((c) => c[2]);
+    expect(readCard('SCH', own).facilitiesNotSet).toBeUndefined();
+    expect(readCard('CR', matching).facilitiesNotSet).toBe(true);
+  });
 });
 
 describe('with the site dialog', () => {

@@ -529,8 +529,9 @@ export const availabilityAt = (exam, facilityId) =>
 
 // 'transfer' (the entity schedules it) stays in the list for that facility:
 // the supervisor still needs the exam's page to know to transfer the call.
+// So does an exam whose card has no facility table: nobody has said it isn't offered.
 const isOffered = (exam, facilityId) =>
-  ['yes', 'limited', 'transfer'].includes(availabilityAt(exam, facilityId).availability);
+  !!exam.facilitiesNotSet || ['yes', 'limited', 'transfer'].includes(availabilityAt(exam, facilityId).availability);
 
 // Returns { results, notOfferedAtFacility }.
 //   results: [{ exam, score, matchedOn, matchedText, typo }], best first

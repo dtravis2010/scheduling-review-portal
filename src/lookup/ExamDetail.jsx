@@ -36,6 +36,10 @@ const aboutOf = (exam) => (Array.isArray(exam.about) ? exam.about : [exam.about]
 // A card whose visit-type table has a CPT code in the code column.
 const SHIFTED_COLUMNS_TEXT = 'Visit type columns look shifted on this card; check with a supervisor.';
 
+// A card with no facility table: an older layout, or one nobody has filled in.
+const NOT_SET_TEXT = 'This exam’s card does not list its facilities in a form this page can read. Check with a supervisor before booking.';
+const NOT_SET_HEADLINE = 'Where it’s offered has not been set on this card.';
+
 // A card with no scheduling instructions at all.
 const NO_SCHEDULING_TEXT = 'No scheduling instructions on this card yet.';
 
@@ -123,6 +127,7 @@ const summarizeAvailability = (exam, facilities) => {
 
   const notes = noted === 1 ? ' (1 has a note)' : noted > 1 ? ` (${noted} have notes)` : '';
   let headline;
+  if (exam.facilitiesNotSet) return { total, offered: 0, transfer: 0, notSet: true, headline: NOT_SET_HEADLINE, groups: [] };
   if (total === 0) headline = 'No facilities listed.';
   else if (yes.length === total) headline = `Offered at all ${total} facilities${notes}.`;
   else if (offered === total) headline = `Offered at all ${total} facilities, with limits at some.`;
@@ -203,6 +208,7 @@ const guidanceText = ({ exam, facilities, facilityId, parent, protocols, summary
   if (exam.outOfScope) out.push(OUT_OF_SCOPE_TEXT);
   if (exam.scopeConflict) out.push(`NOTE: ${scopeConflictText(exam)}`);
   if (exam.columnsShifted) out.push(`NOTE: ${SHIFTED_COLUMNS_TEXT}`);
+  if (exam.facilitiesNotSet) out.push(`NOTE: ${NOT_SET_TEXT}`);
   if (exam.needsReview) out.push('NOTE: This guidance is marked as needing review. Double-check before booking.');
   if (parent) out.push(`Special protocol, ordered as ${parent.name}. It has its own rules; check availability before booking.`);
   if (protocols.length) out.push(`Has a special protocol with different rules: ${protocols.map((p) => p.name).join(', ')}.`);
@@ -542,6 +548,14 @@ const ExamDetail = ({ exam, exams, facilities, facilityId, onOpenExam, actions =
         <div className="callout callout--review" role="note">
           <p>
             <strong>{SHIFTED_COLUMNS_TEXT}</strong>
+          </p>
+        </div>
+      )}
+
+      {exam.facilitiesNotSet && (
+        <div className="callout callout--review" role="note">
+          <p>
+            <strong>{NOT_SET_TEXT}</strong>
           </p>
         </div>
       )}

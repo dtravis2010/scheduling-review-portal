@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildCardHTML, buildCRCardHTML, stripOOSPreserved } from './cardBuilder';
 import { parseCard, parseCRCard, DEFAULT_ENTITIES } from './cardParser';
-import { facilityAnswersAssumed, facilityAnswersNotOnCard, hasFacilityTable, isParserDefaultMatrix } from './cardLayout';
+import { facilityAnswersAssumed, facilityAnswersNotOnCard, hasFacilityTable, isParserDefaultMatrix, markFacilitiesNotSet } from './cardLayout';
 
 const matrix = (answer = () => 'YES') =>
   DEFAULT_ENTITIES.map((entity, i) => ({ entity, performs: answer(i), notes: '' }));
@@ -66,6 +66,20 @@ describe('facilityAnswersAssumed', () => {
     expect(parsed.outOfScope).toBe(true);
     expect(facilityAnswersNotOnCard(html, parsed)).toBe(true);
     expect(facilityAnswersAssumed(html, parsed)).toBe(false);
+  });
+
+  it('an out of scope card remembers that nobody set its answers, whatever they are, and saves back the same', () => {
+    const data = { ...parseCard(OLD_LAYOUT), outOfScope: true, outOfScopeReason: 'r', entityMatrix: matrix((i) => (i === 3 ? 'NO' : 'YES')) };
+    const html = buildCardHTML(markFacilitiesNotSet(data, true), {});
+    const parsed = parseCard(html);
+    expect(facilityAnswersNotOnCard(html, parsed)).toBe(true);
+    expect(facilityAnswersAssumed(html, parsed)).toBe(false);
+    expect(buildCardHTML(markFacilitiesNotSet(parsed, true), {})).toBe(html);
+    // Set by someone, or back in scope: the mark goes.
+    expect(markFacilitiesNotSet(parsed, false).facilitiesNotSet).toBeUndefined();
+    expect(markFacilitiesNotSet({ ...parsed, outOfScope: false }, true).facilitiesNotSet).toBeUndefined();
+    // A card that never had the mark is passed through untouched.
+    expect(markFacilitiesNotSet(data, false)).toBe(data);
   });
 
   it('reads a clinical review card the same way', () => {

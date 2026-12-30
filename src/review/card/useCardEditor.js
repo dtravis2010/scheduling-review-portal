@@ -1,7 +1,7 @@
 // useCardEditor.js — the state behind one card's editor: open, change, save
 // (with its follow-up writes to the matching card) and close.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { facilityAnswersNotOnCard } from '../../cardLayout';
+import { facilityAnswersNotOnCard, markFacilitiesNotSet } from '../../cardLayout';
 import { readCard } from '../../cardRead';
 import { describeEditorChanges } from '../../editor/changes';
 import { facilityLabel } from '../../lookup/liveExams';
@@ -163,7 +163,7 @@ export const useCardEditor = (props) => {
       setError('');
       slowTimer = setTimeout(() => setPhase('slow'), 8000);
       try {
-        const newHTML = buildCard(page, snapshot, links);
+        const newHTML = buildCard(page, markFacilitiesNotSet(snapshot, assumed), links);
         await onSaveProcedureContent(item.Procedure, FIELD[page], newHTML);
         baseHtml.current = newHTML;
         // An out-of-scope card shows no facility answers, so none are stored yet.

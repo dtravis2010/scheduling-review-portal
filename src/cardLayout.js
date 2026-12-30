@@ -39,12 +39,26 @@ export const isParserDefaultMatrix = (matrix) =>
 const hasKeptContents = (html) =>
   !!html && html.includes(OOS_PRESERVED_MARKER) && !!inert(html).querySelector(`[${OOS_PRESERVED_MARKER}]`);
 
+// Marking a card without a facility table out of scope would keep the filled-in
+// answers in that hidden block, where they later pass for the card's own. So the
+// block also keeps a mark that nobody set them. The builder stores any extra key
+// of an out of scope card there, and the parser hands it back.
+export const markFacilitiesNotSet = (data, notSet) => {
+  const keep = !!data?.outOfScope && !!notSet;
+  if (!data || !!data.facilitiesNotSet === keep) return data;
+  const marked = { ...data };
+  delete marked.facilitiesNotSet;
+  if (keep) marked.facilitiesNotSet = true;
+  return marked;
+};
+
 // True when nothing in the stored card gives its facility answers, so the ones
 // in `parsed` (what parseCard / parseCRCard returned for `html`) were filled in
-// by the parser. Also true for an out of scope card with no kept contents: its
+// by the parser, or kept with the mark above. Also true for an out of scope card with no kept contents: its
 // editor would show every facility as Offered once out of scope is turned off.
 export const facilityAnswersNotOnCard = (html, parsed) =>
-  !!parsed && isParserDefaultMatrix(parsed.entityMatrix) && !hasFacilityTable(html) && !hasKeptContents(html);
+  !!parsed && (parsed.facilitiesNotSet === true
+    || (isParserDefaultMatrix(parsed.entityMatrix) && !hasFacilityTable(html) && !hasKeptContents(html)));
 
 // True when the card, as it stands, would be shown, saved or exported with
 // facility answers it does not give. An out of scope card is shown as out of
