@@ -74,7 +74,7 @@ describe('the row', () => {
 
   test('says the status in words and never shows the entity number', () => {
     setup({ reviewData: { comment: 'x', isFinished: true }, contentHash: 'h1', mismatches: [{ entity: 'THB', sch: 'YES', cr: 'NO' }] });
-    for (const chip of ['CT / NM', 'Has a comment', 'Not sent yet', 'Scheduling and Clinical review disagree']) {
+    for (const chip of ['CT and nuclear medicine', 'Has a comment', 'Not sent yet', 'Scheduling and Clinical review disagree']) {
       expect(screen.getByText(chip)).toBeInTheDocument();
     }
     expect(screen.getByRole('checkbox', { name: 'Review done' })).toBeChecked();

@@ -60,13 +60,14 @@ export { matrixMismatches } from './matrixMismatches.js';
 export const mismatchLines = (mismatches) =>
   (mismatches || []).map((m) => `${facilityLabel(m.entity)}: Scheduling says ${answerWords(m.sch)}, Clinical review says ${answerWords(m.cr)}`);
 
-// Publish-state list filter (applied before the To review / Reviewed split).
+// SharePoint-status list filter (applied before the To review / Reviewed split).
 export const PUBLISH_FILTERS = [
-  { value: 'all', label: 'Any publish state' },
-  { value: 'needsApproval', label: 'Needs approval' },
-  { value: 'approvalVoid', label: 'Approval void (edited after approval)' },
-  { value: 'ready', label: 'Ready to export' },
-  { value: 'published', label: 'Published, no changes' },
+  { value: 'all', label: 'Any SharePoint status' },
+  { value: 'changed', label: 'Changed since last sent to SharePoint' },
+  { value: 'ready', label: 'Approved to send' },
+  { value: 'needsApproval', label: 'Waiting for approval' },
+  { value: 'approvalVoid', label: 'Edited after approval' },
+  { value: 'published', label: 'No changes since last sent' },
 ];
 
 /** Does a card with this hash / publish state pass the publish filter? */
@@ -75,6 +76,7 @@ export const matchesPublishFilter = (filter, hash, state) => {
   if (!hash) return false; // still calculating
   const st = cardPublishStatus(hash, state);
   switch (filter) {
+    case 'changed': return st.changed;
     case 'needsApproval': return st.changed && !st.approved;
     case 'approvalVoid': return st.approvalVoid;
     case 'ready': return st.ready;
