@@ -10,6 +10,26 @@ const Side = ({ tone, children }) => (
   </div>
 );
 
+// Line breaks and spaces before the changed words stay outside the mark, so
+// the sign sits next to the first word.
+const Edit = ({ seg }) => {
+  const words = seg.text.trimStart();
+  const lead = seg.text.slice(0, seg.text.length - words.length);
+  if (!words) return seg.type === 'add' ? lead : null;
+  const removed = seg.type === 'del';
+  const Mark = removed ? 'del' : 'ins';
+  return (
+    <>
+      {lead}
+      <Mark className={removed ? 'history-del' : 'history-add'}>
+        <span aria-hidden="true">{removed ? '−' : '+'}</span>
+        <span className="ui-visually-hidden">{removed ? 'Removed: ' : 'Added: '}</span>
+        {words}
+      </Mark>
+    </>
+  );
+};
+
 const Words = ({ before, after }) => {
   // Memoized: comparing two long cards is slow, and the list redraws on every
   // search keystroke.
@@ -27,9 +47,7 @@ const Words = ({ before, after }) => {
         {(full ? segs : brief).map((seg, i) => {
           if (seg.type === 'same') return <span key={i}>{seg.text}</span>;
           if (seg.type === 'gap') return <span key={i} className="history-gap">[unchanged text not shown]</span>;
-          return seg.type === 'del'
-            ? <del key={i} className="history-del"><span aria-hidden="true">−</span><span className="ui-visually-hidden">Removed: </span>{seg.text}</del>
-            : <ins key={i} className="history-add"><span aria-hidden="true">+</span><span className="ui-visually-hidden">Added: </span>{seg.text}</ins>;
+          return <Edit key={i} seg={seg} />;
         })}
       </div>
       {canShorten && (

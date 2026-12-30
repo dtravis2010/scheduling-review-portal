@@ -6,8 +6,15 @@ import { plainError } from './plainError';
 
 const cards = (n) => `${n} ${n === 1 ? 'card' : 'cards'}`;
 
+// "CT HEAD_SCH" -> "CT HEAD, scheduling"
+const cardName = (name) => name.replace(/_SCH$/, ', scheduling').replace(/_CR$/, ', clinical review');
+const oldLayoutNote = (names) => {
+  const some = names.slice(0, 5).map(cardName).join('; ');
+  return `${cards(names.length)} in an old layout may lose some wording: ${some}${names.length > 5 ? `; and ${names.length - 5} more` : ''}. Check ${names.length === 1 ? 'it' : 'them'} in History afterwards.`;
+};
+
 const Summary = ({ result }) => {
-  const { changed, same, outOfScope, empty, failed, stopped, done, total } = result;
+  const { changed, same, outOfScope, olderForm, empty, failed, stopped, done, total } = result;
   return (
     <div className={`ui-banner ${failed.length ? 'ui-banner--problem' : 'ui-banner--ok'}`}>
       <div>
@@ -16,6 +23,7 @@ const Summary = ({ result }) => {
           <li>{cards(changed)} changed</li>
           {same > 0 && <li>{cards(same)} already up to date</li>}
           {outOfScope > 0 && <li>{cards(outOfScope)} marked out of scope, left alone</li>}
+          {olderForm > 0 && <li>{cards(olderForm)} left alone because the text is saved in an older form</li>}
           {empty > 0 && <li>{cards(empty)} with no text, left alone</li>}
           {failed.length > 0 && <li>{cards(failed.length)} not rebuilt</li>}
         </ul>
@@ -24,7 +32,7 @@ const Summary = ({ result }) => {
             <p>{stopped ? 'Several saves failed one after another, so the rest were not tried. ' : ''}Cards that were not rebuilt keep the text they had. You can run the rebuild again.</p>
             <details>
               <summary>Show the cards that were not rebuilt</summary>
-              <ul className="pages-bullets">{failed.map((f, i) => <li key={i}>{f.name.replace(/_SCH$/, ', scheduling').replace(/_CR$/, ', clinical review')}: {f.reason}</li>)}</ul>
+              <ul className="pages-bullets">{failed.map((f, i) => <li key={i}>{cardName(f.name)}: {f.reason}</li>)}</ul>
             </details>
           </>
         )}
@@ -63,6 +71,7 @@ export default function RebuildCards({ entityLinks, linksLoaded, unsavedCount, o
           `${cards(preview.changed)} will change. The other ${preview.total - preview.changed} stay as they are.`,
           'Each changed card loses its approval and must be approved again before it can be sent to SharePoint.',
           'A facility missing from a card is added as Offered. A facility no longer on this list is taken off, with its notes.',
+          ...(preview.oldLayout.length ? [oldLayoutNote(preview.oldLayout)] : []),
           ...(unsavedCount ? [`Links you have not saved (${unsavedCount} ${unsavedCount === 1 ? 'facility' : 'facilities'}) are not used.`] : []),
         ],
         confirmLabel: `Rebuild ${cards(preview.changed)}`,
@@ -96,7 +105,7 @@ export default function RebuildCards({ entityLinks, linksLoaded, unsavedCount, o
   return (
     <section className="ui-panel pages-stack" aria-labelledby={`${id}-head`}>
       <h3 id={`${id}-head`} className="pages-h3">Update all exam cards</h3>
-      <p>An exam card picks up changes from this page when that exam is next saved. To update every card at once, rebuild them you add or remove a facility or change a link.</p>
+      <p>An exam card picks up changes from this page when that exam is next saved. After you add or remove a facility or change a link, rebuild every card to update them all at once.</p>
       <div>
         <button type="button" className="ui-btn ui-btn--danger" onClick={start} disabled={phase !== 'idle' || !linksLoaded} aria-describedby={linksLoaded ? undefined : `${id}-blocked`}>
           Rebuild every card

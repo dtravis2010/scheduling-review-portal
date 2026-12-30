@@ -248,6 +248,21 @@ describe('Rebuild every card', () => {
     expect(screen.getByText('1 card marked out of scope, left alone')).toBeInTheDocument();
   });
 
+  it('names cards in an old layout before rebuilding them', async () => {
+    mocks.cards = [card('CT OLD_SCH', '<div>CT OLD</div><p>Call the desk.</p>'), card('CT ONE_SCH', html('CT ONE'))];
+    show(<EntityLinksPage entityLinks={links} />);
+    await start();
+    expect(await dialog()).toHaveTextContent('1 card in an old layout may lose some wording: CT OLD, scheduling. Check it in History afterwards.');
+  });
+
+  it('leaves a clinical review card in the older form alone and does not call it empty', async () => {
+    mocks.cards = [card('CT ONE_CR', html('CT ONE'))];
+    show(<EntityLinksPage entityLinks={links} />);
+    await start();
+    expect(await screen.findByText('1 card left alone because the text is saved in an older form')).toBeInTheDocument();
+    expect(mocks.setDoc).not.toHaveBeenCalled();
+  });
+
   it('writes nothing when cancelled', async () => {
     mocks.cards = [card('CT ONE_SCH', html('CT ONE'))];
     show(<EntityLinksPage entityLinks={links} />);

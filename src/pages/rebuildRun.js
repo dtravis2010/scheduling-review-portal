@@ -27,28 +27,35 @@ const readCards = async () => {
 // Lets the page draw and answer clicks between cards.
 const breathe = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-// { result: 'empty' | 'outOfScope' | 'same' } or { result: 'changed', fieldName, html, newHTML }
+// { result: 'empty' | 'olderForm' | 'outOfScope' | 'same' } or { result: 'changed', fieldName, html, newHTML }
 const rebuildOne = ({ id, data }, entityLinks) => {
   const isSCH = id.endsWith('_SCH');
   const fieldName = isSCH ? 'Scheduling_x0020_Instructions' : 'Clinical_x0020_Review_x0020_Notes';
   const html = data[fieldName] || '';
-  if (!html) return { result: 'empty' };
+  // Some clinical review cards still hold their text in the scheduling field.
+  // A rebuild has never touched those; count them apart so the summary does
+  // not call them empty.
+  if (!html) return { result: !isSCH && data.Scheduling_x0020_Instructions ? 'olderForm' : 'empty' };
   const parsed = isSCH ? parseCard(html) : parseCRCard(html);
   if (parsed.outOfScope) return { result: 'outOfScope' };
   const newHTML = isSCH ? buildCardHTML(parsed, entityLinks) : buildCRCardHTML(parsed, entityLinks);
   return newHTML === html ? { result: 'same' } : { result: 'changed', fieldName, html, newHTML };
 };
 
-const newCounts = (total) => ({ total, done: 0, changed: 0, same: 0, outOfScope: 0, empty: 0, failed: [] });
+const newCounts = (total) => ({ total, done: 0, changed: 0, same: 0, outOfScope: 0, olderForm: 0, empty: 0, failed: [] });
 
 // Reads only: how many cards a rebuild would change. Asked before the question
 // so the person knows the size of what they are agreeing to.
+// `oldLayout` names the cards with no facility table: rebuilding moves them to
+// the current layout, and wording the parser does not recognise is dropped.
 export const previewRebuild = async (entityLinks) => {
   const all = await readCards();
-  const counts = newCounts(all.length);
+  const counts = { ...newCounts(all.length), oldLayout: [] };
   for (const card of all) {
     try {
-      counts[rebuildOne(card, entityLinks).result] += 1;
+      const step = rebuildOne(card, entityLinks);
+      counts[step.result] += 1;
+      if (step.result === 'changed' && !step.html.includes('>Entity Matrix<')) counts.oldLayout.push(card.data.Procedure || card.id);
     } catch {
       counts.failed.push({ name: card.data.Procedure || card.id, reason: 'The card could not be read.' });
     }
@@ -111,7 +118,7 @@ export const runRebuild = async (entityLinks, onProgress = () => {}) => {
   }
   await logBulk('procedures', 'Regenerate all cards', {
     updated: counts.changed,
-    skipped: counts.same + counts.outOfScope + counts.empty,
+    skipped: counts.same + counts.outOfScope + counts.olderForm + counts.empty,
     total: counts.total,
   });
   return { ...counts, stopped: false };
