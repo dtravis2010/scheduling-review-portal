@@ -1,16 +1,6 @@
-:root {
-  --primary-bg: #0f172a;
-  --secondary-bg: #1e293b;
-  --text-main: #f8fafc;
-  --text-muted: #94a3b8;
-  --accent: #3b82f6;
-  --accent-hover: #2563eb;
-  /* Primary button fill: white text on it passes 4.5:1 (#3b82f6 does not). */
-  --accent-strong: #2563eb;
-  --accent-strong-hover: #1d4ed8;
-  --border: rgba(255, 255, 255, 0.1);
-  --glass-bg: rgba(30, 41, 59, 0.7);
-}
+/* index.css: page basics, plus the class names the Edit / Review screens
+   share (.btn, .tabs, .procedure-card, …). Every colour, size and shadow comes
+   from src/ui/tokens.css. */
 
 * {
   margin: 0;
@@ -19,378 +9,464 @@
 }
 
 body {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
-  background-color: var(--primary-bg);
-  color: var(--text-main);
-  line-height: 1.5;
-  -webkit-font-smoothing: antialiased;
+  font-family: var(--font-body);
+  font-size: var(--text-md);
+  line-height: var(--line-body);
+  background-color: var(--color-page);
+  color: var(--color-text);
 }
 
 h1, h2, h3, h4, h5, h6 {
-  font-weight: 600;
-  color: var(--text-main);
+  font-weight: 700;
+  line-height: var(--line-tight);
+  color: var(--color-text);
 }
 
+a {
+  color: var(--color-link);
+  text-underline-offset: 3px;
+}
+
+/* ---- page frame ---- */
 .app-container {
-  max-width: 1200px;
+  max-width: var(--page-max);
   margin: 0 auto;
-  padding: 2rem;
+  padding: var(--space-5) var(--space-6) var(--space-7);
 }
 
 .header {
-  margin-bottom: 2rem;
-  padding-bottom: 1rem;
-  border-bottom: 1px solid var(--border);
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 1rem;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
 }
 
 .header h1 {
-  font-size: 2.5rem;
-  background: linear-gradient(to right, #60a5fa, #a78bfa);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
+  font-size: var(--text-2xl);
 }
 
-.search-bar {
-  width: 100%;
-  padding: 1rem;
-  border-radius: 0.5rem;
-  border: 1px solid var(--border);
-  background-color: var(--glass-bg);
-  color: var(--text-main);
-  margin-bottom: 2rem;
-  backdrop-filter: blur(10px);
-  font-size: 1rem;
-  transition: border-color 0.2s ease;
-}
-
-.search-bar:focus {
-  outline: none;
-  border-color: var(--accent);
-}
-
-.search-bar:focus-visible {
-  outline: 3px solid #93c5fd;
-  outline-offset: 2px;
-}
-
-.procedure-list {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 1.5rem;
-}
-
-.procedure-card {
-  background: var(--glass-bg);
-  border: 1px solid var(--border);
-  border-radius: 1rem;
-  padding: 1.5rem;
-  backdrop-filter: blur(12px);
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
-  overflow: hidden;
-}
-
-.procedure-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3);
-  border-color: rgba(255, 255, 255, 0.2);
-}
-
-.procedure-header {
+.header-actions {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
   flex-wrap: wrap;
-  gap: 0.75rem;
-  margin-bottom: 1rem;
-  padding-bottom: 1rem;
-  border-bottom: 1px solid var(--border);
+  align-items: flex-start;
+  gap: var(--space-3);
 }
 
-.procedure-title {
-  font-size: 1.25rem;
-  font-weight: 600;
-}
-
-.procedure-tags {
+.header-group {
   display: flex;
-  gap: 0.5rem;
-  align-items: center;
   flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
 }
 
-.tag {
-  background: rgba(59, 130, 246, 0.2);
-  color: #60a5fa;
-  padding: 0.25rem 0.75rem;
-  border-radius: 9999px;
-  font-size: 0.75rem;
-  font-weight: 500;
+/* ---- buttons ---- */
+.btn {
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
-.html-content {
-  background: rgba(255, 255, 255, 0.05);
-  border-radius: 0.5rem;
-  padding: 1rem;
-  margin-bottom: 1.5rem;
-  color: var(--text-main);
-  overflow-x: auto;
+.btn:hover:not(:disabled) {
+  background-color: var(--color-neutral-bg);
 }
 
-/* Fix styles from imported HTML inside dark mode */
-.html-content * {
-  max-width: 100% !important;
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
-.html-content td {
-  padding: 4px;
+.btn-primary {
+  border-color: var(--th-blue);
+  background-color: var(--th-blue);
+  color: var(--color-text-on-brand);
 }
 
-.comment-section {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
+.btn-primary:hover:not(:disabled) {
+  border-color: var(--th-blue-hover);
+  background-color: var(--th-blue-hover);
 }
 
-.comment-label {
-  font-size: 0.875rem;
-  color: var(--text-muted);
-  font-weight: 500;
+.btn-quiet,
+.btn-secondary {
+  color: var(--color-link);
 }
 
-textarea {
-  width: 100%;
-  min-height: 80px;
-  padding: 0.75rem;
-  background-color: rgba(0, 0, 0, 0.2);
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  color: var(--text-main);
-  resize: vertical;
-  transition: all 0.2s;
-  font-family: inherit;
-}
-
-textarea:focus {
-  outline: none;
-  border-color: var(--accent);
-  background-color: rgba(0, 0, 0, 0.3);
-}
-
-textarea:focus-visible {
-  outline: 3px solid #93c5fd;
-  outline-offset: 2px;
+.btn-quiet:hover:not(:disabled),
+.btn-secondary:hover:not(:disabled) {
+  background-color: var(--color-info-bg);
 }
 
 .button-group {
   display: flex;
-  gap: 0.5rem;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  gap: var(--space-2);
 }
 
-.btn {
-  padding: 0.5rem 1rem;
-  border-radius: 0.375rem;
-  font-weight: 500;
-  cursor: pointer;
-  border: none;
-  transition: all 0.2s;
-  font-size: 0.875rem;
+/* ---- "More" menu (details / summary) ---- */
+.more-menu {
+  position: relative;
 }
 
-.btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
+.more-menu > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  list-style: none;
 }
 
-.btn:focus-visible,
-.tab:focus-visible,
-.search-clear:focus-visible,
-.more-menu > summary:focus-visible,
-.filter-row input:focus-visible {
-  outline: 3px solid #93c5fd;
-  outline-offset: 2px;
+.more-menu > summary::-webkit-details-marker {
+  display: none;
 }
 
-.btn-primary {
-  background-color: var(--accent-strong);
-  color: white;
+.more-menu > summary::after {
+  content: '▾';
+  content: '▾' / ''; /* not read out where the browser supports it */
 }
 
-.btn-primary:hover:not(:disabled) {
-  background-color: var(--accent-strong-hover);
+.more-menu-list {
+  position: absolute;
+  z-index: var(--z-sticky);
+  top: calc(100% + var(--space-1));
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 15rem;
+  max-width: calc(100vw - 2rem);
+  padding: var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-md);
 }
 
-/* Secondary actions in the Edit / Review header and banners */
-.btn-quiet {
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  color: var(--text-main);
+.more-menu-list .btn {
+  border-color: transparent;
+  text-align: left;
 }
 
-.btn-quiet:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.14);
-}
-
-.btn-secondary {
-  background-color: transparent;
-  color: var(--text-muted);
-  border: 1px solid var(--border);
-}
-
-.btn-secondary:hover {
-  background-color: rgba(255, 255, 255, 0.05);
-  color: var(--text-main);
-}
-
-/* Animations */
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-.procedure-card {
-  animation: fadeIn 0.4s ease forwards;
-}
-
-/* Toggles */
+/* ---- tabs: <div class="tab"> and <button class="tab"> ---- */
 .tabs {
   display: flex;
-  gap: 1rem;
-  margin-bottom: 1rem;
   flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-bottom: var(--space-4);
+  border-bottom: 1px solid var(--color-border);
 }
 
-/* Works on both <div class="tab"> and <button class="tab"> */
 .tab {
-  padding: 0.5rem 1rem;
-  cursor: pointer;
-  background: transparent;
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-4);
   border: none;
-  border-bottom: 2px solid transparent;
-  color: var(--text-muted);
+  border-bottom: 3px solid transparent;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: transparent;
+  color: var(--color-text-muted);
   font: inherit;
-  transition: all 0.2s;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
 }
 
 .tab:hover {
-  color: var(--text-main);
+  background: var(--color-neutral-bg);
+  color: var(--color-text);
 }
 
 .tab.active {
-  color: #bfdbfe;
-  border-bottom-color: #60a5fa;
-  background: rgba(59, 130, 246, 0.16);
-  border-radius: 0.375rem 0.375rem 0 0;
+  border-bottom-color: var(--th-blue);
+  background: var(--color-info-bg);
+  color: var(--th-blue);
+  font-weight: 700;
 }
 
-/* Main section tabs (Scheduling / Clinical Review / …): bigger and filled when open */
 .tabs-main .tab {
   font-weight: 700;
-  font-size: 1rem;
 }
 
-.tabs-main .tab.active {
-  background: rgba(59, 130, 246, 0.28);
-  color: #f8fafc;
-  border-bottom-width: 3px;
+/* ---- search and filters ---- */
+.search-bar {
+  width: 100%;
+  min-height: 2.75rem;
+  margin-bottom: var(--space-5);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
 }
 
-/* Utility to render HTML blocks from the JSON which are styled with light backgrounds */
-.legacy-content-wrapper {
-  background: white;
-  color: black;
-  border-radius: 8px;
-  overflow: hidden;
-  padding: 10px;
-}
-
-/* Amber hint next to the Save button when the comment differs from the DB */
-.unsaved-status {
-  font-size: 0.75rem;
-  color: #fbbf24;
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-}
-
-/* Shown when a Firestore listener errors out */
-.error-banner {
-  background: rgba(248, 113, 113, 0.15);
-  border: 1px solid rgba(248, 113, 113, 0.4);
-  color: #fca5a5;
-  padding: 0.75rem 1rem;
-  border-radius: 0.5rem;
-  margin-bottom: 1.5rem;
-  font-size: 0.9rem;
+.search-bar::placeholder {
+  color: var(--color-text-muted);
 }
 
 /* ✕ button inside the search bar */
 .search-clear {
   position: absolute;
-  right: 0.75rem;
   top: 50%;
+  right: var(--space-1);
+  width: 2.25rem;
+  height: 2.25rem;
   transform: translateY(-50%);
-  background: rgba(255, 255, 255, 0.1);
   border: none;
-  color: var(--text-muted);
-  border-radius: 50%;
-  width: 1.75rem;
-  height: 1.75rem;
-  cursor: pointer;
-  font-size: 0.8rem;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
   line-height: 1;
-  transition: all 0.2s;
+  cursor: pointer;
 }
 
 .search-clear:hover {
-  background: rgba(255, 255, 255, 0.2);
-  color: var(--text-main);
+  background: var(--color-neutral-bg);
+  color: var(--color-text);
 }
 
-/* Loading / empty-state messages in the procedure list */
-.list-status {
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+  margin-bottom: var(--space-5);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.filter-row label {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 0.6rem;
-  text-align: center;
-  margin: 2.5rem 0;
-  color: var(--text-muted);
-  font-size: 0.95rem;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+}
+
+.filter-row select.search-bar {
+  width: auto;
+  min-height: var(--control-height);
+  margin-bottom: 0;
+  font-size: var(--text-sm);
+}
+
+.filter-check {
+  cursor: pointer;
+}
+
+/* ---- exam cards ---- */
+.procedure-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+.procedure-card {
+  overflow: hidden;
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.procedure-card:hover {
+  border-color: var(--color-border-strong);
+}
+
+.procedure-header {
+  display: flex;
   flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.procedure-title {
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+
+.procedure-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.tag {
+  display: inline-block;
+  padding: 0.125rem var(--space-2);
+  border: 1px solid var(--color-info-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-info-bg);
+  color: var(--color-info-text);
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+
+.tag-mismatch {
+  border-color: var(--color-attention-border);
+  background: var(--color-attention-bg);
+  color: var(--color-attention-text);
+}
+
+.mismatch-note {
+  margin: calc(-1 * var(--space-1)) 0 var(--space-4);
+  color: var(--color-attention-text);
+  font-size: var(--text-sm);
+}
+
+/* The stored card, as people see it. Its own colours are left alone. */
+.html-content {
+  overflow-x: auto;
+  margin-bottom: var(--space-5);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.html-content * {
+  max-width: 100% !important;
+}
+
+.html-content td {
+  padding: var(--space-1);
+}
+
+.legacy-content-wrapper {
+  overflow: hidden;
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+/* ---- comments ---- */
+.comment-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.comment-label {
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+textarea {
+  width: 100%;
+  min-height: 5rem;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  resize: vertical;
+}
+
+.unsaved-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-attention-text);
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+
+.save-state {
+  color: var(--color-ok-text);
+  font-size: var(--text-sm);
+}
+
+.comment-conflict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-attention-text);
+  font-size: var(--text-sm);
+}
+
+/* ---- messages ---- */
+.error-banner,
+.notice-banner,
+.live-data-note,
+.approval-warning {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-info-border);
+  border-left-width: 6px;
+  border-radius: var(--radius-md);
+  background: var(--color-info-bg);
+  color: var(--color-info-text);
+  font-size: var(--text-sm);
+}
+
+.error-banner {
+  border-color: var(--color-problem-border);
+  background: var(--color-problem-bg);
+  color: var(--color-problem-text);
+}
+
+.live-data-note,
+.approval-warning {
+  border-color: var(--color-attention-border);
+  background: var(--color-attention-bg);
+  color: var(--color-attention-text);
+}
+
+.notice-text {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.notice-text > div {
+  max-height: 22rem;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.list-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  margin: var(--space-6) 0;
+  color: var(--color-text-muted);
+  text-align: center;
 }
 
 .spinner {
+  flex-shrink: 0;
   width: 1.1rem;
   height: 1.1rem;
-  border: 2px solid var(--border);
-  border-top-color: var(--accent);
+  border: 2px solid var(--color-border);
+  border-top-color: var(--th-blue);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
-  flex-shrink: 0;
 }
 
 @keyframes spin {
   to { transform: rotate(360deg); }
-}
-
-/* ---- Edit / Review tools ---- */
-
-/* Plain warning that the Edit / Review tools write to the live data.
-   (Lives here because App.css is not imported.) */
-.live-data-note {
-  margin: 0 0 1rem;
-  padding: 0.75rem 1rem;
-  border-radius: 0.5rem;
-  border: 1px solid rgba(250, 204, 21, 0.45);
-  background: rgba(250, 204, 21, 0.12);
-  color: #fde68a;
-  line-height: 1.45;
 }
 
 .visually-hidden {
@@ -402,157 +478,16 @@ textarea:focus-visible {
   white-space: nowrap;
 }
 
-/* Header: grouped actions instead of one long row of look-alike buttons */
-.header-actions {
-  display: flex;
-  gap: 0.75rem;
-  align-items: flex-start;
-  flex-wrap: wrap;
-}
-
-.header-group {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-  flex-wrap: wrap;
-}
-
-.more-menu {
-  position: relative;
-}
-
-.more-menu > summary {
-  list-style: none;
-  display: inline-block;
-}
-
-.more-menu > summary::-webkit-details-marker {
-  display: none;
-}
-
-.more-menu > summary::after {
-  content: ' ▾';
-}
-
-.more-menu-list {
-  position: absolute;
-  z-index: 20;
-  top: calc(100% + 0.35rem);
-  left: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  min-width: 15rem;
-  padding: 0.5rem;
-  background: var(--secondary-bg);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 0.5rem;
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
-}
-
-.more-menu-list .btn {
-  text-align: left;
-}
-
-/* Result of the last upload / export, kept on the page */
-.notice-banner {
-  background: rgba(59, 130, 246, 0.12);
-  border: 1px solid rgba(96, 165, 250, 0.4);
-  color: #dbeafe;
-  padding: 0.75rem 1rem;
-  border-radius: 0.5rem;
-  margin-bottom: 1.5rem;
-  font-size: 0.9rem;
-}
-
-.notice-text {
-  display: flex;
-  gap: 1rem;
-  align-items: flex-start;
-  justify-content: space-between;
-}
-
-.notice-text > div {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  max-height: 22rem;
-  overflow-y: auto;
-}
-
-.filter-row {
-  display: flex;
-  gap: 1rem 1.5rem;
-  align-items: center;
-  flex-wrap: wrap;
-  margin-bottom: 1.5rem;
-  font-size: 0.875rem;
-  color: var(--text-muted);
-}
-
-.filter-row label {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-}
-
-.filter-row select.search-bar {
-  margin-bottom: 0;
-  width: auto;
-  padding: 0.5rem 0.75rem;
-  font-size: 0.875rem;
-}
-
-.filter-check {
-  cursor: pointer;
-}
-
-.tag-mismatch {
-  background: rgba(251, 191, 36, 0.18);
-  color: #fcd34d;
-  border: 1px solid rgba(251, 191, 36, 0.45);
-}
-
-.mismatch-note {
-  margin: -0.25rem 0 1rem;
-  font-size: 0.875rem;
-  color: #fcd34d;
-}
-
-.approval-warning {
-  margin: 0 0 0.75rem;
-  padding: 0.5rem 0.75rem;
-  border-radius: 0.375rem;
-  border: 1px solid rgba(250, 204, 21, 0.45);
-  background: rgba(250, 204, 21, 0.1);
-  color: #fde68a;
-  font-size: 0.875rem;
-}
-
-.save-state {
-  font-size: 0.8rem;
-  color: #34d399;
-}
-
-.comment-conflict {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-  flex-wrap: wrap;
-  font-size: 0.875rem;
-  color: #fde68a;
-}
-
-/* Small screens */
 @media (max-width: 640px) {
   .app-container {
-    padding: 1rem;
+    padding: var(--space-4);
   }
 
   .header h1 {
-    font-size: 1.75rem;
+    font-size: var(--text-xl);
   }
 
   .procedure-card {
-    padding: 1rem;
+    padding: var(--space-4);
   }
 }

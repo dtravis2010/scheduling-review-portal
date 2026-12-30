@@ -300,6 +300,8 @@ export const rowToExam = (row, card = null) => {
       : addCardFacilityDetails(facilitiesFor(row), card),
     needsReview: row.Status === 'Needs review',
     ...(outOfScope ? { outOfScope: true } : {}),
+    // The stored card names (no _SCH / _CR), for the "Edit this exam" links.
+    ...(!outOfScope && card?.names ? { cards: card.names } : {}),
   };
 };
 
@@ -395,6 +397,7 @@ const readCard = (byBase, p) => {
   const base = baseName(p.Procedure);
   const card = byBase.get(base) || { base };
   byBase.set(base, card);
+  card.names = { ...card.names, [kind]: p.Procedure.replace(/_(SCH|CR)$/, '') };
   const stored = `${p.Scheduling_x0020_Instructions || ''}${p.Clinical_x0020_Review_x0020_Notes || ''}`;
   if (stored.includes(MODALITY_WARNING_MARKER)) card.modalityWarning = true;
   try {

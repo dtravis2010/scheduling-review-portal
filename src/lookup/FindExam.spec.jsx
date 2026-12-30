@@ -293,9 +293,11 @@ describe('Find an exam', () => {
     expect(screen.getByRole('main')).toBeInTheDocument();
   });
 
-  it('shows extra tool links next to Edit / Review tools', () => {
-    show({ extraLinks: [{ href: '#change-review', label: 'Review changes: Scheduling' }] });
-    expect(screen.getByRole('link', { name: 'Review changes: Scheduling' })).toHaveAttribute('href', '#change-review');
-    expect(screen.getByRole('link', { name: 'Edit / Review tools' })).toHaveAttribute('href', '#review');
+  it('suggests what to try when a search finds nothing', async () => {
+    const user = userEvent.setup();
+    show();
+    await user.type(searchBox(), 'zzzz');
+    expect(results().getByText('Things to try:')).toBeInTheDocument();
+    expect(results().getByText(/just the body part/)).toBeInTheDocument();
   });
 });

@@ -1,6 +1,6 @@
 // AccountBar — the small strip above every page once someone signs in: who
 // they are and the few editing links a supervisor needs. Signed-out visitors
-// see nothing here; sign-in lives behind "Edit / Review tools".
+// see nothing here; sign-in lives behind "Edit exams".
 import { useEffect, useState } from 'react';
 import { useEditing } from './context';
 import { ATTENTION_HREF, DRAFTS_HREF, SUPERVISORS_HREF, newExamHref } from './routes';

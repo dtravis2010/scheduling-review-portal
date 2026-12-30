@@ -71,14 +71,14 @@ const HowItWorks = ({ page }) => (
       <li><strong>New card</strong> is what schedulers see today on the new card.</li>
       <li><strong>Suggested fix</strong> is what we would put on the card. If it is a question, we need your answer instead.</li>
       <li><strong>Suggested edit</strong> is an instruction (for example &ldquo;Set THC to NO&rdquo;), not the exact wording:
-        if you approve, we apply that edit to the card and show the result before anything is published.</li>
+        if you approve, we make that edit on the card and show the result before anything goes to SharePoint.</li>
       <li><strong>Note from Dustin</strong> is a note for reviewers. It never goes on the card.</li>
       <li><strong>Approve</strong> uses the suggested fix (for a question, it means the card is already right).
         <strong> Change</strong> lets you type the exact words for the card. <strong>Comment</strong> is for instructions
         (for example "this belongs only on the scheduling card"): we work out the edit and show it before anything is written.
         <strong> Skip</strong> changes nothing.</li>
       <li>The preview shows the card before and after your answer: text marked <strong>Removed</strong> is taken off and text marked <strong>Added</strong> goes on.</li>
-      <li>Clicking only saves your answer. Nothing on the live SharePoint list changes until the answers are turned into card edits, checked, and published.</li>
+      <li>Clicking only saves your answer. Nothing on the live SharePoint list changes until the answers are turned into card edits, checked and sent.</li>
     </ul>
   </details>
 );
@@ -304,7 +304,7 @@ const ItemView = ({
             text={shown.fix} tone="question" empty="No suggested wording. See the note below." />
         )}
         {kind === 'edit' && (
-          <Block title="Suggested edit (we apply it to the card)" hint="Instructions for the edit, not the exact card wording. If you approve, we make this edit and show the result before anything is published."
+          <Block title="Suggested edit (we apply it to the card)" hint="Instructions for the edit, not the exact card wording. If you approve, we make this edit and show the result before anything goes to SharePoint."
             text={shown.fix} tone="fix" />
         )}
         {!question && kind !== 'edit' && (

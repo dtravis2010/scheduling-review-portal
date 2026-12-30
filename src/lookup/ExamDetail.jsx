@@ -6,7 +6,7 @@ import './detail.css';
 const STATUS_TEXT = {
   yes: 'Offered',
   limited: 'Limited',
-  transfer: 'Entity schedules it (transfer the call)',
+  transfer: 'The facility schedules it (transfer the call)',
   no: 'Not offered',
   unknown: 'Not listed',
 };
@@ -15,12 +15,12 @@ const GROUP_ORDER = ['limited', 'transfer', 'no', 'unknown', 'yes'];
 const GROUP_LABEL = {
   yes: 'Offered at',
   limited: 'Limited at',
-  transfer: 'Entity schedules at',
+  transfer: 'The facility schedules it at',
   no: 'Not offered at',
   unknown: 'Not listed for',
 };
 
-// Shown on out-of-scope exams (the entities schedule them themselves).
+// Shown on out-of-scope exams (the facilities schedule them themselves).
 const OUT_OF_SCOPE_TEXT = 'We don’t schedule this exam. Transfer to the entity schedulers.';
 
 // An exam that is both an exam card and on the out-of-scope list.
@@ -52,7 +52,7 @@ const TIP_SHEETS_HEADING = /^Pertinent tip sheets$/i;
 const OPEN_TABLE_MAX = 6;
 
 const OFFERED = new Set(['yes', 'limited']);
-const CR_TEXT = { yes: 'Offered', no: 'Not offered', transfer: 'Transfer (the entity schedules it)' };
+const CR_TEXT = { yes: 'Offered', no: 'Not offered', transfer: 'Transfer (the facility schedules it)' };
 
 // Where the Clinical Review card's Performs answer differs from the Scheduling
 // card's (which is what the page and the bot use), and the difference matters
@@ -82,7 +82,7 @@ const CrConflict = ({ availability, facilityName }) => {
 };
 
 // Where an exam is offered, exceptions first. Facilities that share the same
-// answer and notes are grouped, so 18 "entity schedules" rows read as one line.
+// answer and notes are grouped, so 18 "facility schedules it" rows read as one line.
 // Offered facilities are listed only when they carry a note.
 //   { total, offered, headline, groups: [{ availability, label, names, note, crNote, noteUrl }] }
 const summarizeAvailability = (exam, facilities) => {
@@ -129,7 +129,7 @@ const summarizeAvailability = (exam, facilities) => {
   else if (offered === 0 && transfer === total) {
     headline = 'We don’t schedule this exam. Transfer the call to the entity schedulers.';
   } else if (offered === 0 && transfer > 0) {
-    headline = `We don’t schedule this exam. Transfer the call where the entity schedules it (${transfer} of ${total} facilities).`;
+    headline = `We don’t schedule this exam. Transfer the call where the facility schedules it (${transfer} of ${total} facilities).`;
   } else if (offered === 0) headline = `Not offered at any of the ${total} facilities.`;
   else if (few) {
     headline = yes.length
@@ -380,7 +380,7 @@ const orderNamesNote = (exam, parent) => {
   return 'How it appears on the order. Searching order names doesn’t find a special protocol; search its own name.';
 };
 
-const ExamDetail = ({ exam, exams, facilities, facilityId, onOpenExam, footer = null }) => {
+const ExamDetail = ({ exam, exams, facilities, facilityId, onOpenExam, actions = null, footer = null }) => {
   const parent = exam.kind === 'protocol' ? exams.find((e) => e.id === exam.parentId) : null;
   const protocols = protocolsFor(exams, exam.id);
   const selectedAvailability = facilityId ? availabilityAt(exam, facilityId) : null;
@@ -457,6 +457,7 @@ const ExamDetail = ({ exam, exams, facilities, facilityId, onOpenExam, footer = 
             </span>
           </div>
         </div>
+        {actions}
       </div>
 
       {selectedAvailability && (

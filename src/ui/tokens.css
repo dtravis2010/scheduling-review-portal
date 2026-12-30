@@ -155,7 +155,7 @@
 .ui-btn--quiet:hover:not(:disabled) { background: var(--color-info-bg); }
 .ui-btn--danger { border-color: var(--color-problem-border); color: var(--color-problem-text); background: var(--color-surface); }
 .ui-btn--danger:hover:not(:disabled) { background: var(--color-problem-bg); }
-.ui-btn--small { min-height: 2rem; padding: 0 var(--space-3); font-size: var(--text-xs); }
+.ui-btn--small { min-height: var(--control-height); padding: 0 var(--space-3); font-size: var(--text-xs); }
 
 /* ---- chips: a short status word, never colour alone ---- */
 .ui-chip {
@@ -233,7 +233,7 @@
   border: 0;
 }
 
-/* ---- dialog (src/ui/feedback.jsx) ---- */
+/* ---- dialog (src/ui/FeedbackHost.jsx) ---- */
 .ui-dialog-backdrop {
   position: fixed;
   inset: 0;
@@ -258,9 +258,10 @@
 .ui-dialog-title { font-size: var(--text-xl); line-height: var(--line-tight); margin: 0 0 var(--space-3); }
 .ui-dialog-body { font-size: var(--text-md); white-space: pre-line; }
 .ui-dialog-body > * + * { margin-top: var(--space-3); }
+.ui-dialog-body ul { padding-left: 1.25rem; white-space: normal; }
 .ui-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-3); margin-top: var(--space-5); }
 
-/* ---- toasts (src/ui/feedback.jsx) ---- */
+/* ---- toasts (src/ui/FeedbackHost.jsx) ---- */
 .ui-toast-region {
   position: fixed;
   right: var(--space-4);
@@ -287,4 +288,12 @@
 .ui-toast--ok { border-left-color: var(--th-green); }
 .ui-toast--attention { border-left-color: var(--th-gold); }
 .ui-toast--problem { border-left-color: var(--th-orange); }
-.ui-toast-text { flex: 1; white-space: pre-line; }
+.ui-toast-text { flex: 1; min-width: 0; padding-top: 0.6rem; overflow-wrap: anywhere; white-space: pre-line; }
+.ui-toast-group { display: flex; flex-direction: column; gap: var(--space-2); }
+.ui-toast-group:empty { display: contents; }
+
+@media (max-width: 480px) {
+  .ui-dialog { padding: var(--space-4); }
+  .ui-dialog-actions { flex-direction: column-reverse; }
+  .ui-toast-region { right: var(--space-2); bottom: var(--space-2); width: calc(100vw - 1rem); }
+}

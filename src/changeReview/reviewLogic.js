@@ -307,7 +307,7 @@ export const previewFor = (item, choice, note = '') => {
   if (kind === 'edit') {
     return {
       kind: 'edit', before: now, after: s.fix,
-      message: 'Suggested edit (we apply it to the card). These are instructions, not the exact card wording: we make the edit and show the result before anything is published.',
+      message: 'Suggested edit (we apply it to the card). These are instructions, not the exact card wording: we make the edit and show the result before anything goes to SharePoint.',
     };
   }
   return { kind, before: now, after: s.fix, message: now ? 'The suggested fix replaces what the card says now.' : 'The suggested fix is added to the card.' };

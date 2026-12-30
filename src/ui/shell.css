@@ -1,0 +1,272 @@
+/* shell.css: the site header, the practice-copy ribbon and the Help page. */
+
+.site-header {
+  position: relative;
+  z-index: calc(var(--z-sticky) + 1);
+  background: var(--th-blue);
+  color: var(--color-text-on-brand);
+}
+
+.site-header-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-5);
+  max-width: var(--page-max);
+  margin: 0 auto;
+  padding: 0 var(--space-6);
+}
+
+.site-name {
+  display: inline-flex;
+  align-items: center;
+  min-height: 3.25rem;
+  color: inherit;
+  font-size: var(--text-lg);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.site-nav ul {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-1);
+  list-style: none;
+}
+
+.site-nav-group {
+  display: flex;
+  align-items: center;
+  margin: 0 var(--space-2);
+  padding: 0 var(--space-2);
+  border: solid var(--th-soft-blue);
+  border-width: 0 1px;
+}
+
+.site-nav-group-label {
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.site-nav-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 3.25rem;
+  padding: 0 var(--space-3);
+  border-top: 3px solid transparent;
+  border-bottom: 3px solid transparent;
+  color: inherit;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.site-nav-link:hover {
+  background: var(--th-blue-hover);
+  text-decoration: underline;
+}
+
+.site-nav-link[aria-current='page'] {
+  border-bottom-color: var(--color-text-on-brand);
+  background: var(--th-blue-hover);
+}
+
+.site-menu-button {
+  display: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-text-on-brand);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* The usual focus ring is blue; on the blue header it has to be white. */
+.site-header a:focus-visible,
+.site-header button:focus-visible {
+  outline-color: var(--color-text-on-brand);
+  outline-offset: -4px;
+}
+
+.skip-link {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface);
+  color: var(--color-link);
+  font-weight: 700;
+  transform: translateY(-110%);
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
+.site-header .skip-link:focus-visible {
+  outline-color: var(--color-focus);
+}
+
+main:focus {
+  outline: none;
+}
+
+/* ---- practice copy (sandbox) ---- */
+.sandbox-ribbon {
+  padding: var(--space-1) var(--space-6);
+  border-bottom: 1px solid var(--color-attention-border);
+  background: var(--color-attention-bg);
+  color: var(--color-attention-text);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+.sandbox-ribbon a {
+  display: inline-block;
+  padding: var(--space-1) var(--space-2);
+  color: inherit;
+  font-weight: 700;
+}
+
+/* ---- Help ---- */
+.help-page {
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-6) var(--space-7);
+}
+
+.help-page h1 {
+  margin-bottom: var(--space-4);
+  font-size: var(--text-2xl);
+}
+
+.help-page h2 {
+  margin-bottom: var(--space-3);
+  color: var(--th-blue);
+  font-size: var(--text-xl);
+}
+
+.help-page .ui-panel + .ui-panel {
+  margin-top: var(--space-5);
+}
+
+.help-steps {
+  display: grid;
+  gap: var(--space-4);
+  counter-reset: step;
+  list-style: none;
+}
+
+.help-steps li {
+  position: relative;
+  min-height: 2rem;
+  padding-left: 3rem;
+  counter-increment: step;
+}
+
+.help-steps li::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius-pill);
+  background: var(--th-blue);
+  color: var(--color-text-on-brand);
+  content: counter(step);
+  font-weight: 700;
+  line-height: 2rem;
+  text-align: center;
+}
+
+.help-steps strong {
+  display: block;
+}
+
+.help-word {
+  display: grid;
+  grid-template-columns: minmax(9rem, 14rem) minmax(0, 1fr);
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-2) 0;
+}
+
+.help-word + .help-word {
+  border-top: 1px solid var(--color-border);
+}
+
+.help-words dt {
+  font-weight: 700;
+}
+
+@media (max-width: 1080px) {
+  .site-nav-link {
+    padding: 0 var(--space-2);
+  }
+
+  .site-nav-link,
+  .site-name {
+    min-height: 2.75rem;
+  }
+}
+
+@media (max-width: 720px) {
+  .site-header-inner,
+  .sandbox-ribbon,
+  .help-page {
+    padding-right: var(--space-4);
+    padding-left: var(--space-4);
+  }
+
+  .site-menu-button {
+    display: inline-flex;
+  }
+
+  .site-nav {
+    display: none;
+    flex-basis: 100%;
+    padding-bottom: var(--space-3);
+  }
+
+  .site-nav.is-open {
+    display: block;
+  }
+
+  .site-nav ul,
+  .site-nav-group {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .site-nav-group {
+    margin: var(--space-2) 0;
+    padding: var(--space-2) 0;
+    border-width: 1px 0;
+  }
+
+  .site-nav-group-label {
+    padding: var(--space-1) var(--space-3);
+  }
+
+  .site-nav-link {
+    border-width: 0;
+    border-left: 4px solid transparent;
+  }
+
+  .site-nav-link[aria-current='page'] {
+    border-left-color: var(--color-text-on-brand);
+  }
+
+  .help-word {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

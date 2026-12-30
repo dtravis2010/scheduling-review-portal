@@ -82,7 +82,7 @@ describe('availability summary', () => {
     expect(screen.getAllByText('Transfer').length).toBeGreaterThan(0);
   });
 
-  it('lists "entity schedules" facilities as a transfer, apart from not offered', () => {
+  it('lists "facility schedules it" places as a transfer, apart from not offered', () => {
     const transfer = 'Transfer the call to the entity schedulers.';
     show(
       liveExam({}, {
@@ -95,7 +95,7 @@ describe('availability summary', () => {
     const region = within(where());
     expect(region.getByText('Offered at 17 of 20 facilities.')).toBeInTheDocument();
     const items = region.getAllByRole('listitem').map((li) => li.textContent);
-    expect(items[0]).toMatch(/Transfer call Entity schedules at Presby Dallas \(THD\), Kaufman \(THK\): Transfer the call/);
+    expect(items[0]).toMatch(/Transfer call The facility schedules it at Presby Dallas \(THD\), Kaufman \(THK\): Transfer the call/);
     expect(items[1]).toContain('Not offered at THB.');
     expect(screen.getByText(/at Presby Dallas \(THD\)/, { selector: 'p' })).toHaveTextContent('Transfer at Presby Dallas (THD). Transfer the call');
   });
