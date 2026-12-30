@@ -200,8 +200,6 @@ const ResultItem = ({ match, facilityId, selected, tabStop, onSelect, onFocus })
 };
 
 const FindExam = ({
-  reviewHref,
-  extraLinks = [],
   exams: examsIn = getPublishedExams(),
   facilities: FACILITIES = SAMPLE_FACILITIES,
   categories: CATEGORIES = SAMPLE_CATEGORIES,
@@ -211,6 +209,7 @@ const FindExam = ({
   // the exam already named in the address still opens it.
   navKey = 0,
   renderExamFooter,
+  renderExamActions,
   dataStatus,
 }) => {
   const exams = useMemo(() => examsIn.filter((e) => e.active !== false), [examsIn]);
@@ -483,18 +482,8 @@ const FindExam = ({
         <div>
           <h1>Find an exam</h1>
           <p className="lookup-subtitle">Scheduling and clinical review guidance, by exam and facility.</p>
-          {dataStatus}
         </div>
-        <nav className="lookup-nav" aria-label="Tools">
-          {extraLinks.map((l) => (
-            <a key={l.href} className="secondary-link" href={l.href}>
-              {l.label}
-            </a>
-          ))}
-          <a className="secondary-link" href={reviewHref}>
-            Edit / Review tools
-          </a>
-        </nav>
+        {dataStatus}
       </header>
 
       {isSample && (
@@ -667,13 +656,20 @@ const FindExam = ({
                   {facilityName ? ` at ${facilityName}` : ''}.
                 </strong>
               </p>
-              <p>
-                {looksLikeCode
-                  ? 'Search by exam name. CPT codes aren’t searchable.'
-                  : trimmedQuery
-                    ? 'Try fewer words or a body part (for example “knee”).'
-                    : 'Try a different exam type or facility.'}
-              </p>
+              {looksLikeCode ? (
+                <p>Search by exam name. CPT codes aren’t searchable.</p>
+              ) : trimmedQuery ? (
+                <>
+                  <p>Things to try:</p>
+                  <ul className="empty-tips">
+                    <li>Fewer words, or just the body part (for example “knee”).</li>
+                    <li>The everyday name or a short form (for example “DVT” or “mammo”).</li>
+                    <li>The order name as it appears in Epic.</li>
+                  </ul>
+                </>
+              ) : (
+                <p>Try a different exam type or facility.</p>
+              )}
               {(category || facilityId || trimmedQuery) && (
                 <div className="empty-actions">
                   {category && (
@@ -726,6 +722,7 @@ const FindExam = ({
               facilities={FACILITIES}
               facilityId={facilityId}
               onOpenExam={openExam}
+              actions={renderExamActions?.(selected)}
               footer={renderExamFooter?.(selected)}
             />
           ) : (

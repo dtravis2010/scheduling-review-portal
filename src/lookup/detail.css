@@ -1,5 +1,5 @@
-/* Exam guidance panel (ExamDetail). Uses the shared tokens in index.css and
-   the look of lookup.css. */
+/* Exam guidance panel (ExamDetail). Colours and sizes come from
+   src/ui/tokens.css; it shares the look of lookup.css. */
 
 .detail-title-row {
   display: flex;
@@ -34,64 +34,53 @@
   min-height: 2.5rem;
   padding: 0.45rem 0.9rem;
   border-radius: 0.5rem;
-  border: 1px solid rgba(147, 197, 253, 0.5);
-  background: rgba(59, 130, 246, 0.12);
-  color: #bfdbfe;
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-surface);
+  color: var(--color-link);
   font: inherit;
-  font-size: 0.9rem;
-  font-weight: 600;
+  font-size: var(--text-sm);
+  font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
 }
 
 .copy-button:hover {
-  background: rgba(59, 130, 246, 0.25);
-  color: var(--text-main);
-}
-
-.copy-button:focus-visible,
-.facility-details summary:focus-visible {
-  outline: 3px solid #93c5fd;
-  outline-offset: 2px;
+  background: var(--color-info-bg);
 }
 
 .copy-status {
-  font-size: 0.85rem;
+  font-size: var(--text-xs);
   min-height: 1.2em;
   text-align: right;
   max-width: 16rem;
 }
 
 .copy-status--copied {
-  color: #86efac;
+  color: var(--color-ok-text);
 }
 
 .copy-status--failed {
-  color: #fca5a5;
-}
-
-.pill--review {
-  background: rgba(234, 179, 8, 0.18);
-  color: #fde68a;
+  color: var(--color-problem-text);
 }
 
 .callout--review {
-  border-left-color: #eab308;
-  background: rgba(234, 179, 8, 0.12);
-  color: #fef3c7;
+  border-left-color: var(--color-attention-border);
+  background: var(--color-attention-bg);
+  color: var(--color-attention-text);
 }
 
 /* "Transfer": the entity schedules the exam, so the call is transferred.
    Blue, to read as an action rather than a "no". */
 .avail--transfer {
-  background: rgba(56, 189, 248, 0.15);
-  color: #7dd3fc;
+  border-color: var(--color-info-border);
+  background: var(--color-info-bg);
+  color: var(--color-info-text);
 }
 
 .callout--transfer {
-  border-left-color: #38bdf8;
-  background: rgba(56, 189, 248, 0.12);
-  color: #e0f2fe;
+  border-left-color: var(--th-soft-blue);
+  background: var(--color-info-bg);
+  color: var(--color-info-text);
 }
 
 /* Section labels inside a guidance list ("Visit types", "Epic orderables"). */
@@ -101,18 +90,18 @@
 
 /* A card line ending in ":" ("Eligibility:") heads the lines after it. */
 .guidance-subhead {
-  font-size: 0.95rem;
+  font-size: var(--text-sm);
   font-weight: 700;
-  color: var(--text-main);
+  color: var(--color-text);
   margin: 0 0 0.3rem;
 }
 
 /* The card's own section labels read as small labels. */
 .guidance-subhead--label {
-  font-size: 0.78rem;
+  font-size: var(--text-xs);
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--text-muted);
+  color: var(--color-text-muted);
 }
 
 .tip-sheets {
@@ -121,21 +110,14 @@
 
 .tip-sheets a,
 .note-link {
-  color: #93c5fd;
+  color: var(--color-link);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
 .tip-sheets a:hover,
 .note-link:hover {
-  color: #bfdbfe;
-}
-
-.tip-sheets a:focus-visible,
-.note-link:focus-visible,
-.guidance-block h3:focus-visible {
-  outline: 3px solid #93c5fd;
-  outline-offset: 2px;
+  color: var(--th-blue);
 }
 
 /* The chosen facility's answer: where else it's offered, the Clinical Review
@@ -150,7 +132,7 @@
 }
 
 .cr-note {
-  color: var(--text-main);
+  color: var(--color-text);
 }
 
 .cr-note--row {
@@ -162,8 +144,8 @@
 /* One-line availability answer near the top, with a jump to the details. */
 .avail-top {
   margin-bottom: 1rem;
-  color: var(--text-muted);
-  font-size: 0.95rem;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
 }
 
 .avail-top-link {
@@ -172,14 +154,14 @@
 }
 
 .facility-table tr.is-selected th {
-  box-shadow: inset 3px 0 0 #93c5fd;
+  box-shadow: inset 4px 0 0 var(--th-blue);
   padding-left: 0.6rem;
 }
 
 .selected-tag {
   font-size: 0.85em;
-  color: #bfdbfe;
-  font-weight: 600;
+  color: var(--color-link);
+  font-weight: 700;
 }
 
 .print-only {
@@ -188,28 +170,28 @@
 
 /* Availability summary: headline, then the exceptions. */
 .avail-summary {
-  border: 1px solid var(--border);
-  border-left: 4px solid #22c55e;
+  border: 1px solid var(--color-border);
+  border-left: 4px solid var(--th-lime);
   border-radius: 0.4rem;
   padding: 0.75rem 1rem;
   margin-bottom: 0.75rem;
-  background: rgba(15, 23, 42, 0.35);
+  background: var(--color-surface-alt);
 }
 
 .avail-summary--limited {
-  border-left-color: #eab308;
+  border-left-color: var(--th-gold);
 }
 
 .avail-summary--no {
-  border-left-color: #ef4444;
+  border-left-color: var(--th-orange);
 }
 
 .avail-summary--transfer {
-  border-left-color: #38bdf8;
+  border-left-color: var(--th-soft-blue);
 }
 
 .avail-summary-headline {
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .avail-summary-list {
@@ -251,8 +233,8 @@
 
 .facility-details summary {
   cursor: pointer;
-  font-weight: 600;
-  color: #bfdbfe;
+  font-weight: 700;
+  color: var(--color-link);
   padding: 0.6rem 0;
 }
 
@@ -261,7 +243,11 @@
 }
 
 @media print {
-  /* Only the exam guidance; plain black on white. */
+  /* Only the exam guidance; plain text, no tints. */
+  .site-header,
+  .sandbox-ribbon,
+  .ui-toast-region,
+  .edit-links,
   .lookup-header,
   .lookup-controls,
   .sample-banner,
@@ -275,8 +261,7 @@
   }
 
   body {
-    background: #fff;
-    color: #000;
+    background: none;
   }
 
   .lookup-page {
@@ -314,24 +299,24 @@
   .avail,
   .pill,
   .link-button {
-    color: #000 !important;
+    color: var(--color-text) !important;
     background: none !important;
   }
 
   .callout,
   .avail-summary {
-    border: 1px solid #000;
+    border: 1px solid var(--color-text);
     border-left-width: 4px;
     break-inside: avoid;
   }
 
   .avail {
-    border: 1px solid #555;
+    border: 1px solid var(--color-border-strong);
   }
 
   .facility-table th,
   .facility-table td {
-    border-bottom-color: #bbb;
+    border-bottom-color: var(--color-border);
   }
 
   .facility-table tr {
@@ -361,15 +346,15 @@
 
   .print-stamp {
     margin-top: 1rem;
-    font-size: 0.8rem;
-    color: #000 !important;
+    font-size: var(--text-xs);
+    color: var(--color-text) !important;
   }
 
   .selected-tag,
   .cr-note,
   .tip-sheets a,
   .note-link {
-    color: #000 !important;
+    color: var(--color-text) !important;
   }
 }
 
@@ -378,36 +363,36 @@
 .cr-differs {
   display: block;
   margin-top: 0.25rem;
-  color: #fde68a;
+  color: var(--color-attention-text);
   font-size: 0.9em;
 }
 
 .cr-differs--info {
-  color: #bfdbfe;
+  color: var(--color-link);
 }
 
 .cr-conflict {
   padding: 0.45rem 0.7rem;
-  border-left: 4px solid #facc15;
+  border-left: 4px solid var(--color-attention-border);
   border-radius: 0.3rem;
-  background: rgba(250, 204, 21, 0.1);
+  background: var(--color-attention-bg);
 }
 
 .cr-conflict .cr-differs {
   margin-top: 0;
   font-size: 1em;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .cr-conflict:has(.cr-differs--info) {
-  border-left-color: #93c5fd;
-  background: rgba(59, 130, 246, 0.1);
+  border-left-color: var(--th-soft-blue);
+  background: var(--color-info-bg);
 }
 
 @media print {
   .cr-differs,
   .cr-conflict {
-    color: #000 !important;
+    color: var(--color-text) !important;
     background: none !important;
   }
 }

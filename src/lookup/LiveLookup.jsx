@@ -13,6 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { collection, getDocs } from 'firebase/firestore';
 import { db } from '../firebase';
 import FindExam from './FindExam';
+import EditExamLinks from './EditExamLinks';
 import { cardsToExamsAsync, LIVE_FACILITIES, categoriesFor } from './liveExams';
 import { readExamCache, writeExamCache, isFresh, isOld } from './examCache';
 
@@ -202,7 +203,9 @@ const DataStatus = ({ savedAt, status, failure, onRefresh }) => {
   );
 };
 
-const LiveLookup = ({ reviewHref, extraLinks, initialExamId, navKey = 0 }) => {
+const renderEditLinks = (exam) => <EditExamLinks exam={exam} />;
+
+const LiveLookup = ({ initialExamId, navKey = 0 }) => {
   const { data, status, failure, refresh } = useLiveExams();
   const exams = data?.exams;
   // Only exam types that have exams.
@@ -239,14 +242,13 @@ const LiveLookup = ({ reviewHref, extraLinks, initialExamId, navKey = 0 }) => {
 
   return (
     <FindExam
-      reviewHref={reviewHref}
-      extraLinks={extraLinks}
       exams={exams}
       facilities={LIVE_FACILITIES}
       categories={categories}
       isSample={false}
       initialExamId={initialExamId}
       navKey={navKey}
+      renderExamActions={renderEditLinks}
       dataStatus={<DataStatus savedAt={data.savedAt} status={status} failure={failure} onRefresh={refresh} />}
     />
   );
