@@ -1,0 +1,59 @@
+/* compare.css — an exam's two cards side by side (CompareView.jsx). cmp- prefix. */
+.cmp { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); margin-top: var(--space-4); }
+.cmp-back { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0 0 0 calc(-1 * var(--space-4)); }
+.cmp-title { margin: 0; font-size: var(--text-xl); overflow-wrap: anywhere; }
+.cmp-title:focus, .cmp-summary:focus { outline: none; }
+.cmp-summary:focus-visible { outline: 3px solid var(--color-link); outline-offset: 2px; border-radius: var(--radius-md); }
+.cmp-problem { white-space: pre-line; }
+.cmp-cant { flex-direction: column; gap: var(--space-1); }
+.cmp-cant ul { margin: 0; padding-left: var(--space-5); }
+.cmp-agree { flex-direction: column; gap: var(--space-2); }
+.cmp-agree p, .cmp-next { margin: 0; }
+.cmp-next { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--text-sm); }
+
+.cmp-disagree { flex-direction: column; align-items: stretch; gap: var(--space-2); min-width: 0; }
+.cmp-disagree h3 { margin: 0; font-size: var(--text-lg); }
+.cmp-disagree p { margin: 0; }
+.cmp-hint { font-size: var(--text-sm); }
+.cmp-table-wrap { overflow-x: auto; }
+.cmp-table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); color: var(--color-text); }
+.cmp-table th, .cmp-table td { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--color-attention-border); text-align: left; vertical-align: top; }
+.cmp-table thead th { font-weight: 700; }
+.cmp-table tbody th { font-weight: 700; }
+.cmp-answer { display: block; font-weight: 700; }
+.cmp-note { display: block; margin-top: var(--space-1); color: var(--color-text-muted); overflow-wrap: break-word; }
+.cmp-choices, .cmp-all { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+/* Phones: one facility per block, each answer labelled. */
+@media (max-width: 640px) {
+  .cmp-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .cmp-table, .cmp-table tbody, .cmp-table tr, .cmp-table th, .cmp-table td { display: block; width: 100%; }
+  .cmp-table tr { padding: var(--space-2) 0; border-bottom: 1px solid var(--color-attention-border); }
+  .cmp-table th, .cmp-table td { padding: var(--space-1) 0; border: 0; }
+  .cmp-table td::before { content: attr(data-label); display: block; font-size: var(--text-xs); color: var(--color-text-muted); }
+}
+
+/* Side by side when there is room; one above the other on narrow screens. */
+.cmp-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+/* Below 1200 px a card's own tables don't fit half the page. */
+@media (min-width: 1200px) {
+  .cmp-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+.cmp-col { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); min-width: 0; }
+.cmp-col .xc--compact .xc-view { grid-template-columns: minmax(0, 1fr); }
+.cmp-col .xc--compact .xc-comment { position: static; }
+/* Fit the card to its column where there is room; words only break when one
+   is longer than its cell. A table that still can't fit scrolls inside the
+   card. Phones keep the usual sideways-scrolling card, as on the card tabs. */
+@media (min-width: 641px) {
+  .cmp-col .xc-stored > * { min-width: 0; }
+  .cmp-col .xc-stored table { width: 100% !important; }
+  .cmp-col .xc-stored td, .cmp-col .xc-stored th { overflow-wrap: break-word; }
+}
+.cmp-col .xc-stored img { max-width: 100%; height: auto; }
+.cmp-col-title { margin: 0; font-size: var(--text-md); font-weight: 700; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+
+/* The card's own frame hides overflow; let a too-wide table scroll inside the card instead. */
+.cmp-col .xc-stored [style*="overflow"] { overflow: visible !important; }
+.cmp-swipe { margin: 0; }
+@media (min-width: 641px) { .cmp-swipe { display: none; } }

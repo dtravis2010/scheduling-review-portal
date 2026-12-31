@@ -44,3 +44,14 @@ describe('review addresses', () => {
     expect(sectionLabel('NOPE')).toBe('NOPE');
   });
 });
+
+describe('compare address', () => {
+  it('round-trips an exam name and never opens an editor', () => {
+    expect(reviewHash('COMPARE', 'CT ABD/PLV', { edit: true })).toBe('#review/compare/CT%20ABD%2FPLV');
+    expect(parseReviewHash('#review/compare/CT%20ABD%2FPLV/edit')).toEqual({ page: 'COMPARE', examName: 'CT ABD/PLV', edit: false });
+  });
+  it('with no exam is the Scheduling cards', () => {
+    expect(reviewHash('COMPARE')).toBe('#review');
+    expect(parseReviewHash('#review/compare').page).toBe('SCH');
+  });
+});

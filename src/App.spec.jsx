@@ -254,6 +254,53 @@ describe('leaving with unsaved work through the address', () => {
     expect(await canLeave()).toBe(true);
   });
 
+  test('another exam’s Compare page asks first, and its cards start fresh', async () => {
+    setAddress('#review/compare/CT%20HEAD');
+    show();
+    await userEvent.click(screen.getAllByRole('button', { name: 'Type in CT HEAD' })[0]);
+    await goTo('#review/compare/CT%20ABD%2FPLV');
+    const dialog = screen.getByRole('alertdialog', { name: 'Leave without saving?' });
+    expect(dialog).toHaveTextContent('CT HEAD scheduling card: card edits');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Stay here' }));
+    await settle();
+    expect(window.location.hash).toBe('#review/compare/CT%20HEAD');
+    expect(screen.getByRole('heading', { name: 'Compare the two cards: CT HEAD' })).toBeInTheDocument();
+
+    await goTo('#review/compare/CT%20ABD%2FPLV');
+    await userEvent.click(screen.getByRole('button', { name: 'Leave without saving' }));
+    await settle();
+    expect(screen.getByRole('heading', { name: 'Compare the two cards: CT ABD/PLV' })).toBeInTheDocument();
+    expect(cards()).toEqual(['CT ABD/PLV', 'CT ABD/PLV']);
+    // Nothing of CT HEAD's is held any more: leaving asks nothing.
+    await goTo('#review/history');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(tab('History')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('Compare’s back link goes to the list’s own address, at the compared exam', async () => {
+    setAddress('#review/clinical-review');
+    show();
+    await goTo('#review/compare/CT%20HEAD');
+    // Like Next: another exam's Compare page in between.
+    await goTo('#review/compare/CT%20ABD%2FPLV');
+    await userEvent.click(screen.getByRole('button', { name: '← Clinical review cards' }));
+    await settle();
+    expect(window.location.hash).toBe('#review/clinical-review');
+    expect(tab('Clinical review cards')).toHaveAttribute('aria-selected', 'true');
+    expect(cards()).toEqual(['CT HEAD', 'CT ABD/PLV']);
+    expect(within(card('CT ABD/PLV')).getByRole('button', { name: 'CT ABD/PLV' })).toHaveFocus();
+  });
+
+  test('Compare’s back link never goes back to another section, whatever came before', async () => {
+    setAddress('#review/history');
+    show();
+    await goTo('#review/compare/CT%20HEAD');
+    await userEvent.click(screen.getByRole('button', { name: '← Scheduling cards' }));
+    await settle();
+    expect(window.location.hash).toBe('#review');
+    expect(tab('Scheduling cards')).toHaveAttribute('aria-selected', 'true');
+  });
+
   test('moving to an exam in the same section keeps the work and asks nothing', async () => {
     show();
     await userEvent.click(screen.getByRole('button', { name: 'Type in CT HEAD' }));

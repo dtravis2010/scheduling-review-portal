@@ -10,10 +10,10 @@ export const PAGE_SIZE = 50;
 
 /**
  * facts: exams to list. order: every card key of the section. focusKey: the exam the address names (opened).
- * cardProps: what every card gets. data: useReviewData().
+ * cardProps: what every card gets. data: useReviewData(). onCompare(examName): open its two cards side by side.
  */
 export default function ExamList({
-  facts, order, page, limit, onShowMore, cardStates, focusKey, focusRef, startInEdit, expanded, remountKey, mismatchesByBase, data, cardProps,
+  facts, order, page, limit, onShowMore, cardStates, focusKey, focusRef, startInEdit, expanded, remountKey, mismatchesByBase, data, cardProps, onCompare,
 }) {
   const shown = useMemo(() => facts.filter((f, i) => i < limit || cardStates[f.dbKey]), [facts, limit, cardStates]);
   useKeepFocus(order, useMemo(() => shown.map((f) => f.dbKey), [shown]));
@@ -40,6 +40,7 @@ export default function ExamList({
                 mismatches={mismatchesByBase[group.baseName]}
                 expanded={focused ? true : expanded}
                 startInEdit={focused && startInEdit}
+                onCompare={onCompare}
                 {...cardProps}
               />
             </div>

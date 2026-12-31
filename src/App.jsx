@@ -11,6 +11,7 @@ import OutOfScopePage from './OutOfScopePage';
 import { auditedDelete, auditedSet } from './audit';
 import { toDocId } from './docIds';
 import { otherPage } from './reviewHelpers';
+import CompareView from './review/compare/CompareView';
 import NewProcedureModal from './review/NewProcedureModal';
 import { ProcedureCard } from './review/ProcedureCard';
 import { LINKS_NOT_READY_MSG } from './review/shared';
@@ -106,8 +107,9 @@ export default function App() {
   // Tries every card, then throws one combined error so the card can say what
   // failed. If a card can't be deleted its review record is left alone: wiping
   // the comment of a card that still exists would be worse.
-  const deleteCards = useCallback(async (baseName, deleteBoth) => {
-    const targets = deleteBoth ? [`${baseName}_SCH`, `${baseName}_CR`] : [`${baseName}_${page}`];
+  // cardPage: the card's own section (the Compare page shows both).
+  const deleteCards = useCallback(async (baseName, deleteBoth, cardPage = page) => {
+    const targets = deleteBoth ? [`${baseName}_SCH`, `${baseName}_CR`] : [`${baseName}_${cardPage}`];
     const failures = [];
     for (const proc of targets) {
       const id = toDocId(proc);
@@ -127,12 +129,48 @@ export default function App() {
     }
     if (failures.length > 0) throw new Error(failures.join('\n'));
     // Its own address would now say "no such card".
-    if (sameNameKey(route.examName) === sameNameKey(baseName)) go(reviewHash(page));
+    if (page !== 'COMPARE' && sameNameKey(route.examName) === sameNameKey(baseName)) go(reviewHash(page));
   }, [page, route.examName, go]);
 
   const viewHistory = useCallback((baseName) => go(reviewHash('HISTORY'), { historyFor: baseName }), [go]);
 
   const editExam = useCallback((baseName, cardPage) => go(reviewHash(cardPage, baseName, { edit: true })), [go]);
+  // The list a Compare page was opened from ({ page, baseName, scrollY }), so
+  // its back link can return to that list (its filters are kept per section)
+  // at the same place. Always the list's own address: Back in the browser may
+  // hold another Compare page or another section.
+  const compareFrom = useRef(null);
+  const returnTo = useRef(null);
+  const [returnVisit, setReturnVisit] = useState(0);
+  const compareExam = useCallback((baseName) => {
+    if (page === 'SCH' || page === 'CR') compareFrom.current = { page, baseName, scrollY: window.scrollY };
+    go(reviewHash('COMPARE', baseName));
+  }, [go, page]);
+  const leaveCompare = useCallback(async (toPage, comparedName) => {
+    const from = compareFrom.current;
+    returnTo.current = {
+      page: toPage,
+      names: [comparedName, from?.page === toPage ? from.baseName : ''].filter(Boolean),
+      scrollY: from?.page === toPage ? from.scrollY : 0,
+    };
+    await go(reviewHash(toPage));
+    setReturnVisit((n) => n + 1);
+  }, [go]);
+
+  // For Compare's Undo, which can run after its page has gone: the card as
+  // stored now, and whether a card holds an open editor.
+  // Both read this page's live copy, which stops updating once Edit exams is
+  // closed: then getStored answers null and Undo refuses (isOpen false).
+  const pageOpen = useRef(true);
+  useEffect(() => {
+    pageOpen.current = true;
+    return () => { pageOpen.current = false; };
+  }, []);
+  const cardStatesNow = useRef(cardStates);
+  useEffect(() => { cardStatesNow.current = cardStates; });
+  const isOpen = useCallback(() => pageOpen.current, []);
+  const getStored = useCallback((procedure) => (pageOpen.current ? latest.current.dbProcedures.find((p) => p?.Procedure === procedure) : null), []);
+  const isEditing = useCallback((key) => !!cardStatesNow.current[key]?.editorOpen, []);
 
   const cardProps = {
     onUpdateReview: updateReview,
@@ -179,6 +217,13 @@ export default function App() {
     () => (onCardPage ? examFacts({ groups, page, cardHashes, publishState, reviewsDB, mismatchesByBase }) : []),
     [onCardPage, groups, page, cardHashes, publishState, reviewsDB, mismatchesByBase],
   );
+  const examOrder = useMemo(() => groups.map((g) => g.baseName), [groups]);
+  const disagreeNames = useMemo(() => groups.map((g) => g.baseName).filter((n) => mismatchesByBase[n]), [groups, mismatchesByBase]);
+  const compareGroup = useMemo(() => {
+    if (page !== 'COMPARE') return undefined;
+    const wanted = sameNameKey(route.examName);
+    return groups.find((g) => sameNameKey(g.baseName) === wanted);
+  }, [page, route.examName, groups]);
   const cardOrder = useMemo(() => facts.map((f) => f.dbKey), [facts]);
   const totals = useMemo(() => sectionTotals(facts), [facts]);
   const { matching, listed, counts } = useMemo(() => applyFilters(facts, filters), [facts, filters]);
@@ -220,6 +265,21 @@ export default function App() {
     const card = focusRef.current;
     if (card && !card.contains(document.activeElement)) focusCard(card, { preventScroll: true });
   }, [focusKey, route.visit]);
+
+  // Back from Compare: the compared exam's card (or the one Compare was opened
+  // from) in view and focused, otherwise the scroll position the list had.
+  useEffect(() => {
+    const back = returnTo.current;
+    if (!back || back.page !== page || isLoading) return;
+    returnTo.current = null;
+    const node = back.names.map((n) => [...(topRef.current?.querySelectorAll('[data-card]') || [])].find((el) => el.dataset.card === cardKey(n, page))).find(Boolean);
+    if (node) {
+      node.scrollIntoView?.({ block: 'center' });
+      focusCard(node, { preventScroll: true });
+    } else {
+      window.scrollTo?.(0, back.scrollY);
+    }
+  }, [returnVisit, page, isLoading]);
 
   // Closing the editor of the exam in the address takes "/edit" off it.
   const editorOpen = !!cardStates[focusKey]?.editorOpen;
@@ -332,6 +392,7 @@ export default function App() {
           mismatchesByBase={mismatchesByBase}
           data={data}
           cardProps={cardProps}
+          onCompare={compareExam}
         />
         {displayed.length === 0 && (checking && filters.sharepoint !== 'all'
           ? <ListSkeleton />
@@ -398,7 +459,7 @@ export default function App() {
         <ResultPanel result={files.result} onDismiss={files.dismissResult} />
 
         <SectionTabs page={page} onOpen={(p) => go(reviewHash(p))} />
-        <div id={PANEL_ID} role="tabpanel" tabIndex={-1} aria-labelledby={tabId(page)}>
+        <div id={PANEL_ID} role="tabpanel" tabIndex={-1} aria-labelledby={page === 'COMPARE' ? undefined : tabId(page)} aria-label={page === 'COMPARE' ? 'Compare the two cards' : undefined}>
           {page === 'OFFERED' && (
             <AvailabilityOverview
               dbProcedures={dbProcedures}
@@ -414,6 +475,27 @@ export default function App() {
           {page === 'HISTORY' && <HistoryPage procedureBase={route.historyFor} onShowAll={showAllHistory} />}
           {route.unknown && <NoSuchSection name={route.unknown} onClear={() => go(reviewHash('SCH'))} />}
           {onCardPage && drawList()}
+          {page === 'COMPARE' && (isLoading
+            ? <ListSkeleton offline={isOffline || browserOffline} />
+            : (
+              <CompareView
+                // Each exam gets its own page: nothing typed for one exam can
+                // be saved onto another (leaving asks first, see useReviewRoute).
+                key={sameNameKey(route.examName)}
+                examName={route.examName}
+                group={compareGroup}
+                stillDisagree={disagreeNames}
+                examOrder={examOrder}
+                getStored={getStored}
+                isOpen={isOpen}
+                isEditing={isEditing}
+                data={data}
+                cardProps={cardProps}
+                cardStates={cardStates}
+                onBack={(toPage) => leaveCompare(toPage, compareGroup?.baseName || '')}
+                onCompare={compareExam}
+              />
+            ))}
         </div>
       </div>
       <NewProcedureModal

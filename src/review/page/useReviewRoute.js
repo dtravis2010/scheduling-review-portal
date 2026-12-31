@@ -3,9 +3,16 @@
 // unsaved work.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { setNavGuard } from '../../ui/navGuard';
-import { parseReviewHash, REVIEW_SECTIONS, reviewHash, sectionLabel } from '../../ui/routes';
+import { isKnownSlug, parseReviewHash, reviewHash, sectionLabel } from '../../ui/routes';
 
 const START = { page: 'SCH', examName: '', edit: false, unknown: '' };
+// Does moving from `shown` to `next` close what is on screen? A section change
+// does, and so does another exam's Compare page (its cards are drawn afresh).
+// A card section keeps cards with work in progress on screen, so a different
+// exam there closes nothing.
+const sameExam = (a, b) => String(a || '').replace(/\//g, '-').replace(/\s+/g, ' ').trim().toUpperCase()
+  === String(b || '').replace(/\//g, '-').replace(/\s+/g, ' ').trim().toUpperCase();
+const closesPage = (next, shown) => next.page !== shown.page || (shown.page === 'COMPARE' && !sameExam(next.examName, shown.examName));
 const sameAddress = (a, b) => a.page === b.page && a.examName === b.examName && a.edit === b.edit && a.unknown === b.unknown;
 
 // What an address opens, or null when it is not one of ours. unknown: a section
@@ -15,7 +22,7 @@ const readAddress = (hash) => {
   if (!parsed) return null;
   let slug = hash.split('/').filter(Boolean)[1] || '';
   try { slug = decodeURIComponent(slug); } catch { /* badly encoded: show it as typed */ }
-  const known = !slug || REVIEW_SECTIONS.some((s) => s.slug === slug.toLowerCase());
+  const known = isKnownSlug(slug);
   return { ...parsed, unknown: known ? '' : slug };
 };
 
@@ -50,7 +57,7 @@ export const useReviewRoute = ({ hasUnsaved, askToLeave, onArrive }) => {
   // From a button on this page. historyFor: open History for one exam.
   const go = useCallback(async (hash, { historyFor = '' } = {}) => {
     const next = readAddress(hash);
-    if (next.page !== current.current.route.page && hasUnsaved() && !(await ask())) return;
+    if (closesPage(next, current.current.route) && hasUnsaved() && !(await ask())) return;
     show({ ...next, historyFor }, hash);
     // The hashchange this fires finds the address already shown and does nothing.
     if (window.location.hash !== hash) window.location.hash = hash;
@@ -75,7 +82,7 @@ export const useReviewRoute = ({ hasUnsaved, askToLeave, onArrive }) => {
       }
       if (agreed.current === hash) {
         agreed.current = null;
-      } else if (next.page !== shown.page && hasUnsaved()) {
+      } else if (closesPage(next, shown) && hasUnsaved()) {
         // Put the address back first (replaceState fires no hashchange, so this
         // can't loop), then ask.
         window.history.replaceState(window.history.state, '', shownHash || reviewHash(shown.page));
@@ -107,9 +114,10 @@ export const useReviewRoute = ({ hasUnsaved, askToLeave, onArrive }) => {
   // Name the section in the browser tab. After a tick, because Home.jsx names
   // the whole page right after this page is first drawn.
   useEffect(() => {
-    const timer = setTimeout(() => { document.title = `${sectionLabel(route.page)} – Edit exams – Scheduling Review Portal`; }, 0);
+    const what = route.page === 'COMPARE' && route.examName ? `${sectionLabel(route.page)}: ${route.examName}` : sectionLabel(route.page);
+    const timer = setTimeout(() => { document.title = `${what} – Edit exams – Scheduling Review Portal`; }, 0);
     return () => clearTimeout(timer);
-  }, [route.page]);
+  }, [route.page, route.examName]);
 
   const showAllHistory = useCallback(() => show({ ...START, page: 'HISTORY' }, current.current.hash), [show]);
 

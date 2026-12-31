@@ -29,10 +29,17 @@ const sentence = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 // expanded: when it changes to true / false the card opens / closes.
 // startInEdit: open the editor on first mount.
 // onRemoveApproval(procedure): optional; adds "Remove approval" to the menu.
+// onCompare(examName): optional; opens the exam's two cards side by side.
+// compact: drawn in half the page width (Compare), so the editor's preview
+// stays behind its button.
+// highlight: facility codes (comma-separated) to mark in the stored card.
+// editBlocked: when set, Edit is off and this says why (Compare: the other
+// card's editor is open).
 export const ProcedureCard = React.memo(({
   group, page, reviewData, onUpdateReview, onSaveProcedureContent, onDeleteProcedure, onViewHistory,
   entityLinks, entityLinksReady = true, onCardState, tipSheetsBank, contentHash, publishState,
   siblingHash, siblingPublishState, mismatches, onApprove, onRemoveApproval, expanded, startInEdit = false,
+  onCompare, compact = false, highlight = '', editBlocked = '',
 }) => {
   const [cardError, setCardError] = useState('');
   const [open, setOpen] = useState(expanded === true);
@@ -141,7 +148,7 @@ export const ProcedureCard = React.memo(({
     if (!(await confirmDialog(deleteConfirmText(examName, page, { keepsSibling: !!sibling })))) return;
     setCardError('');
     try {
-      await onDeleteProcedure(examName, false);
+      await onDeleteProcedure(examName, false, page);
       toast(`Deleted ${cardLabel(examName, page)}. You can bring it back from History.`, { tone: 'ok' });
     } catch (e) {
       console.error(e);
@@ -150,6 +157,7 @@ export const ProcedureCard = React.memo(({
   };
 
   const menuItems = [
+    onCompare && item && sibling && { label: 'Compare the two cards side by side', onSelect: () => onCompare(examName) },
     onViewHistory && { label: 'History for this exam', onSelect: () => onViewHistory(examName) },
     // Opens the card too, so the approver sees what they are approving.
     onApprove && item && thisStatus.changed && !thisStatus.approved
@@ -164,7 +172,7 @@ export const ProcedureCard = React.memo(({
   const problem = cardError || editor.openError;
 
   return (
-    <article className="procedure-card xc" aria-label={sentence(cardLabel(examName, page))}>
+    <article className={`procedure-card xc${compact ? ' xc--compact' : ''}`} aria-label={sentence(cardLabel(examName, page))}>
       <div className="xc-head">
         <div className="xc-about">
           <h2 className="xc-title">
@@ -178,7 +186,13 @@ export const ProcedureCard = React.memo(({
             <span className="ui-chip">{MODALITY_MAP[group.ModalityId] || 'Other exam type'}</span>
             <span className={`ui-chip ${isFinished ? 'ui-chip--ok' : 'ui-chip--info'}`}>{isFinished ? 'Review done' : 'To review'}</span>
             {comment.saved.trim() && <span className="ui-chip ui-chip--info">Has a comment</span>}
-            {disagreements.length > 0 && <span className="ui-chip ui-chip--problem">Scheduling and Clinical review disagree</span>}
+            {disagreements.length > 0 && (onCompare && !editor.isOpen
+              ? (
+                <button type="button" className="ui-chip ui-chip--problem xc-chip-btn" onClick={() => onCompare(examName)} aria-label={`Scheduling and Clinical review disagree. Compare the two cards for ${examName} side by side`}>
+                  Scheduling and Clinical review disagree <span aria-hidden="true">&rsaquo;</span>
+                </button>
+              )
+              : <span className="ui-chip ui-chip--problem">Scheduling and Clinical review disagree</span>)}
             {onApprove && <PublishBadges hash={contentHash} state={publishState} />}
           </div>
         </div>
@@ -189,10 +203,14 @@ export const ProcedureCard = React.memo(({
           </label>
           <span id={doneHintId} className="ui-visually-hidden">Your own checklist. It does not approve or send the card.</span>
           {!editor.isOpen && item && (
-            <button ref={editButtonRef} type="button" className="ui-btn ui-btn--primary" aria-label={`Edit ${cardLabel(examName, page)}`} onClick={startEditing}>
+            <button
+              ref={editButtonRef} type="button" className="ui-btn ui-btn--primary" aria-label={`Edit ${cardLabel(examName, page)}`}
+              onClick={startEditing} disabled={!!editBlocked} aria-describedby={editBlocked ? `${uid}-edit-blocked` : undefined}
+            >
               Edit
             </button>
           )}
+          {!editor.isOpen && item && editBlocked && <span id={`${uid}-edit-blocked`} className="ui-hint xc-edit-blocked">{editBlocked}</span>}
           {!editor.isOpen && <MoreMenu label={`More actions for ${examName}`} items={menuItems} />}
         </div>
       </div>
@@ -204,6 +222,9 @@ export const ProcedureCard = React.memo(({
           <div className="ui-banner ui-banner--attention xc-disagree">
             <p>The scheduling and clinical review cards give different answers:</p>
             <ul>{disagreements.map((line) => <li key={line}>{line}</li>)}</ul>
+            {onCompare && !editor.isOpen && (
+              <button type="button" className="ui-btn xc-compare" onClick={() => onCompare(examName)}>Compare side by side and fix</button>
+            )}
           </div>
         )}
         {approving && !editor.isOpen && (
@@ -227,11 +248,12 @@ export const ProcedureCard = React.memo(({
             entityLinks={entityLinks}
             entityLinksReady={entityLinksReady}
             tipSheetsBank={tipSheetsBank}
+            narrow={compact}
           />
         )}
         {isOpen && !editor.isOpen && (
           <div className="xc-view">
-            <StoredCard html={contentHTML} />
+            <StoredCard html={contentHTML} highlight={highlight} />
             <CommentBox comment={comment} examName={examName} page={page} />
           </div>
         )}

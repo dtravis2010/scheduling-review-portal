@@ -581,6 +581,6 @@ describe('delete', () => {
     await click('menuitem', 'Delete this card');
     expect(asked()).toContain('Kept: the row in the SharePoint list');
     expect(asked()).toContain('Kept: the clinical review card');
-    expect(onDeleteProcedure).toHaveBeenCalledWith('CT HEAD', false);
+    expect(onDeleteProcedure).toHaveBeenCalledWith('CT HEAD', false, 'SCH');
   });
 });
