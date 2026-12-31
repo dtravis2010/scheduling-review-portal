@@ -37,16 +37,19 @@ const safeHref = (raw) => {
 // notes column so an entity row can include a tip-sheet hyperlink.
 // Colons in href URLs are encoded as &#58; to match the SharePoint-safe pattern
 // already used elsewhere in this builder.
-const notesWithLinks = (text) => {
+// Notes use [label](address) with a plain label (no ] inside). Answer words
+// use the escaped form from performsText.js (answerWithLinks below).
+const NOTE_LINK_RE = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
+const notesWithLinks = (text, linkRe = NOTE_LINK_RE, labelOf = (l) => l) => {
   if (!text) return '';
   const linkStyle = styleAttr('color:#0077c8;text-decoration:underline');
-  const re = new RegExp(LINK_RE.source, 'g');
+  const re = new RegExp(linkRe.source, 'g');
   const parts = [];
   let last = 0;
   let m;
   while ((m = re.exec(text)) !== null) {
     if (m.index > last) parts.push(esc(text.slice(last, m.index)));
-    const label = unescapeLabel(m[1]);
+    const label = labelOf(m[1]);
     // Quotes and angle brackets escaped so the address can't end the attribute;
     // '&' is left as is, so stored links build exactly as before.
     const url = m[2].replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/:/g, C); // SharePoint-safe colon encoding in href
@@ -56,6 +59,8 @@ const notesWithLinks = (text) => {
   if (last < text.length) parts.push(esc(text.slice(last)));
   return parts.join('');
 };
+
+const answerWithLinks = (text) => notesWithLinks(text, LINK_RE, unescapeLabel);
 
 // ─────────── Shared sections ───────────
 
@@ -179,7 +184,7 @@ const entityMatrixSection = (rows, kind = 'SCH', entityLinks = null) => {
     const status = (r.performs || 'YES').toUpperCase();
     const colorStyle = styleAttr(`color:${colorFor(status)}`);
     // The card's own words ("NO - except weekends") while they still say this answer.
-    const statusCell = `<span style="${colorStyle}"><strong>${keptWording(r) ? notesWithLinks(keptWording(r)) : esc(status)}</strong></span>`;
+    const statusCell = `<span style="${colorStyle}"><strong>${keptWording(r) ? answerWithLinks(keptWording(r)) : esc(status)}</strong></span>`;
     const notesText = r.notes && r.notes.trim() ? notesWithLinks(r.notes) : '<br />';
     return `<tr style="${stripe}"><td style="${tdEntity}">${entityCellInner(r.entity)}</td><td style="${tdStatus}">${statusCell}</td><td style="${tdNotes}">${notesText}</td></tr>`;
   }).join('');

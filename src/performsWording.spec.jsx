@@ -296,7 +296,8 @@ describe('seventh review: link label edges and brackets', () => {
   });
 });
 
-test('a note link whose label has a backslash still builds as a link', () => {
-  const html = buildCardHTML({ ...parseCard(sch()), entityMatrix: matrix({ THAnote: '[C:\\share\\hours](https://example.org/h)' }) }, LINKS);
-  expect(html).toMatch(/<a href="https&#58;\/\/example\.org\/h"[^>]*>C:\\share\\hours<\/a>/);
+test('note links build as before: labels with backslashes are left as written', () => {
+  const html = buildCardHTML({ ...parseCard(sch()), entityMatrix: matrix({ THAnote: '[C:\\](https://example.org/h) and [\\\\server\\share](https://example.org/s)' }) }, LINKS);
+  expect(html).toMatch(/<a href="https&#58;\/\/example\.org\/h"[^>]*>C:\\<\/a>/);
+  expect(html).toMatch(/<a href="https&#58;\/\/example\.org\/s"[^>]*>\\\\server\\share<\/a>/);
 });
