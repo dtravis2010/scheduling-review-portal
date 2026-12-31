@@ -43,11 +43,11 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.use
 describe('grid', () => {
   test('header cells name the facility; cells say the answer and what opens', () => {
     setup();
-    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Exam', 'Allen (THA)', 'Alliance (THAL)', 'THB']);
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Exam', 'Allen (THA)', 'Alliance (THAL)', 'Burleson (THB)']);
     const cells = within(rowOf('MRI CARDIAC')).getAllByRole('cell');
     expect(within(cells[0]).getByRole('button', { name: /^Allen \(THA\): Not offered\..*Edit the scheduling card for MRI CARDIAC$/ })).toHaveTextContent('✕');
     expect(within(cells[1]).getByRole('button')).toHaveAccessibleName('Alliance (THAL): Offered. Edit the scheduling card for MRI CARDIAC');
-    expect(within(cells[2]).getByRole('button')).toHaveAccessibleName('THB: Out of scope. Edit the scheduling card for MRI CARDIAC');
+    expect(within(cells[2]).getByRole('button')).toHaveAccessibleName('Burleson (THB): Out of scope. Edit the scheduling card for MRI CARDIAC');
   });
 
   test('totals count the exams each facility offers', () => {
@@ -71,7 +71,7 @@ describe('grid', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Edit the scheduling card for CT HEAD' }));
     expect(onEditExam).toHaveBeenLastCalledWith('CT HEAD', 'SCH');
     await userEvent.click(screen.getByRole('radio', { name: 'Clinical review' }));
-    await userEvent.click(screen.getByRole('button', { name: 'THB: Offered. Edit the clinical review card for CT HEAD' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Burleson (THB): Offered. Edit the clinical review card for CT HEAD' }));
     expect(onEditExam).toHaveBeenLastCalledWith('CT HEAD', 'CR');
     expect(onEditExam).toHaveBeenCalledTimes(2);
   });
@@ -113,7 +113,7 @@ describe('grid', () => {
     await userEvent.keyboard('{Control>}{Home}{/Control}');
     expect(document.activeElement).toHaveAccessibleName('Edit the scheduling card for CT HEAD');
     await userEvent.keyboard('{End}');
-    expect(document.activeElement).toHaveAccessibleName(/^THB: Offered/);
+    expect(document.activeElement).toHaveAccessibleName(/^Burleson \(THB\): Offered/);
     expect(grid.querySelectorAll('button[tabindex="0"]')).toHaveLength(1);
   });
 });
@@ -204,7 +204,7 @@ describe('spreadsheet', () => {
       reader.readAsText(blob);
     });
     expect(text.trim().split('\r\n')).toEqual([
-      '"Exam","Exam type","Allen (THA)","Alliance (THAL)","THB","Notes","Where the two cards disagree"',
+      '"Exam","Exam type","Allen (THA)","Alliance (THAL)","Burleson (THB)","Notes","Where the two cards disagree"',
       '"MRI CARDIAC","MRI","Not offered","Offered","Out of scope","","Allen (THA): Scheduling: Not offered. Clinical review: Offered."',
     ]);
   });

@@ -121,7 +121,7 @@ describe('facility table', () => {
     const group = screen.getByRole('radiogroup', { name: 'Is this exam offered at Southwest (THSW)?' });
     expect(within(group).getAllByRole('radio')).toHaveLength(3);
     expect(within(group).getByRole('radio', { name: 'Southwest (THSW): Not offered' })).toBeChecked();
-    expect(screen.getByRole('radio', { name: 'THB: Out of scope' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Burleson (THB): Out of scope' })).toBeChecked();
     expect(screen.getByText('1 offered · 1 not offered · 1 out of scope')).toBeInTheDocument();
   });
 
@@ -152,7 +152,7 @@ describe('facility table', () => {
     expect(screen.getByText('Set 2 facilities to Offered.')).toBeInTheDocument();
     // Work done after the bulk change survives Undo.
     await user.type(screen.getByLabelText('Note for Alliance (THAL)'), 'kept');
-    await user.click(screen.getByRole('radio', { name: 'THB: Not offered' }));
+    await user.click(screen.getByRole('radio', { name: 'Burleson (THB): Not offered' }));
     await press(user, 'Undo');
     expect(answers(last())).toEqual(['YES', 'NO', 'NO']);
     expect(last().entityMatrix[0].notes).toBe('kept');
@@ -368,7 +368,7 @@ describe('an untouched form changes nothing', () => {
 
   it('typing keeps the shape: same fields, only the edited one differs', async () => {
     const { user, last } = await show();
-    await user.type(screen.getByLabelText('Note for THB'), 'n');
+    await user.type(screen.getByLabelText('Note for Burleson (THB)'), 'n');
     expect(Object.keys(last())).toEqual(Object.keys(schValue));
     expect({ ...last(), entityMatrix: schValue.entityMatrix }).toEqual(schValue);
     expect(last().entityMatrix[1]).toEqual({ entity: 'THB', performs: 'OOS', notes: 'n' });
@@ -382,7 +382,7 @@ describe('describeEditorChanges', () => {
     now.entityMatrix[1].performs = 'YES';
     expect(describeEditorChanges(schValue, now, 'SCH')).toEqual([
       { label: 'Alliance (THAL)', before: 'Offered', after: 'Not offered' },
-      { label: 'THB', before: 'Out of scope', after: 'Offered' },
+      { label: 'Burleson (THB)', before: 'Out of scope', after: 'Offered' },
     ]);
     expect(describeEditorChanges(schValue, structuredClone(schValue), 'SCH')).toEqual([]);
   });

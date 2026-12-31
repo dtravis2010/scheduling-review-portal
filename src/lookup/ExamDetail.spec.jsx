@@ -96,7 +96,7 @@ describe('availability summary', () => {
     expect(region.getByText('Offered at 17 of 20 facilities.')).toBeInTheDocument();
     const items = region.getAllByRole('listitem').map((li) => li.textContent);
     expect(items[0]).toMatch(/Transfer call The facility schedules it at Presby Dallas \(THD\), Kaufman \(THK\): Transfer the call/);
-    expect(items[1]).toContain('Not offered at THB.');
+    expect(items[1]).toContain('Not offered at Burleson (THB).');
     expect(screen.getByText(/at Presby Dallas \(THD\)/, { selector: 'p' })).toHaveTextContent('Transfer at Presby Dallas (THD). Transfer the call');
   });
 

@@ -216,11 +216,11 @@ describe('guidance formatting', () => {
 });
 
 describe('facility names and exam types', () => {
-  test('facilities show the name from botExport.js with the code; unknown names show the code', () => {
+  test('facilities show the name from botExport.js with the code', () => {
     const byId = Object.fromEntries(LIVE_FACILITIES.map((f) => [f.id, f.name]));
     expect(byId.THAMH).toBe('Arlington Memorial (THAMH)');
     expect(byId.THP).toBe('Presby Plano (THP)');
-    expect(byId.THB).toBe('THB');
+    expect(byId.THB).toBe('Burleson (THB)');
     expect(LIVE_FACILITIES.map((f) => f.id)).toEqual(CODES);
   });
 
@@ -244,6 +244,17 @@ describe('facility names and exam types', () => {
       expect(mapCode(label.toUpperCase().replace(/[^A-Z0-9]/g, '')), label).toBe('THPS');
     }
     expect(mapCode('SOUTHLAKE')).toBe(null);
+  });
+
+  test('Dustin-confirmed names: THB Burleson, THHEB HEB, THPPIC Plano Pediatric Imaging Center', () => {
+    expect(FACILITY_NAMES.THB).toBe('Burleson');
+    expect(FACILITY_NAMES.THHEB).toBe('HEB');
+    expect(FACILITY_NAMES.THPPIC).toBe('Plano Pediatric Imaging Center');
+    const asCardWrites = (label) => mapCode(label.toUpperCase().replace(/[^A-Z0-9]/g, ''));
+    expect(asCardWrites('TH Burleson')).toBe('THB');
+    expect(asCardWrites('Burleson')).toBe('THB');
+    expect(asCardWrites('TH Plano Pediatric Imaging Center')).toBe('THPPIC');
+    expect(asCardWrites('HEB')).toBe('THHEB');
   });
 
   test('categoriesFor lists only exam types that have exams, in menu order', () => {

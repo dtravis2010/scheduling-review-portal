@@ -12,19 +12,20 @@ import { sameNameWords, spellOut } from './search.js';
 
 // Facility names, taken only from the place names botExport.js already uses to
 // read the cards' entity column (its ENTITY_ALIASES map, which is not exported).
-// Keep in step with that map. A code with no name there (THB) shows as the code.
+// Keep in step with that map. A code with no name there shows as the code.
 export const FACILITY_NAMES = {
   THA: 'Allen',
   THAL: 'Alliance',
   THAMH: 'Arlington Memorial',
   THAZ: 'Azle',
+  THB: 'Burleson',
   THC: 'Cleburne',
   THD: 'Presby Dallas',
   THDN: 'Denton',
   THF: 'Frisco',
   THFM: 'Flower Mound',
   THFW: 'Fort Worth',
-  THHEB: 'Bedford',
+  THHEB: 'HEB',
   THK: 'Kaufman',
   THP: 'Presby Plano',
   THPS: 'Prosper',
@@ -32,7 +33,7 @@ export const FACILITY_NAMES = {
   THS: 'Stephenville',
   THSW: 'Southwest',
   THWP: 'Willow Park',
-  THPPIC: 'Plano PIC',
+  THPPIC: 'Plano Pediatric Imaging Center',
 };
 
 // "Arlington Memorial (THAMH)", or the code alone when no name is known.

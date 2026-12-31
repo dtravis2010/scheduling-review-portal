@@ -292,7 +292,7 @@ describe('rows in plain words', () => {
   test('facility exceptions as the export really writes them', () => {
     const alpha = display.find((r) => r.name === 'CT ALPHA');
     expect(alpha.exceptions.map((e) => [e.facility, e.answer, e.note])).toEqual([
-      ['THB', 'Not offered', 'Send to Allen'],
+      ['Burleson (THB)', 'Not offered', 'Send to Allen'],
       ['Presby Dallas (THD)', 'Out of scope', 'transfer to entity schedulers'],
       ['Frisco (THF)', 'Offered, with a note', 'Weekdays only'],
     ]);
