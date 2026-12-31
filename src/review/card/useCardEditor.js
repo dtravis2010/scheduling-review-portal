@@ -165,7 +165,9 @@ export const useCardEditor = (props) => {
       setError('');
       slowTimer = setTimeout(() => setPhase('slow'), 8000);
       try {
-        const newHTML = buildCard(page, markFacilitiesNotSet(snapshot, assumed), links);
+        // Built without dropped words, so they aren't kept in an out-of-scope
+        // card's hidden copy of its answers either.
+        const newHTML = buildCard(page, markFacilitiesNotSet(dropStaleWording(snapshot, stale), assumed), links);
         await onSaveProcedureContent(item.Procedure, FIELD[page], newHTML);
         baseHtml.current = newHTML;
         // Words that went with a changed answer are off the stored card now:
@@ -255,9 +257,11 @@ export const useCardEditor = (props) => {
 
   const saveAndClose = async () => {
     const saving = value;
+    const stale = staleWordingEntities(saving);
     if (!(await save())) return;
     // Anything typed while the save was on its way isn't saved yet: stay open.
-    if (sameEditorState(latest.current.value, saving)) close();
+    // Clearing the dropped words after the save is not such an edit.
+    if (sameEditorState(dropStaleWording(latest.current.value, stale), dropStaleWording(saving, stale))) close();
   };
 
   return {
