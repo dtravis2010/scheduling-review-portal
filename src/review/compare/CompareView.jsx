@@ -19,19 +19,22 @@ import './compare.css';
 const otherOf = (page) => (page === 'SCH' ? 'CR' : 'SCH');
 
 // One card's answer for a facility, with its note under it.
-const Answer = ({ answer, note }) => (
+const Answer = ({ answer, wording, note }) => (
   <>
     <span className="cmp-answer">{answerWords(answer)}</span>
+    {wording && <span className="cmp-wording">Card says: “{wording}”</span>}
     {note && <span className="cmp-note">Note: {note}</span>}
   </>
 );
 
 // One facility the cards disagree about, with a button for each answer.
-const Row = ({ m, onSettle, disabled }) => (
+const Row = ({ m, onSettle, disabled }) => {
+  const worded = !!(m.schWording || m.crWording);
+  return (
   <tr>
     <th scope="row">{facilityLabel(m.entity)}</th>
-    <td data-label="Scheduling card"><Answer answer={m.sch} note={m.schNote} /></td>
-    <td data-label="Clinical review card"><Answer answer={m.cr} note={m.crNote} /></td>
+    <td data-label="Scheduling card"><Answer answer={m.sch} wording={m.schWording} note={m.schNote} /></td>
+    <td data-label="Clinical review card"><Answer answer={m.cr} wording={m.crWording} note={m.crNote} /></td>
     <td data-label="Make both say">
       <div className="cmp-choices">
         {PAGES.map((page) => {
@@ -41,7 +44,7 @@ const Row = ({ m, onSettle, disabled }) => (
               key={page}
               type="button"
               className="ui-btn"
-              disabled={disabled || answer === '—'}
+              disabled={disabled || worded || answer === '—'}
               onClick={() => onSettle([{ entity: m.entity, answer }])}
               aria-label={`${facilityLabel(m.entity)}: make both cards say ${answerWords(answer)}`}
             >
@@ -50,9 +53,11 @@ const Row = ({ m, onSettle, disabled }) => (
           );
         })}
       </div>
+      {worded && <span className="cmp-wording">An answer here has extra words. Change this facility in the card’s editor so they aren’t lost.</span>}
     </td>
   </tr>
-);
+  );
+};
 
 // Why the cards can't be compared, in one or two sentences.
 const NotComparable = ({ sides }) => {

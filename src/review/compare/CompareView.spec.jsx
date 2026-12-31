@@ -256,6 +256,63 @@ describe('T3: another facility row would change', () => {
   });
 });
 
+describe('an answer with extra words ("NO - except weekends")', () => {
+  const worded = (html) => html.replace(/(THB[\s\S]*?<strong>)NO(<\/strong>)/, '$1NO - except weekends$2');
+  test.each([
+    // YES would drop the words from this card; NO would copy a bare NO from it.
+    ['on the clinical review card', () => groupOf(sch(), worded(cr({ THB: 'NO' }))), 'clinical review'],
+    ['on the scheduling card', () => groupOf(worded(sch({ THB: 'NO' })), cr()), 'scheduling'],
+  ])('%s: shown, never dropped, and sent to the editor', async (_label, make, kind) => {
+    const g = make();
+    expect(compareExam(g).mismatches[0]).toMatchObject({ entity: 'THB' });
+    setup({ group: g });
+    expect(screen.getByRole('table', { name: /Where they disagree/ })).toHaveTextContent('Card says: “NO - EXCEPT WEEKENDS”');
+    for (const b of screen.getAllByRole('button', { name: /THB\)?: make both cards say/ })) expect(b).toBeDisabled();
+    for (const answer of ['YES', 'NO']) {
+      const plan = planSettle({ group: g, choices: [{ entity: 'THB', answer }], entityLinks: {} });
+      expect(plan.writes).toEqual([]);
+      expect(plan.blocked[0].reason).toMatch(new RegExp(`${kind} card says “NO - EXCEPT WEEKENDS”.*editor`));
+    }
+  });
+
+  test('a facility table whose header row uses <td> is read the same way', async () => {
+    const tdHeader = (html) => html.replace(/<th\b/g, '<td').replace(/<\/th>/g, '</td>');
+    const g = groupOf(sch(), tdHeader(worded(cr({ THB: 'NO' }))));
+    expect(compareExam(g).mismatches[0]).toMatchObject({ entity: 'THB', crWording: 'NO - EXCEPT WEEKENDS' });
+    const plan = planSettle({ group: g, choices: [{ entity: 'THB', answer: 'NO' }], entityLinks: {} });
+    expect(plan.writes).toEqual([]);
+    expect(plan.blocked[0].reason).toMatch(/clinical review card says “NO - EXCEPT WEEKENDS”/);
+  });
+
+  test('a repeated facility row: the first one counts, as on the card reader', () => {
+    // CR has THB twice: "NO - except weekends" first, then a bare "NO".
+    const dupRow = (html) => html.replace(/(<tr\b[^>]*>(?:(?!<tr\b)[\s\S])*?THB[\s\S]*?<\/tr>)/, (row) => row + row.replace('NO - except weekends', 'NO'));
+    expect(dupRow(worded(cr({ THB: "NO" }))).match(/THB/g).length).toBeGreaterThan(worded(cr({ THB: "NO" })).match(/THB/g).length);
+    const g = groupOf(sch(), dupRow(worded(cr({ THB: 'NO' }))));
+    const plan = planSettle({ group: g, choices: [{ entity: 'THB', answer: 'NO' }], entityLinks: {} });
+    expect(plan.writes).toEqual([]);
+    expect(plan.blocked[0].reason).toMatch(/clinical review card says “NO - EXCEPT WEEKENDS”/);
+  });
+
+  test('checked on the cards as they are now, even when they no longer disagree', () => {
+    // A colleague changed the scheduling answer to "YES - weekdays only" while the
+    // question for NO was open; the cards now agree on YES.
+    const yesWorded = (html) => html.replace(/(THB[\s\S]*?<strong>)YES(<\/strong>)/, '$1YES - weekdays only$2');
+    const g = groupOf(yesWorded(sch()), cr());
+    expect(compareExam(g).mismatches).toEqual([]);
+    const plan = planSettle({ group: g, choices: [{ entity: 'THB', answer: 'NO' }], entityLinks: {} });
+    expect(plan.writes).toEqual([]);
+    expect(plan.blocked[0].reason).toMatch(/scheduling card says “YES - WEEKDAYS ONLY”/);
+  });
+
+  test('settling another facility on that card is blocked too, since rebuilding it would drop the words', () => {
+    const g = groupOf(sch({ THD: 'NO' }), worded(cr({ THB: 'NO' })));
+    const plan = planSettle({ group: g, choices: [{ entity: 'THD', answer: 'NO' }], entityLinks: {} });
+    expect(plan.writes).toEqual([]);
+    expect(plan.blocked[0].reason).toMatch(/other facility rows/);
+  });
+});
+
 describe('undo, one editor at a time, focus', () => {
   test('Undo puts the card back', async () => {
     const before = groupOf(sch({ THB: 'NO' }), cr());
