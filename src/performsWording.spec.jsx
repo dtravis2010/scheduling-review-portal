@@ -383,3 +383,10 @@ describe('crossed-out links', () => {
     expect(planSettle({ group: g, choices: [{ entity: 'THD', answer: 'NO' }], entityLinks: {} }).writes).toEqual([]);
   });
 });
+
+test('"~~" inside a link address is left alone', () => {
+  const html = worded(sch({ THB: 'NO' }), 'THB', 'NO', 'NO - <a href="https&#58;//example.org/~~weekends~~">hours</a>');
+  const rebuilt = buildCardHTML(parseCard(html), LINKS);
+  expect(rebuilt).toContain('<a href="https&#58;//example.org/~~weekends~~"');
+  expect(rebuilt).not.toMatch(/<s>weekends<\/s>/);
+});

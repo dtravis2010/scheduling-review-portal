@@ -63,7 +63,22 @@ const notesWithLinks = (text, linkRe = NOTE_LINK_RE, labelOf = (l) => l, ampersa
 // Answer links come from the decoded address, so '&' is escaped too: an
 // address holding "&lt;" stays "&lt;" instead of turning into "<".
 // ~~text~~ is written crossed out again.
-const answerWithLinks = (text) => notesWithLinks(text, LINK_RE, unescapeLabel, true).replace(/~~(.+?)~~/g, '<s>$1</s>');
+// Only "~~" in the words and link labels counts, never inside an address.
+const STRUCK = '\u0001';
+const markStruck = (text) => {
+  const out = [];
+  let last = 0;
+  for (const m of text.matchAll(new RegExp(LINK_RE.source, 'g'))) {
+    out.push(text.slice(last, m.index).replaceAll('~~', STRUCK));
+    out.push(`[${m[1].replaceAll('~~', STRUCK)}](${m[2]})`);
+    last = m.index + m[0].length;
+  }
+  out.push(text.slice(last).replaceAll('~~', STRUCK));
+  return out.join('');
+};
+const answerWithLinks = (text) => notesWithLinks(markStruck(text), LINK_RE, unescapeLabel, true)
+  .replace(new RegExp(`${STRUCK}([^${STRUCK}]+)${STRUCK}`, 'g'), '<s>$1</s>')
+  .replaceAll(STRUCK, '~~');
 
 // ─────────── Shared sections ───────────
 
