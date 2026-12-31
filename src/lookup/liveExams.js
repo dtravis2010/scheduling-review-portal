@@ -27,7 +27,7 @@ export const FACILITY_NAMES = {
   THHEB: 'Bedford',
   THK: 'Kaufman',
   THP: 'Presby Plano',
-  THPS: 'Presby Southlake',
+  THPS: 'Prosper',
   THRW: 'Rockwall',
   THS: 'Stephenville',
   THSW: 'Southwest',
