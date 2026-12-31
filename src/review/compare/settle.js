@@ -105,6 +105,24 @@ const spacedText = (cell) => {
   copy.innerHTML = copy.innerHTML.replace(/<br\b[^>]*>|<\/(?:p|div|li)>/gi, ' ');
   return copy.textContent;
 };
+// The formatting inside an answer cell, by kind, as a sorted list: what a
+// rebuild must keep. Crossed out (any way it is written) is one kind; links
+// are compared on their own, so a link's own underline doesn't count; the
+// builder's colored bold wrapper (span > strong) doesn't either.
+const answerFormat = (cell) => {
+  if (!cell) return '';
+  const kinds = [];
+  for (const el of cell.querySelectorAll('*')) {
+    const tag = el.tagName.toLowerCase();
+    const style = (el.getAttribute('style') || '').toLowerCase();
+    if (tag === 'a') { if (style.includes('line-through')) kinds.push('struck'); continue; }
+    if (['s', 'strike', 'del'].includes(tag) || style.includes('line-through')) kinds.push('struck');
+    else if (['br', 'li', 'p', 'div'].includes(tag)) kinds.push('break');
+    else if (tag === 'u' || style.includes('underline')) kinds.push('underline');
+    else if (['ins', 'em', 'i', 'b', 'mark', 'font', 'sup', 'sub'].includes(tag)) kinds.push(tag);
+  }
+  return kinds.sort().join(',');
+};
 const facilityRows = (html) => {
   inertDoc ||= document.implementation.createHTMLDocument('');
   const root = inertDoc.createElement('div');
@@ -131,7 +149,7 @@ const facilityRows = (html) => {
         // Line breaks and links inside the answer cell, which a rebuild must keep too.
         // Formatting too (strikethrough, italics…): the builder writes only
         // its own colored bold, so a rebuild would lose any other.
-        answerShape: cells[1] ? cells[1].querySelectorAll('br, li, p, div, s, strike, del, ins, u, em, i, b, mark, font, sup, sub, [style*="line-through"], [style*="text-decoration"]').length : 0,
+        answerShape: answerFormat(cells[1]),
         answerLinks: cells[1] ? linkTargets(cells[1].innerHTML).join('\n') : '',
         note,
         // Line breaks, bullets and paragraphs inside a note.

@@ -354,3 +354,32 @@ describe('crossed-out words in an answer', () => {
       .toBe(rowOf('SCH', struck('YES NO - weekends only'), 'THB').performs);
   });
 });
+
+describe('crossed-out links', () => {
+  test.each([
+    ['a link with a line-through style', 'NO - <a href="https&#58;//example.org/hours" style="text-decoration&#58;line-through">except weekends</a>'],
+    ['a link inside <s>', 'NO - <s><a href="https&#58;//example.org/hours">except weekends</a></s>'],
+  ])('%s stays a crossed-out link', (_l, inner) => {
+    const html = worded(sch({ THB: 'NO' }), 'THB', 'NO', inner);
+    expect(rowOf('SCH', html, 'THB')).toMatchObject({ performs: 'NO', performsText: 'NO - ~~[except weekends](https://example.org/hours)~~' });
+    expect(buildCardHTML(parseCard(html), LINKS)).toMatch(/THB[\s\S]*?<strong>NO - <s><a href="https&#58;\/\/example\.org\/hours"[^>]*>except weekends<\/a><\/s><\/strong>/);
+  });
+  test('Compare: settling another facility keeps a crossed-out link crossed out', () => {
+    const g = {
+      baseName: 'CT HEAD', Entity0Id: 24, ModalityId: 1,
+      schItem: { Procedure: 'CT HEAD_SCH', Scheduling_x0020_Instructions: sch({ THD: 'NO' }) },
+      crItem: { Procedure: 'CT HEAD_CR', Clinical_x0020_Review_x0020_Notes: worded(cr({ THB: 'NO' }), 'THB', 'NO', 'NO - <a href="https&#58;//example.org/hours" style="text-decoration&#58;line-through">except weekends</a>') },
+    };
+    const plan = planSettle({ group: g, choices: [{ entity: 'THD', answer: 'NO' }], entityLinks: {} });
+    expect(plan.blocked).toEqual([]);
+    expect(plan.writes[0].html).toMatch(/THB[\s\S]*?<s><a [^>]*>except weekends<\/a><\/s>/);
+  });
+  test('Compare: strikethrough turned into underline would block', () => {
+    const g = {
+      baseName: 'CT HEAD', Entity0Id: 24, ModalityId: 1,
+      schItem: { Procedure: 'CT HEAD_SCH', Scheduling_x0020_Instructions: sch({ THD: 'NO' }) },
+      crItem: { Procedure: 'CT HEAD_CR', Clinical_x0020_Review_x0020_Notes: worded(cr({ THB: 'NO' }), 'THB', 'NO', 'NO - <u>weekends</u>') },
+    };
+    expect(planSettle({ group: g, choices: [{ entity: 'THD', answer: 'NO' }], entityLinks: {} }).writes).toEqual([]);
+  });
+});
