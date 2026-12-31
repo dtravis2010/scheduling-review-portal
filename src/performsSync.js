@@ -6,6 +6,8 @@
 // were changed in this edit are copied, so differences nobody touched stay as
 // they are (Find an exam flags them) and notes stay with their own card.
 
+import { keptWording } from './performsText.js';
+
 const key = (entity) => String(entity || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 // Entities whose Performs changed between two versions of one card's matrix
@@ -21,9 +23,13 @@ export const changedPerforms = (before = [], after = []) => {
 };
 
 // The other card's matrix with those changes applied. Returns
-// { matrix, updated: [entity…] }; `updated` is empty when nothing differed.
+// { matrix, updated: [entity…], wordsDropped: [{ entity, words }] };
+// `updated` is empty when nothing differed. A changed facility whose answer
+// cell had extra words ("NO - except weekends") loses them, because they went
+// with the old answer: `wordsDropped` lists those so the save question can say so.
 export const applyPerforms = (matrix = [], changes = new Map()) => {
   const updated = [];
+  const wordsDropped = [];
   const seen = new Set();
   const next = matrix.map((r) => {
     const k = key(r.entity);
@@ -31,12 +37,15 @@ export const applyPerforms = (matrix = [], changes = new Map()) => {
     const c = changes.get(k);
     if (!c || c.performs === r.performs) return r;
     updated.push(r.entity);
-    return { ...r, performs: c.performs };
+    const words = keptWording(r);
+    if (words) wordsDropped.push({ entity: r.entity, words });
+    const { performsText: _dropped, ...rest } = r;
+    return { ...rest, performs: c.performs };
   });
   for (const [k, c] of changes) {
     if (seen.has(k)) continue;
     next.push({ entity: c.entity, performs: c.performs, notes: '' });
     updated.push(c.entity);
   }
-  return { matrix: next, updated };
+  return { matrix: next, updated, wordsDropped };
 };

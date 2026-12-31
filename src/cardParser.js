@@ -4,6 +4,7 @@
 // on missing sections so legacy or partial HTML still produces a usable structure.
 
 import { OOS_PRESERVED_MARKER } from './cardBuilder';
+import { classifyPerforms, extraWording } from './performsText.js';
 
 export const DEFAULT_ENTITIES = [
   'THA', 'THAL', 'THAMH', 'THAZ', 'THB', 'THC', 'THD', 'THDN', 'THF', 'THFM',
@@ -99,20 +100,6 @@ const parseTipSheets = (table) => {
   return rows;
 };
 
-// Three-state status classifier — handles colored bold text (YES/NO/OOS) and legacy badges.
-const classifyPerforms = (rawText) => {
-  const t = (rawText || '').toUpperCase().trim();
-  if (!t) return 'YES';
-  if (t.startsWith('OOS') || t.startsWith('OUT OF SCOPE')) return 'OOS';
-  if (t === 'NO' || t.startsWith('NO ')) return 'NO';
-  if (t.startsWith('YES')) return 'YES';
-  // Fallback by membership
-  if (t.includes('YES')) return 'YES';
-  if (t.includes('NO')) return 'NO';
-  if (t.includes('OOS')) return 'OOS';
-  return 'YES';
-};
-
 // Pull notes out of a <td>, converting any <a href="…">label</a> into
 // markdown-style `[label](url)` so the URL round-trips through parse → build.
 // Decodes the SharePoint colon-encoding (&#58;) back to literal ':' so the
@@ -138,10 +125,14 @@ const parseEntityMatrix = (table) => {
       const entity = stripTags(innerHTMLOf(tds[0])).toUpperCase().replace(/[^A-Z0-9]/g, '');
       if (!entity || seen.has(entity)) continue;
       seen.add(entity);
-      const performs = classifyPerforms(stripTags(innerHTMLOf(tds[1])));
+      const said = stripTags(innerHTMLOf(tds[1]));
+      const performs = classifyPerforms(said);
       let notes = notesCellToMarkdown(tds[2]);
       if (notes === '—' || notes === '-' || notes === '–') notes = '';
-      rows.push({ entity, performs, notes });
+      // Words beyond the bare answer ("NO - except weekends") are kept so
+      // building the card again writes them back (see performsText.js).
+      const performsText = extraWording(said);
+      rows.push(performsText ? { entity, performs, notes, performsText } : { entity, performs, notes });
     }
   }
   if (rows.length === 0) {

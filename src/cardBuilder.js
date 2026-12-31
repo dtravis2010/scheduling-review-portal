@@ -9,6 +9,8 @@
 // IMPORTANT: SharePoint requires colons in inline styles to be encoded as &#58;
 // (otherwise it strips them). This builder handles that automatically.
 
+import { keptWording } from './performsText.js';
+
 const C = '&#58;';
 
 const esc = (s) => {
@@ -174,7 +176,8 @@ const entityMatrixSection = (rows, kind = 'SCH', entityLinks = null) => {
     const stripe = styleAttr(`background:${idx % 2 === 0 ? '#ffffff' : '#f8f9fa'}`);
     const status = (r.performs || 'YES').toUpperCase();
     const colorStyle = styleAttr(`color:${colorFor(status)}`);
-    const statusCell = `<span style="${colorStyle}"><strong>${esc(status)}</strong></span>`;
+    // The card's own words ("NO - except weekends") while they still say this answer.
+    const statusCell = `<span style="${colorStyle}"><strong>${esc(keptWording(r) || status)}</strong></span>`;
     const notesText = r.notes && r.notes.trim() ? notesWithLinks(r.notes) : '<br />';
     return `<tr style="${stripe}"><td style="${tdEntity}">${entityCellInner(r.entity)}</td><td style="${tdStatus}">${statusCell}</td><td style="${tdNotes}">${notesText}</td></tr>`;
   }).join('');

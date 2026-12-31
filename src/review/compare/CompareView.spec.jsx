@@ -241,7 +241,6 @@ describe('T3: another facility row would change', () => {
     ['a line break in another note', (h) => h.replace('Line one', 'Line one<br>Line two')],
     ['a bullet list in another note', (h) => h.replace('Line one', '<ul><li>Line one</li><li>Line two</li></ul>')],
     ['an email link in another note', (h) => h.replace('Line one', 'Line one <a href="mailto:desk@example.org">desk</a>')],
-    ['extra words in another answer', (h) => h.replace(/(THD[\s\S]*?<strong>)YES(<\/strong>)/, '$1YES - weekdays only$2')],
   ])('%s blocks, and nothing is written', async (_label, edit) => {
     const html = crWith(edit);
     expect(html).not.toBe(cr({ THAnote: 'Line one' }));
@@ -305,11 +304,14 @@ describe('an answer with extra words ("NO - except weekends")', () => {
     expect(plan.blocked[0].reason).toMatch(/scheduling card says “YES - WEEKDAYS ONLY”/);
   });
 
-  test('settling another facility on that card is blocked too, since rebuilding it would drop the words', () => {
+  test('settling another facility on that card keeps the words', () => {
     const g = groupOf(sch({ THD: 'NO' }), worded(cr({ THB: 'NO' })));
     const plan = planSettle({ group: g, choices: [{ entity: 'THD', answer: 'NO' }], entityLinks: {} });
-    expect(plan.writes).toEqual([]);
-    expect(plan.blocked[0].reason).toMatch(/other facility rows/);
+    expect(plan.blocked).toEqual([]);
+    expect(plan.writes).toHaveLength(1);
+    expect(plan.writes[0]).toMatchObject({ page: 'CR', entities: ['THD'] });
+    expect(plan.writes[0].html).toContain('<strong>NO - except weekends</strong>');
+    expect(plan.writes[0].html).toMatch(/THD[\s\S]*?<strong>NO<\/strong>/);
   });
 });
 

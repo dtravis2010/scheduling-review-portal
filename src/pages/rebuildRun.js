@@ -31,7 +31,7 @@ const readCards = async () => {
 const breathe = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 // { result: 'empty' | 'olderForm' | 'outOfScope' | 'noFacilities' | 'same' } or { result: 'changed', fieldName, html, newHTML }
-const rebuildOne = ({ id, data }, entityLinks) => {
+export const rebuildOne = ({ id, data }, entityLinks) => {
   const isSCH = id.endsWith('_SCH');
   const fieldName = isSCH ? 'Scheduling_x0020_Instructions' : 'Clinical_x0020_Review_x0020_Notes';
   const html = data[fieldName] || '';
