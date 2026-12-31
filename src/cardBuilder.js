@@ -62,7 +62,8 @@ const notesWithLinks = (text, linkRe = NOTE_LINK_RE, labelOf = (l) => l, ampersa
 
 // Answer links come from the decoded address, so '&' is escaped too: an
 // address holding "&lt;" stays "&lt;" instead of turning into "<".
-const answerWithLinks = (text) => notesWithLinks(text, LINK_RE, unescapeLabel, true);
+// ~~text~~ is written crossed out again.
+const answerWithLinks = (text) => notesWithLinks(text, LINK_RE, unescapeLabel, true).replace(/~~(.+?)~~/g, '<s>$1</s>');
 
 // ─────────── Shared sections ───────────
 

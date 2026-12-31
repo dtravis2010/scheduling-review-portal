@@ -13,7 +13,9 @@
 // Brackets and backslashes in a label are escaped with a backslash.
 export const LINK_RE = /\[((?:\\.|[^\]\\])+)\]\((https?:\/\/[^\s)]+)\)/g;
 export const unescapeLabel = (label) => label.replace(/\\([\\[\]])/g, '$1');
-export const visibleText = (text) => String(text || '').replace(LINK_RE, (_m, label) => unescapeLabel(label));
+// Crossed-out text is kept as ~~text~~ (see cardParser.js answerCellText).
+export const STRUCK_RE = /~~(.+?)~~/g;
+export const visibleText = (text) => String(text || '').replace(LINK_RE, (_m, label) => unescapeLabel(label)).replace(STRUCK_RE, '$1');
 
 export const classifyPerforms = (rawText) => {
   const t = visibleText(rawText).toUpperCase().trim();

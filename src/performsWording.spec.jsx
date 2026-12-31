@@ -261,15 +261,15 @@ describe('fourth review: link addresses', () => {
 });
 
 describe('fifth review: formatting inside another answer', () => {
-  test('Compare: settling another facility is blocked when a rebuild would lose strikethrough in an answer', () => {
+  test('Compare: settling another facility keeps strikethrough in an answer', () => {
     const g = {
       baseName: 'CT HEAD', Entity0Id: 24, ModalityId: 1,
       schItem: { Procedure: 'CT HEAD_SCH', Scheduling_x0020_Instructions: sch({ THD: 'NO' }) },
       crItem: { Procedure: 'CT HEAD_CR', Clinical_x0020_Review_x0020_Notes: worded(cr({ THB: 'NO' }), 'THB', 'NO', '<s>YES</s> NO') },
     };
     const plan = planSettle({ group: g, choices: [{ entity: 'THD', answer: 'NO' }], entityLinks: {} });
-    expect(plan.writes).toEqual([]);
-    expect(plan.blocked[0].reason).toMatch(/other facility rows/);
+    expect(plan.blocked).toEqual([]);
+    expect(plan.writes[0].html).toMatch(/THB[\s\S]*?<strong><s>YES<\/s> NO<\/strong>/);
   });
 });
 
@@ -311,13 +311,46 @@ test('an answer link address keeps its & entities through any number of rebuilds
   expect(twice).toBe(once);
 });
 
-test('Compare: a crossed-out answer written with a style is protected too', () => {
+test('Compare: a crossed-out answer written with a style keeps it crossed out', () => {
   const g = {
     baseName: 'CT HEAD', Entity0Id: 24, ModalityId: 1,
     schItem: { Procedure: 'CT HEAD_SCH', Scheduling_x0020_Instructions: sch({ THD: 'NO' }) },
     crItem: { Procedure: 'CT HEAD_CR', Clinical_x0020_Review_x0020_Notes: worded(cr({ THB: 'NO' }), 'THB', 'NO', '<span style="text-decoration&#58;line-through">YES</span> NO') },
   };
   const plan = planSettle({ group: g, choices: [{ entity: 'THD', answer: 'NO' }], entityLinks: {} });
+  expect(plan.blocked).toEqual([]);
+  expect(plan.writes[0].html).toMatch(/THB[\s\S]*?<strong><s>YES<\/s> NO<\/strong>/);
+});
+
+test('Compare: other formatting inside another answer (italics) still blocks', () => {
+  const g = {
+    baseName: 'CT HEAD', Entity0Id: 24, ModalityId: 1,
+    schItem: { Procedure: 'CT HEAD_SCH', Scheduling_x0020_Instructions: sch({ THD: 'NO' }) },
+    crItem: { Procedure: 'CT HEAD_CR', Clinical_x0020_Review_x0020_Notes: worded(cr({ THB: 'NO' }), 'THB', 'NO', 'NO - <em>weekends</em>') },
+  };
+  const plan = planSettle({ group: g, choices: [{ entity: 'THD', answer: 'NO' }], entityLinks: {} });
   expect(plan.writes).toEqual([]);
   expect(plan.blocked[0].reason).toMatch(/other facility rows/);
+});
+
+describe('crossed-out words in an answer', () => {
+  const struck = (inner) => worded(sch({ THB: 'NO' }), 'THB', 'NO', inner);
+  test.each([
+    ['<s>', '<s>YES</s> NO - weekends only'],
+    ['a line-through style', '<span style="text-decoration&#58;line-through">YES</span> NO - weekends only'],
+  ])('%s stays crossed out through a save or rebuild', (_l, inner) => {
+    const html = struck(inner);
+    const row = rowOf('SCH', html, 'THB');
+    expect(row.performsText).toBe('~~YES~~ NO - weekends only');
+    const rebuilt = buildCardHTML(parseCard(html), LINKS);
+    expect(rebuilt).toMatch(/THB[\s\S]*?<strong><s>YES<\/s> NO - weekends only<\/strong>/);
+    // Building again changes nothing more.
+    expect(buildCardHTML(parseCard(rebuilt), LINKS)).toBe(rebuilt);
+    // Rebuild every card keeps it.
+    expect(rebuildOne({ id: 'CT HEAD_SCH', data: { Scheduling_x0020_Instructions: rebuilt } }, LINKS)).toEqual({ result: 'same' });
+  });
+  test('the answer it reads is the same as before (Find an exam and Export for bot unchanged)', () => {
+    expect(rowOf('SCH', struck('<s>YES</s> NO - weekends only'), 'THB').performs)
+      .toBe(rowOf('SCH', struck('YES NO - weekends only'), 'THB').performs);
+  });
 });

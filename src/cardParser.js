@@ -118,6 +118,14 @@ const answerCellText = (td) => {
   if (!td) return '';
   const copy = td.cloneNode(true);
   copy.innerHTML = copy.innerHTML.replace(/<br\b[^>]*>|<\/(?:p|div|li)>/gi, ' ');
+  // Crossed-out text is kept as ~~text~~, so a rebuild still shows it crossed out.
+  for (const el of copy.querySelectorAll('s, strike, del, [style*="line-through"]')) el.setAttribute('data-struck', '1');
+  for (const el of [...copy.querySelectorAll('[data-struck]')]) {
+    if (el.parentElement?.closest('[data-struck]')) continue;
+    const text = (el.textContent || '').replace(/\s+/g, ' ');
+    const [, lead, inner, trail] = text.match(/^(\s*)(.*?)(\s*)$/);
+    el.replaceWith(copy.ownerDocument.createTextNode(inner ? `${lead}~~${inner}~~${trail}` : text));
+  }
   // Each web link becomes [label](address), whatever formatting is inside it.
   for (const a of [...copy.querySelectorAll('a')]) {
     // Scheme in lower case and ( ) and spaces percent-encoded (same address),
