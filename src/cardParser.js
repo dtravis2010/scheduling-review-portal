@@ -117,7 +117,7 @@ const notesCellToMarkdown = (td) => {
 const answerCellText = (td) => {
   if (!td) return '';
   const copy = td.cloneNode(true);
-  copy.innerHTML = copy.innerHTML.replace(/<br\s*\/?>|<\/(?:p|div|li)>/gi, ' ');
+  copy.innerHTML = copy.innerHTML.replace(/<br\b[^>]*>|<\/(?:p|div|li)>/gi, ' ');
   // Each web link becomes [label](address), whatever formatting is inside it.
   for (const a of [...copy.querySelectorAll('a')]) {
     // Scheme in lower case and ( ) and spaces percent-encoded (same address),

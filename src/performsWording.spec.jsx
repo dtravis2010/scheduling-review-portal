@@ -272,3 +272,10 @@ describe('fifth review: formatting inside another answer', () => {
     expect(plan.blocked[0].reason).toMatch(/other facility rows/);
   });
 });
+
+describe('sixth review: a line break with attributes', () => {
+  test('<br class="x"> reads as a space too', () => {
+    const html = worded(sch({ THB: 'NO' }), 'THB', 'NO', 'NO - except<br class="x" style="clear&#58;both">weekends');
+    expect(rowOf('SCH', html, 'THB').performsText).toBe('NO - except weekends');
+  });
+});

@@ -102,7 +102,7 @@ const norm = (t) => String(t || '').replace(/\u00A0/g, ' ').replace(/\s+/g, ' ')
 const spacedText = (cell) => {
   if (!cell) return '';
   const copy = cell.cloneNode(true);
-  copy.innerHTML = copy.innerHTML.replace(/<br\s*\/?>|<\/(?:p|div|li)>/gi, ' ');
+  copy.innerHTML = copy.innerHTML.replace(/<br\b[^>]*>|<\/(?:p|div|li)>/gi, ' ');
   return copy.textContent;
 };
 const facilityRows = (html) => {
