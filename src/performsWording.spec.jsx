@@ -279,3 +279,24 @@ describe('sixth review: a line break with attributes', () => {
     expect(rowOf('SCH', html, 'THB').performsText).toBe('NO - except weekends');
   });
 });
+
+describe('seventh review: link label edges and brackets', () => {
+  const cell = (inner) => sch({ THB: 'NO' }).replace(/(THB[\s\S]*?<strong>)NO(<\/strong>)/, `$1${inner}$2`);
+  test('a space at the end of a link label stays a space', () => {
+    const html = cell('<a href="https&#58;//example.org/hours">NO </a>except YES on weekends');
+    const row = rowOf('SCH', html, 'THB');
+    expect(row.performs).toBe('NO');
+    expect(row.performsText).toBe('[NO](https://example.org/hours) except YES on weekends');
+    expect(buildCardHTML(parseCard(html), LINKS)).toMatch(/THB[\s\S]*?<strong><a [^>]*>NO<\/a> except YES on weekends<\/strong>/);
+  });
+  test('brackets in a link label are kept', () => {
+    const html = cell('NO - <a href="https&#58;//example.org/hours">see [weekend] hours</a>');
+    expect(rowOf('SCH', html, 'THB').performs).toBe('NO');
+    expect(buildCardHTML(parseCard(html), LINKS)).toMatch(/<a href="https&#58;\/\/example\.org\/hours"[^>]*>see \[weekend\] hours<\/a>/);
+  });
+});
+
+test('a note link whose label has a backslash still builds as a link', () => {
+  const html = buildCardHTML({ ...parseCard(sch()), entityMatrix: matrix({ THAnote: '[C:\\share\\hours](https://example.org/h)' }) }, LINKS);
+  expect(html).toMatch(/<a href="https&#58;\/\/example\.org\/h"[^>]*>C:\\share\\hours<\/a>/);
+});

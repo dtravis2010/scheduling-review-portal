@@ -9,7 +9,7 @@
 // IMPORTANT: SharePoint requires colons in inline styles to be encoded as &#58;
 // (otherwise it strips them). This builder handles that automatically.
 
-import { keptWording } from './performsText.js';
+import { keptWording, LINK_RE, unescapeLabel } from './performsText.js';
 
 const C = '&#58;';
 
@@ -40,13 +40,13 @@ const safeHref = (raw) => {
 const notesWithLinks = (text) => {
   if (!text) return '';
   const linkStyle = styleAttr('color:#0077c8;text-decoration:underline');
-  const re = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
+  const re = new RegExp(LINK_RE.source, 'g');
   const parts = [];
   let last = 0;
   let m;
   while ((m = re.exec(text)) !== null) {
     if (m.index > last) parts.push(esc(text.slice(last, m.index)));
-    const label = m[1];
+    const label = unescapeLabel(m[1]);
     // Quotes and angle brackets escaped so the address can't end the attribute;
     // '&' is left as is, so stored links build exactly as before.
     const url = m[2].replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/:/g, C); // SharePoint-safe colon encoding in href

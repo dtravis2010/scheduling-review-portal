@@ -125,8 +125,14 @@ const answerCellText = (td) => {
     const href = (a.getAttribute('href') || '').trim()
       .replace(/^https?:/i, (m) => m.toLowerCase())
       .replace(/\(/g, '%28').replace(/\)/g, '%29').replace(/ /g, '%20');
-    const label = (a.textContent || '').replace(/[[\]]/g, '').replace(/\s+/g, ' ').trim();
-    if (label && /^https?:\/\/[^\s)]+$/i.test(href)) a.replaceWith(copy.ownerDocument.createTextNode(`[${label}](${href})`));
+    const text = (a.textContent || '').replace(/\s+/g, ' ');
+    // Spaces at the label's edges stay outside the link ("NO " + "except"),
+    // and brackets in it are escaped (\[ \]) so [label](address) holds them.
+    const [, lead, label, trail] = text.match(/^(\s*)(.*?)(\s*)$/);
+    if (label && /^https?:\/\/[^\s)]+$/i.test(href)) {
+      const md = label.replace(/[\\[\]]/g, (c) => `\\${c}`);
+      a.replaceWith(copy.ownerDocument.createTextNode(`${lead}[${md}](${href})${trail}`));
+    }
   }
   return (copy.textContent || '').replace(/\s+/g, ' ').trim();
 };

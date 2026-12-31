@@ -10,7 +10,10 @@
 
 // Three-state status classifier: handles colored bold text (YES/NO/OOS) and legacy badges.
 // A kept link ("[except weekends](https://…)") counts by its label only.
-export const visibleText = (text) => String(text || '').replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '$1');
+// Brackets and backslashes in a label are escaped with a backslash.
+export const LINK_RE = /\[((?:\\.|[^\]\\])+)\]\((https?:\/\/[^\s)]+)\)/g;
+export const unescapeLabel = (label) => label.replace(/\\([\\[\]])/g, '$1');
+export const visibleText = (text) => String(text || '').replace(LINK_RE, (_m, label) => unescapeLabel(label));
 
 export const classifyPerforms = (rawText) => {
   const t = visibleText(rawText).toUpperCase().trim();
