@@ -35,7 +35,7 @@ const rowOf = (page, html, code) => readCard(page, html).entityMatrix.find((r) =
 describe('reading and building a card', () => {
   test('the reader keeps the words next to the answer; a bare answer gets none', () => {
     const html = worded(sch({ THB: 'NO' }));
-    expect(rowOf('SCH', html, 'THB')).toEqual({ entity: 'THB', performs: 'NO', notes: '', performsText: 'NO - except weekends' });
+    expect(rowOf('SCH', html, 'THB')).toEqual({ entity: 'THB', performs: 'NO', notes: '', performsText: 'NO - except weekends', wordsFor: 'NO' });
     expect(rowOf('SCH', html, 'THA')).toEqual({ entity: 'THA', performs: 'YES', notes: '' });
   });
 
@@ -397,4 +397,34 @@ test('partly crossed-out link label keeps the crossed-out part', () => {
   const rebuilt = buildCardHTML(parseCard(html), LINKS);
   expect(rebuilt).toMatch(/<a href="https&#58;\/\/example\.org\/hours"[^>]*><s>except weekends<\/s> only<\/a>/);
   expect(buildCardHTML(parseCard(rebuilt), LINKS)).toBe(rebuilt);
+});
+
+
+describe('independent review fixes', () => {
+  test('crossed out with an upper-case style stays crossed out', () => {
+    const html = worded(sch({ THB: 'NO' }), 'THB', 'NO', 'NO - <span style="TEXT-DECORATION&#58;LINE-THROUGH">except weekends</span>');
+    expect(rowOf('SCH', html, 'THB').performsText).toBe('NO - ~~except weekends~~');
+    expect(buildCardHTML(parseCard(html), LINKS)).toMatch(/<strong>NO - <s>except weekends<\/s><\/strong>/);
+  });
+
+  test('the answer is read exactly as before the change, and its words are kept', () => {
+    // On main the cell's text ran together ("NoYes on weekends") and read as YES.
+    const html = worded(sch({ THB: 'NO' }), 'THB', 'NO', 'No<br>Yes on weekends');
+    const row = rowOf('SCH', html, 'THB');
+    expect(row.performs).toBe('YES');
+    expect(row.performsText).toBe('No Yes on weekends');
+    expect(cellOf(buildCardHTML(parseCard(html), LINKS), 'THB')).toBe('No Yes on weekends');
+  });
+
+  test('Export all (full) sends the stored card when a rebuild would drop a link in an answer', async () => {
+    const { compareRebuild, fullExportHtml } = await import('./publish/roundTrip');
+    const stored = worded(sch({ THB: 'NO' }), 'THB', 'NO', 'NO - <a href="mailto&#58;d@x.org">call desk</a>');
+    const p = { Procedure: 'CT HEAD_SCH', Scheduling_x0020_Instructions: stored };
+    const newLinks = { ...LINKS, THA: { sch: 'https://example.org/tha', cr: '' } };
+    expect(compareRebuild(p, newLinks).textChanged).toBe(true);
+    expect(fullExportHtml(p, newLinks).source).toBe('stored');
+    // A card whose only change is a facility link is still rebuilt.
+    const plain = { Procedure: 'CT HEAD_SCH', Scheduling_x0020_Instructions: sch({ THB: 'NO' }) };
+    expect(fullExportHtml(plain, newLinks).source).toBe('rebuilt');
+  });
 });

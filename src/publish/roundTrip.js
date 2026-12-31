@@ -29,6 +29,24 @@ export const rebuildCardHtml = (p, entityLinks = {}) => {
 export const linkTargets = (html) =>
   [...canonicalHtml(html).matchAll(/<a\b[^>]*\shref="([^"]*)"/gi)].map((m) => m[1]).sort();
 
+// Link targets other than the facility names' own links (the first cell of
+// each facility table row, which a rebuild refreshes from the Facilities page).
+let inertDoc = null;
+const otherLinks = (html) => {
+  inertDoc ||= document.implementation.createHTMLDocument('');
+  const root = inertDoc.createElement('div');
+  root.innerHTML = html || '';
+  const table = [...root.querySelectorAll('table')]
+    .find((t) => { const x = (t.textContent || '').toLowerCase(); return x.includes('entity') && x.includes('performs'); });
+  if (table) {
+    for (const tr of table.querySelectorAll('tr')) {
+      const first = tr.querySelector('td');
+      if (first) for (const a of first.querySelectorAll('a')) a.replaceWith(inertDoc.createTextNode(a.textContent || ''));
+    }
+  }
+  return linkTargets(root.innerHTML).join('\n');
+};
+
 /**
  * Compare the stored card with its rebuild.
  * @returns {{ rebuilt: string|null, textChanged: boolean, linksChanged: boolean, error?: string }}
@@ -43,7 +61,11 @@ export const compareRebuild = (p, entityLinks = {}) => {
   }
   return {
     rebuilt,
-    textChanged: canonicalText(stored) !== canonicalText(rebuilt),
+    // A link outside the facility names (in an answer or a note) that the
+    // rebuild would drop or change counts as changed content: only facility
+    // links may differ for a rebuild to be sent.
+    textChanged: canonicalText(stored) !== canonicalText(rebuilt)
+      || otherLinks(stored) !== otherLinks(rebuilt),
     linksChanged: linkTargets(stored).join('\n') !== linkTargets(rebuilt).join('\n'),
   };
 };

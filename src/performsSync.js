@@ -39,7 +39,7 @@ export const applyPerforms = (matrix = [], changes = new Map()) => {
     updated.push(r.entity);
     const words = keptWording(r);
     if (words) wordsDropped.push({ entity: r.entity, words });
-    const { performsText: _dropped, ...rest } = r;
+    const { performsText: _dropped, wordsFor: _for, ...rest } = r;
     return { ...rest, performs: c.performs };
   });
   for (const [k, c] of changes) {

@@ -132,7 +132,7 @@ const answerCellText = (td) => {
   copy.innerHTML = copy.innerHTML.replace(/<br\b[^>]*>|<\/(?:p|div|li)>/gi, ' ');
   // Crossed-out text is kept as ~~text~~, so a rebuild still shows it crossed
   // out. Marked first, written after the links below.
-  for (const el of copy.querySelectorAll('s, strike, del, [style*="line-through"]')) el.setAttribute('data-struck', '1');
+  for (const el of copy.querySelectorAll('s, strike, del, [style*="line-through" i]')) el.setAttribute('data-struck', '1');
   // Each web link becomes [label](address), whatever formatting is inside it.
   for (const a of [...copy.querySelectorAll('a')]) {
     // Scheme in lower case and ( ) and spaces percent-encoded (same address),
@@ -178,13 +178,15 @@ const parseEntityMatrix = (table) => {
       // The answer cell as written: a line break or block counts as a space
       // ("NO - except<br>weekends"), and a link is kept as [label](url), as in notes.
       const said = answerCellText(tds[1]);
-      const performs = classifyPerforms(said);
+      // The answer is read exactly as before (the cell's plain text), so Find
+      // an exam and Export for bot don't change; the words are only kept.
+      const performs = classifyPerforms(stripTags(innerHTMLOf(tds[1])));
       let notes = notesCellToMarkdown(tds[2]);
       if (notes === '—' || notes === '-' || notes === '–') notes = '';
       // Words beyond the bare answer ("NO - except weekends") are kept so
       // building the card again writes them back (see performsText.js).
       const performsText = extraWording(said);
-      rows.push(performsText ? { entity, performs, notes, performsText } : { entity, performs, notes });
+      rows.push(performsText ? { entity, performs, notes, performsText, wordsFor: performs } : { entity, performs, notes });
     }
   }
   if (rows.length === 0) {

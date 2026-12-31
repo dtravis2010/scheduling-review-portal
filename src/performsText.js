@@ -43,7 +43,9 @@ export const keptWording = (row) => {
   const words = extraWording(row?.performsText);
   if (!words) return '';
   const answer = String(row?.performs || 'YES').toUpperCase();
-  return classifyPerforms(words) === answer ? words : '';
+  // `wordsFor`: the answer the card gave with these words when it was read.
+  const said = row?.wordsFor ? String(row.wordsFor).toUpperCase() : classifyPerforms(words);
+  return said === answer ? words : '';
 };
 
 // The editor value without words that went with an answer since changed, for
@@ -58,7 +60,7 @@ export const dropStaleWording = (value, only = null) => {
     // off the stored card, even if the answer was changed back meanwhile.
     if (!r.performsText || (only ? !only.has(r.entity) : keptWording(r))) return r;
     changed = true;
-    const { performsText: _gone, ...rest } = r;
+    const { performsText: _gone, wordsFor: _for, ...rest } = r;
     return rest;
   });
   return changed ? { ...value, entityMatrix } : value;
