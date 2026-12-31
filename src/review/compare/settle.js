@@ -77,14 +77,16 @@ export const compareExam = (group) => {
 // answers (current facility links, alphabetical rows), which is expected.
 // Returns { text, links, format } for comparing two versions of a card.
 let inertDoc = null;
+// The facility table, found the way the card parser finds it (cardParser.js
+// findTableContaining): the first table that mentions Entity and Performs.
+const facilityTable = (root) => [...root.querySelectorAll('table')]
+  .find((t) => { const text = (t.textContent || '').toLowerCase(); return text.includes('entity') && text.includes('performs'); });
 const FORMAT_TAGS = 'img, b, strong, em, i, u, mark, font';
 const outsideFacilityTable = (html) => {
   inertDoc ||= document.implementation.createHTMLDocument('');
   const root = inertDoc.createElement('div');
   root.innerHTML = html || '';
-  root.querySelectorAll('table').forEach((t) => {
-    if ([...t.querySelectorAll('th')].some((th) => /performs/i.test(th.textContent || ''))) t.remove();
-  });
+  facilityTable(root)?.remove();
   const rest = root.innerHTML;
   return {
     text: canonicalText(rest),
@@ -102,9 +104,10 @@ const facilityRows = (html) => {
   const root = inertDoc.createElement('div');
   root.innerHTML = html || '';
   const out = { rows: 0, byEntity: new Map() };
-  root.querySelectorAll('table').forEach((t) => {
-    if (![...t.querySelectorAll('th')].some((th) => /performs/i.test(th.textContent || ''))) return;
-    t.querySelectorAll('tr').forEach((tr) => {
+  const table = facilityTable(root);
+  if (table) {
+    // The first row is the header, whether it uses <th> or <td> (as the parser reads it).
+    [...table.querySelectorAll('tr')].slice(1).forEach((tr) => {
       const cells = [...tr.querySelectorAll('td')];
       if (!cells.length) return;
       out.rows += 1;
@@ -120,7 +123,7 @@ const facilityRows = (html) => {
         links: note ? linkTargets(noteCell.innerHTML).join('\n') : '',
       });
     });
-  });
+  }
   return out;
 };
 
@@ -175,7 +178,7 @@ const sideEffects = (page, side, entityLinks, chosen = new Map()) => {
  * editor shows the whole change, so the person is sent there.
  */
 export const planSettle = ({ group, choices, entityLinks }) => {
-  const { sides, comparable, mismatches } = compareExam(group);
+  const { sides, comparable } = compareExam(group);
   const writes = [];
   const blocked = [];
   if (!comparable) {
@@ -183,12 +186,25 @@ export const planSettle = ({ group, choices, entityLinks }) => {
     return { writes, blocked };
   }
   // An answer with extra words can't be copied or replaced by a bare answer
-  // without losing them: that facility is changed in the editor.
+  // without losing them: that facility is changed in the editor. Checked on
+  // the cards as they are now for every chosen facility, whether or not the
+  // cards still disagree about it.
   const chosenKeys = new Set(choices.map((c) => key(c.entity)));
-  for (const m of mismatches) {
-    if (!chosenKeys.has(key(m.entity)) || !(m.schWording || m.crWording)) continue;
-    const said = [m.schWording && `the scheduling card says “${m.schWording}”`, m.crWording && `the clinical review card says “${m.crWording}”`].filter(Boolean).join(' and ');
-    blocked.push({ page: m.schWording ? 'SCH' : 'CR', reason: `For ${facilityLabel(m.entity)}, ${said}. Those words would be lost here, so change this facility in the card’s editor instead.` });
+  const worded = new Map();
+  for (const page of PAGES) {
+    const parsedRows = new Map((sides[page].parsed.entityMatrix || []).map((r) => [key(r.entity), r.performs]));
+    const cells = facilityRows(sides[page].html).byEntity;
+    for (const k of chosenKeys) {
+      const said = cells.get(k)?.answer || '';
+      if (said && parsedRows.has(k) && said !== parsedRows.get(k)) {
+        if (!worded.has(k)) worded.set(k, []);
+        worded.get(k).push(`the ${cardKind(page)} says “${said}”`);
+      }
+    }
+  }
+  for (const c of choices) {
+    const said = worded.get(key(c.entity));
+    if (said) blocked.push({ page: 'SCH', reason: `For ${facilityLabel(c.entity)}, ${said.join(' and ')}. Those words would be lost here, so change this facility in the card’s editor instead.` });
   }
   if (blocked.length) return { writes, blocked };
   const changes = new Map(choices.map((c) => [key(c.entity), { entity: c.entity, performs: c.answer }]));
