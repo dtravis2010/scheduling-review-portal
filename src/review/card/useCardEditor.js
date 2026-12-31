@@ -13,6 +13,7 @@ import {
 import { confirmDialog, toast } from '../../ui/feedback';
 import { LINKS_NOT_READY_MSG } from '../shared';
 import { buildCard, planSave, readSibling } from './savePlan';
+import { dropStaleWording, staleWordingEntities } from '../../performsText';
 
 const FIELD = { SCH: 'Scheduling_x0020_Instructions', CR: 'Clinical_x0020_Review_x0020_Notes' };
 
@@ -234,7 +235,15 @@ export const useCardEditor = (props) => {
         setError([...problems, ...notes].join('\n'));
         return false;
       }
-      setStart(structuredClone(snapshot));
+      // Words that went with a changed answer are off the stored card now:
+      // forget them, so changing the answer back later can't bring them back.
+      // Edits typed while the save was on its way are kept.
+      const stale = staleWordingEntities(snapshot);
+      if (stale.size) {
+        savedMatrix.current = dropStaleWording(snapshot).entityMatrix || [];
+        setValue((v) => dropStaleWording(v, stale));
+      }
+      setStart(structuredClone(dropStaleWording(snapshot)));
       landed = true;
       toast([`Saved ${cardLabel(examName, page)}.`, ...notes].join('\n'), { tone: 'ok', duration: notes.length ? 12000 : undefined });
       return true;

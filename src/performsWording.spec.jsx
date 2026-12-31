@@ -19,6 +19,8 @@ const { rebuildOne } = await import('./pages/rebuildRun');
 const { buildBotPayload } = await import('./botExport');
 const { FacilityTable } = await import('./editor/FacilityTable');
 const { describeEditorChanges } = await import('./editor/changes');
+const { planSettle } = await import('./review/compare/settle');
+const { dropStaleWording, staleWordingEntities } = await import('./performsText');
 
 const LINKS = { THA: { sch: '', cr: '' }, THB: { sch: '', cr: '' }, THD: { sch: '', cr: '' } };
 const matrix = (a = {}) => ['THA', 'THB', 'THD'].map((e) => ({ entity: e, performs: a[e] || 'YES', notes: a[`${e}note`] || '' }));
@@ -151,5 +153,57 @@ describe('the editor shows the words', () => {
     await userEvent.click(screen.getByRole('radio', { name: /THB.*: Offered$/ }));
     expect(screen.queryByText(/Those words stay when you save/)).toBeNull();
     expect(screen.getByText(/showed “NO - except weekends”\. Those words go with the old answer, so they come off when you save\./)).toBeInTheDocument();
+  });
+});
+
+describe('review fixes', () => {
+  const groupOf = (schHtml, crHtml) => ({
+    baseName: 'CT HEAD', Entity0Id: 24, ModalityId: 1,
+    schItem: { Procedure: 'CT HEAD_SCH', Scheduling_x0020_Instructions: schHtml },
+    crItem: { Procedure: 'CT HEAD_CR', Clinical_x0020_Review_x0020_Notes: crHtml },
+  });
+
+  test('a line break inside the answer reads as a space', () => {
+    const html = worded(sch({ THB: 'NO' }), 'THB', 'NO', 'NO - except<br>weekends');
+    expect(rowOf('SCH', html, 'THB').performsText).toBe('NO - except weekends');
+    expect(cellOf(buildCardHTML(parseCard(html), LINKS), 'THB')).toBe('NO - except weekends');
+  });
+
+  test('a link inside the answer is kept', () => {
+    const link = '<a href="https&#58;//example.org/hours">except weekends</a>';
+    const html = sch({ THB: 'NO' }).replace(/(THB[\s\S]*?<strong>)NO(<\/strong>)/, `$1NO - ${link}$2`);
+    const row = rowOf('SCH', html, 'THB');
+    expect(row).toMatchObject({ performs: 'NO', performsText: 'NO - [except weekends](https://example.org/hours)' });
+    const rebuilt = buildCardHTML(parseCard(html), LINKS);
+    expect(rebuilt).toMatch(/THB[\s\S]*?<strong>NO - <a href="https&#58;\/\/example\.org\/hours"[^>]*>except weekends<\/a><\/strong>/);
+  });
+
+  test('Compare: settling another facility is blocked when it would lose a line break in an answer', () => {
+    const g = groupOf(sch({ THD: 'NO' }), worded(cr({ THB: 'NO' }), 'THB', 'NO', 'NO - except<br>weekends'));
+    const plan = planSettle({ group: g, choices: [{ entity: 'THD', answer: 'NO' }], entityLinks: {} });
+    expect(plan.writes).toEqual([]);
+    expect(plan.blocked[0].reason).toMatch(/other facility rows/);
+  });
+
+  test('Compare: settling another facility keeps a link in an answer', () => {
+    const link = '<a href="https&#58;//example.org/hours" target="_blank" rel="noopener" style="color&#58;#0077c8;text-decoration&#58;underline">except weekends</a>';
+    const g = groupOf(sch({ THD: 'NO' }), cr({ THB: 'NO' }).replace(/(THB[\s\S]*?<strong>)NO(<\/strong>)/, `$1NO - ${link}$2`));
+    const plan = planSettle({ group: g, choices: [{ entity: 'THD', answer: 'NO' }], entityLinks: {} });
+    expect(plan.blocked).toEqual([]);
+    expect(plan.writes[0].html).toContain(`NO - ${link}`);
+  });
+});
+
+describe('after a save, dropped words stay dropped', () => {
+  test('words for a changed answer are forgotten; kept ones stay', () => {
+    const start = readCard('SCH', worded(worded(sch({ THB: 'NO', THD: 'NO' })), 'THD', 'NO', 'NO - mornings'));
+    const saved = { ...start, entityMatrix: start.entityMatrix.map((r) => (r.entity === 'THB' ? { ...r, performs: 'YES' } : r)) };
+    expect([...staleWordingEntities(saved)]).toEqual(['THB']);
+    const after = dropStaleWording(saved);
+    expect(after.entityMatrix.find((r) => r.entity === 'THB').performsText).toBeUndefined();
+    expect(after.entityMatrix.find((r) => r.entity === 'THD').performsText).toBe('NO - mornings');
+    // Changing THB back to NO now saves a bare NO.
+    const back = { ...after, entityMatrix: after.entityMatrix.map((r) => (r.entity === 'THB' ? { ...r, performs: 'NO' } : r)) };
+    expect(cellOf(buildCard('SCH', back, LINKS), 'THB')).toBe('NO');
   });
 });

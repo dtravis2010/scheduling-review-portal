@@ -37,3 +37,22 @@ export const keptWording = (row) => {
   const answer = String(row?.performs || 'YES').toUpperCase();
   return classifyPerforms(words) === answer ? words : '';
 };
+
+// The editor value without words that went with an answer since changed, for
+// after a save: they are off the stored card, so changing the answer back
+// later must not bring them back. `only`: limit to these entities.
+export const dropStaleWording = (value, only = null) => {
+  if (!value?.entityMatrix) return value;
+  let changed = false;
+  const entityMatrix = value.entityMatrix.map((r) => {
+    if (!r.performsText || keptWording(r) || (only && !only.has(r.entity))) return r;
+    changed = true;
+    const { performsText: _gone, ...rest } = r;
+    return rest;
+  });
+  return changed ? { ...value, entityMatrix } : value;
+};
+
+// Entities whose words are off the card in this value (see dropStaleWording).
+export const staleWordingEntities = (value) => new Set((value?.entityMatrix || [])
+  .filter((r) => r.performsText && !keptWording(r)).map((r) => r.entity));

@@ -177,7 +177,7 @@ const entityMatrixSection = (rows, kind = 'SCH', entityLinks = null) => {
     const status = (r.performs || 'YES').toUpperCase();
     const colorStyle = styleAttr(`color:${colorFor(status)}`);
     // The card's own words ("NO - except weekends") while they still say this answer.
-    const statusCell = `<span style="${colorStyle}"><strong>${esc(keptWording(r) || status)}</strong></span>`;
+    const statusCell = `<span style="${colorStyle}"><strong>${keptWording(r) ? notesWithLinks(keptWording(r)) : esc(status)}</strong></span>`;
     const notesText = r.notes && r.notes.trim() ? notesWithLinks(r.notes) : '<br />';
     return `<tr style="${stripe}"><td style="${tdEntity}">${entityCellInner(r.entity)}</td><td style="${tdStatus}">${statusCell}</td><td style="${tdNotes}">${notesText}</td></tr>`;
   }).join('');

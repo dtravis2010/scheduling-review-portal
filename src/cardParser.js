@@ -114,6 +114,13 @@ const notesCellToMarkdown = (td) => {
   return stripTags(html);
 };
 
+const answerCellText = (td) => {
+  if (!td) return '';
+  const copy = td.cloneNode(true);
+  copy.innerHTML = copy.innerHTML.replace(/<br\s*\/?>|<\/(?:p|div|li)>/gi, ' ');
+  return notesCellToMarkdown(copy).replace(/\s+/g, ' ').trim();
+};
+
 const parseEntityMatrix = (table) => {
   const rows = [];
   const seen = new Set();
@@ -125,7 +132,9 @@ const parseEntityMatrix = (table) => {
       const entity = stripTags(innerHTMLOf(tds[0])).toUpperCase().replace(/[^A-Z0-9]/g, '');
       if (!entity || seen.has(entity)) continue;
       seen.add(entity);
-      const said = stripTags(innerHTMLOf(tds[1]));
+      // The answer cell as written: a line break or block counts as a space
+      // ("NO - except<br>weekends"), and a link is kept as [label](url), as in notes.
+      const said = answerCellText(tds[1]);
       const performs = classifyPerforms(said);
       let notes = notesCellToMarkdown(tds[2]);
       if (notes === '—' || notes === '-' || notes === '–') notes = '';
