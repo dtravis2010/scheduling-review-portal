@@ -120,7 +120,11 @@ const answerCellText = (td) => {
   copy.innerHTML = copy.innerHTML.replace(/<br\s*\/?>|<\/(?:p|div|li)>/gi, ' ');
   // Each web link becomes [label](address), whatever formatting is inside it.
   for (const a of [...copy.querySelectorAll('a')]) {
-    const href = (a.getAttribute('href') || '').trim();
+    // Scheme in lower case and ( ) and spaces percent-encoded (same address),
+    // so the reader, the builder and [label](address) all recognise it.
+    const href = (a.getAttribute('href') || '').trim()
+      .replace(/^https?:/i, (m) => m.toLowerCase())
+      .replace(/\(/g, '%28').replace(/\)/g, '%29').replace(/ /g, '%20');
     const label = (a.textContent || '').replace(/[[\]]/g, '').replace(/\s+/g, ' ').trim();
     if (label && /^https?:\/\/[^\s)]+$/i.test(href)) a.replaceWith(copy.ownerDocument.createTextNode(`[${label}](${href})`));
   }

@@ -245,3 +245,17 @@ describe('closer look at answer links', () => {
     expect(buildCardHTML(parseCard(html), LINKS)).toMatch(/THB[\s\S]*?NO - <a href="https&#58;\/\/example\.org\/hours"[^>]*>except weekends<\/a>/);
   });
 });
+
+describe('fourth review: link addresses', () => {
+  const linked = (href) => sch({ THB: 'NO' }).replace(/(THB[\s\S]*?<strong>)NO(<\/strong>)/, `$1<a href="${href}">NO - except weekends</a>$2`);
+  test('an upper-case scheme reads and builds like a lower-case one', () => {
+    const html = linked('HTTPS&#58;//example.org/yes');
+    expect(rowOf('SCH', html, 'THB')).toMatchObject({ performs: 'NO', performsText: '[NO - except weekends](https://example.org/yes)' });
+    expect(buildCardHTML(parseCard(html), LINKS)).toMatch(/THB[\s\S]*?<strong><a href="https&#58;\/\/example\.org\/yes"[^>]*>NO - except weekends<\/a><\/strong>/);
+  });
+  test('an address with ( ) keeps its link', () => {
+    const html = linked('https&#58;//example.org/docs/hours_(weekends)');
+    expect(rowOf('SCH', html, 'THB')).toMatchObject({ performs: 'NO', performsText: '[NO - except weekends](https://example.org/docs/hours_%28weekends%29)' });
+    expect(buildCardHTML(parseCard(html), LINKS)).toContain('<a href="https&#58;//example.org/docs/hours_%28weekends%29"');
+  });
+});
