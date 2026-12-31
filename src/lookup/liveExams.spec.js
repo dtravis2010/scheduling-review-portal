@@ -230,6 +230,14 @@ describe('facility names and exam types', () => {
     }
   });
 
+  test('THWP is Willow Park, as a card writes it in its facility column (spaces dropped)', () => {
+    expect(FACILITY_NAMES.THWP).toBe('Willow Park');
+    for (const label of ['Willow Park', 'TH Willow Park']) {
+      expect(mapCode(label.toUpperCase().replace(/[^A-Z0-9]/g, '')), label).toBe('THWP');
+    }
+    expect(mapCode('WEST PLANO')).toBe(null);
+  });
+
   test('categoriesFor lists only exam types that have exams, in menu order', () => {
     expect(categoriesFor(exams)).toEqual(['CT', 'MRI', 'US General']);
     expect(categoriesFor([])).toEqual([]);
