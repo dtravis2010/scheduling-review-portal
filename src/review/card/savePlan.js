@@ -47,7 +47,7 @@ const filledInAnswers = ({ contentHTML, page, value, start, assumed, entityLinks
  * matching card has no facility table to change. Copying would have to store
  * "Offered" there for every other facility, which nobody said.
  * @returns {{
- *   syncPlan: null | { sibParsed, matrix, updated: string[] },
+ *   syncPlan: null | { sibParsed, matrix, updated: string[], wordsDropped: { entity, words }[] },
  *   notCopied: string[], oosSiblingParsed: object | null (marked when nobody set its answers), oosFirstTime: boolean,
  *   thisApproved: boolean, siblingApproved: boolean, question: object | null,
  * }}
@@ -64,9 +64,9 @@ export const planSave = ({
   let notCopied = [];
   if (answers.size && sibling) {
     const { parsed: sibParsed, noList } = readSibling(page, sibling);
-    const { matrix, updated } = applyPerforms(sibParsed.entityMatrix || [], answers);
+    const { matrix, updated, wordsDropped } = applyPerforms(sibParsed.entityMatrix || [], answers);
     if (noList) notCopied = [...answers.values()].map((a) => a.entity);
-    else if (updated.length) syncPlan = { sibParsed, matrix, updated };
+    else if (updated.length) syncPlan = { sibParsed, matrix, updated, wordsDropped };
   }
 
   // Out of scope is copied to the matching card (never auto-unchecked). One that
@@ -102,6 +102,7 @@ export const planSave = ({
     page,
     thisApproval: thisApproved ? publishState : null,
     siblingUpdated: syncPlan ? syncPlan.updated : [],
+    siblingWordsDropped: syncPlan ? syncPlan.wordsDropped : [],
     siblingApproval: siblingApproved ? siblingPublishState : null,
     oosOverwritesSibling: !!oosSiblingParsed,
     oosReasonReplaced,

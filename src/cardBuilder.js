@@ -9,6 +9,8 @@
 // IMPORTANT: SharePoint requires colons in inline styles to be encoded as &#58;
 // (otherwise it strips them). This builder handles that automatically.
 
+import { keptWording, LINK_RE, unescapeLabel } from './performsText.js';
+
 const C = '&#58;';
 
 const esc = (s) => {
@@ -35,23 +37,48 @@ const safeHref = (raw) => {
 // notes column so an entity row can include a tip-sheet hyperlink.
 // Colons in href URLs are encoded as &#58; to match the SharePoint-safe pattern
 // already used elsewhere in this builder.
-const notesWithLinks = (text) => {
+// Notes use [label](address) with a plain label (no ] inside). Answer words
+// use the escaped form from performsText.js (answerWithLinks below).
+const NOTE_LINK_RE = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
+const notesWithLinks = (text, linkRe = NOTE_LINK_RE, labelOf = (l) => l, ampersands = false) => {
   if (!text) return '';
   const linkStyle = styleAttr('color:#0077c8;text-decoration:underline');
-  const re = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
+  const re = new RegExp(linkRe.source, 'g');
   const parts = [];
   let last = 0;
   let m;
   while ((m = re.exec(text)) !== null) {
     if (m.index > last) parts.push(esc(text.slice(last, m.index)));
-    const label = m[1];
-    const url = m[2].replace(/:/g, C); // SharePoint-safe colon encoding in href
+    const label = labelOf(m[1]);
+    // Quotes and angle brackets escaped so the address can't end the attribute;
+    // '&' is left as is, so stored links build exactly as before.
+    const url = (ampersands ? m[2].replace(/&/g, '&amp;') : m[2]).replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/:/g, C); // SharePoint-safe colon encoding in href
     parts.push(`<a href="${url}" target="_blank" rel="noopener" style="${linkStyle}">${esc(label)}</a>`);
     last = m.index + m[0].length;
   }
   if (last < text.length) parts.push(esc(text.slice(last)));
   return parts.join('');
 };
+
+// Answer links come from the decoded address, so '&' is escaped too: an
+// address holding "&lt;" stays "&lt;" instead of turning into "<".
+// ~~text~~ is written crossed out again.
+// Only "~~" in the words and link labels counts, never inside an address.
+const STRUCK = '\u0001';
+const markStruck = (text) => {
+  const out = [];
+  let last = 0;
+  for (const m of text.matchAll(new RegExp(LINK_RE.source, 'g'))) {
+    out.push(text.slice(last, m.index).replaceAll('~~', STRUCK));
+    out.push(`[${m[1].replaceAll('~~', STRUCK)}](${m[2]})`);
+    last = m.index + m[0].length;
+  }
+  out.push(text.slice(last).replaceAll('~~', STRUCK));
+  return out.join('');
+};
+const answerWithLinks = (text) => notesWithLinks(markStruck(text), LINK_RE, unescapeLabel, true)
+  .replace(new RegExp(`${STRUCK}([^${STRUCK}]+)${STRUCK}`, 'g'), '<s>$1</s>')
+  .replaceAll(STRUCK, '~~');
 
 // ─────────── Shared sections ───────────
 
@@ -174,7 +201,8 @@ const entityMatrixSection = (rows, kind = 'SCH', entityLinks = null) => {
     const stripe = styleAttr(`background:${idx % 2 === 0 ? '#ffffff' : '#f8f9fa'}`);
     const status = (r.performs || 'YES').toUpperCase();
     const colorStyle = styleAttr(`color:${colorFor(status)}`);
-    const statusCell = `<span style="${colorStyle}"><strong>${esc(status)}</strong></span>`;
+    // The card's own words ("NO - except weekends") while they still say this answer.
+    const statusCell = `<span style="${colorStyle}"><strong>${keptWording(r) ? answerWithLinks(keptWording(r)) : esc(status)}</strong></span>`;
     const notesText = r.notes && r.notes.trim() ? notesWithLinks(r.notes) : '<br />';
     return `<tr style="${stripe}"><td style="${tdEntity}">${entityCellInner(r.entity)}</td><td style="${tdStatus}">${statusCell}</td><td style="${tdNotes}">${notesText}</td></tr>`;
   }).join('');

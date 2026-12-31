@@ -2,6 +2,7 @@
 // contract). Kept free of React, the DOM and the facility names list, so it
 // runs under Node's own test runner; `facilityName(code)` is passed in.
 import { answerWord } from './words.js';
+import { keptWording } from '../performsText.js';
 
 const text = (v) => (v === undefined || v === null ? '' : String(v));
 
@@ -85,6 +86,12 @@ const rowChanges = (noun, pluralNoun, fields, was = [], now = []) => {
   return out;
 };
 
+// "Not offered (card says “NO - except weekends”)", or just the answer word.
+const withWords = (row) => {
+  const words = keptWording(row);
+  return words ? `${answerWord(row.performs)} (card says “${words}”)` : answerWord(row.performs);
+};
+
 const facilityChanges = (was = [], now = [], facilityName) => {
   const before = new Map((was || []).map((r) => [r.entity, r]));
   const after = new Set((now || []).map((r) => r.entity));
@@ -93,14 +100,15 @@ const facilityChanges = (was = [], now = [], facilityName) => {
     const old = before.get(row.entity);
     const name = facilityName(row.entity);
     if (!old || answerWord(old.performs) !== answerWord(row.performs)) {
-      out.push({ label: name, before: old ? answerWord(old.performs) : '', after: answerWord(row.performs) });
+      // Extra words on the old answer ("NO - except weekends") come off with it.
+      out.push({ label: name, before: old ? withWords(old) : '', after: answerWord(row.performs) });
     }
     if (text(old?.notes) !== text(row.notes)) {
       out.push({ label: `${name} note`, before: text(old?.notes), after: text(row.notes) });
     }
   }
   for (const row of was || []) {
-    if (!after.has(row.entity)) out.push({ label: facilityName(row.entity), before: answerWord(row.performs), after: '' });
+    if (!after.has(row.entity)) out.push({ label: facilityName(row.entity), before: withWords(row), after: '' });
   }
   return out;
 };

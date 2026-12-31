@@ -9,6 +9,7 @@
 //  - a code that isn't listed can't be added (it would be dropped on save).
 import { useId, useMemo, useState } from 'react';
 import { facilityLabel } from '../lookup/liveExams';
+import { extraWording, keptWording } from '../performsText';
 import { AssumedFacilities, GrowingText } from './parts';
 import { ANSWERS, answerWord, countAnswers, plural } from './words';
 
@@ -38,6 +39,10 @@ const FacilityRow = ({ row, was, isNew, removable, unlisted, onAnswer, onNote, o
   const noteChanged = !!was && (was.notes || '') !== (row.notes || '');
   const said = isNew ? 'added to this card'
     : [answerChanged && `was ${answerWord(was.performs)}`, noteChanged && 'note edited'].filter(Boolean).join(', ');
+  // The card's own words for this answer ("NO - except weekends"): kept on
+  // save while the answer stays the same, left off once it changes.
+  const words = keptWording(row);
+  const droppedWords = !words ? extraWording(row.performsText) : '';
   return (
     <li className={`ed-facility ${said ? 'ed-facility--changed' : ''}`} data-facility={row.entity}>
       <div className="ed-facility-name"><FacilityName code={row.entity} /></div>
@@ -48,6 +53,12 @@ const FacilityRow = ({ row, was, isNew, removable, unlisted, onAnswer, onNote, o
           <button type="button" className="ui-btn ui-btn--danger" onClick={onRemove} aria-label={`Remove ${name} from this card`}>Remove</button>
         )}
       </div>
+      {words && <div className="ed-facility-was">The card shows this answer as &ldquo;{words}&rdquo;. Those words stay when you save.</div>}
+      {droppedWords && (
+        <div className="ed-caution ed-facility-was">
+          The card showed &ldquo;{droppedWords}&rdquo;. Those words go with the old answer, so they come off when you save. Add them to the note if they still apply.
+        </div>
+      )}
       {said && <div className="ed-facility-was"><span className="ui-chip ui-chip--info">Changed</span> {said}</div>}
       {unlisted && <div className="ed-caution ed-facility-was">{name} is not on the Facilities tab, so it is left off the card when you save.</div>}
     </li>

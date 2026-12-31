@@ -99,6 +99,30 @@ const outsideFacilityTable = (html) => {
 // should only copy: { entity key -> { cells, answer, note, shape, links } },
 // plus `rows`, the number of data rows (merged rows count too).
 const norm = (t) => String(t || '').replace(/\u00A0/g, ' ').replace(/\s+/g, ' ').trim();
+const spacedText = (cell) => {
+  if (!cell) return '';
+  const copy = cell.cloneNode(true);
+  copy.innerHTML = copy.innerHTML.replace(/<br\b[^>]*>|<\/(?:p|div|li)>/gi, ' ');
+  return copy.textContent;
+};
+// The formatting inside an answer cell, by kind, as a sorted list: what a
+// rebuild must keep. Crossed out (any way it is written) is one kind; links
+// are compared on their own, so a link's own underline doesn't count; the
+// builder's colored bold wrapper (span > strong) doesn't either.
+const answerFormat = (cell) => {
+  if (!cell) return '';
+  const kinds = [];
+  for (const el of cell.querySelectorAll('*')) {
+    const tag = el.tagName.toLowerCase();
+    const style = (el.getAttribute('style') || '').toLowerCase();
+    if (tag === 'a') { if (style.includes('line-through')) kinds.push('struck'); continue; }
+    if (['s', 'strike', 'del'].includes(tag) || style.includes('line-through')) kinds.push('struck');
+    else if (['br', 'li', 'p', 'div'].includes(tag)) kinds.push('break');
+    else if (tag === 'u' || style.includes('underline')) kinds.push('underline');
+    else if (['ins', 'em', 'i', 'b', 'mark', 'font', 'sup', 'sub'].includes(tag)) kinds.push(tag);
+  }
+  return kinds.sort().join(',');
+};
 const facilityRows = (html) => {
   inertDoc ||= document.implementation.createHTMLDocument('');
   const root = inertDoc.createElement('div');
@@ -120,7 +144,13 @@ const facilityRows = (html) => {
       if (cells.length < 3 || !k || out.byEntity.has(k)) return;
       out.byEntity.set(k, {
         cells: cells.length,
-        answer: norm(cells[1]?.textContent).toUpperCase(),
+        // A line break inside the answer reads as a space, as on the card reader.
+        answer: norm(spacedText(cells[1])).toUpperCase(),
+        // Line breaks and links inside the answer cell, which a rebuild must keep too.
+        // Formatting too (strikethrough, italics…): the builder writes only
+        // its own colored bold, so a rebuild would lose any other.
+        answerShape: answerFormat(cells[1]),
+        answerLinks: cells[1] ? linkTargets(cells[1].innerHTML).join('\n') : '',
         note,
         // Line breaks, bullets and paragraphs inside a note.
         shape: note ? noteCell.querySelectorAll('br, li, p, div').length : 0,
@@ -140,7 +170,7 @@ const rowChanges = (beforeHtml, afterHtml, chosen) => {
   for (const [k, r] of was.byEntity) {
     const n = now.byEntity.get(k);
     if (!n || n.cells !== r.cells || n.note !== r.note || n.shape !== r.shape || n.links !== r.links) return true;
-    if (!chosen.has(k) && n.answer !== r.answer) return true;
+    if (!chosen.has(k) && (n.answer !== r.answer || n.answerShape !== r.answerShape || n.answerLinks !== r.answerLinks)) return true;
   }
   return false;
 };

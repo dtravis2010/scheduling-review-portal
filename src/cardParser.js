@@ -4,6 +4,7 @@
 // on missing sections so legacy or partial HTML still produces a usable structure.
 
 import { OOS_PRESERVED_MARKER } from './cardBuilder';
+import { classifyPerforms, extraWording } from './performsText.js';
 
 export const DEFAULT_ENTITIES = [
   'THA', 'THAL', 'THAMH', 'THAZ', 'THB', 'THC', 'THD', 'THDN', 'THF', 'THFM',
@@ -99,20 +100,6 @@ const parseTipSheets = (table) => {
   return rows;
 };
 
-// Three-state status classifier — handles colored bold text (YES/NO/OOS) and legacy badges.
-const classifyPerforms = (rawText) => {
-  const t = (rawText || '').toUpperCase().trim();
-  if (!t) return 'YES';
-  if (t.startsWith('OOS') || t.startsWith('OUT OF SCOPE')) return 'OOS';
-  if (t === 'NO' || t.startsWith('NO ')) return 'NO';
-  if (t.startsWith('YES')) return 'YES';
-  // Fallback by membership
-  if (t.includes('YES')) return 'YES';
-  if (t.includes('NO')) return 'NO';
-  if (t.includes('OOS')) return 'OOS';
-  return 'YES';
-};
-
 // Pull notes out of a <td>, converting any <a href="…">label</a> into
 // markdown-style `[label](url)` so the URL round-trips through parse → build.
 // Decodes the SharePoint colon-encoding (&#58;) back to literal ':' so the
@@ -127,6 +114,56 @@ const notesCellToMarkdown = (td) => {
   return stripTags(html);
 };
 
+// An element's text with its crossed-out parts (marked data-struck) as ~~text~~.
+const withStruckParts = (el) => {
+  const copy = el.cloneNode(true);
+  for (const part of [...copy.querySelectorAll('[data-struck]')]) {
+    if (part.parentElement?.closest('[data-struck]')) continue;
+    const t = (part.textContent || '').replace(/\s+/g, ' ');
+    const [, lead, inner, trail] = t.match(/^(\s*)(.*?)(\s*)$/);
+    part.replaceWith(copy.ownerDocument.createTextNode(inner ? `${lead}~~${inner}~~${trail}` : t));
+  }
+  return copy.textContent || '';
+};
+
+const answerCellText = (td) => {
+  if (!td) return '';
+  const copy = td.cloneNode(true);
+  copy.innerHTML = copy.innerHTML.replace(/<br\b[^>]*>|<\/(?:p|div|li)>/gi, ' ');
+  // Crossed-out text is kept as ~~text~~, so a rebuild still shows it crossed
+  // out. Marked first, written after the links below.
+  for (const el of copy.querySelectorAll('s, strike, del, [style*="line-through" i]')) el.setAttribute('data-struck', '1');
+  // Each web link becomes [label](address), whatever formatting is inside it.
+  for (const a of [...copy.querySelectorAll('a')]) {
+    // Scheme in lower case and ( ) and spaces percent-encoded (same address),
+    // so the reader, the builder and [label](address) all recognise it.
+    const href = (a.getAttribute('href') || '').trim()
+      .replace(/^https?:/i, (m) => m.toLowerCase())
+      .replace(/\(/g, '%28').replace(/\)/g, '%29').replace(/ /g, '%20');
+    // Crossed-out parts of the label stay crossed out (unless the whole link,
+    // or something around it, is crossed out already).
+    const struckAround = a.hasAttribute('data-struck') || a.parentElement?.closest('[data-struck]');
+    const text = (struckAround ? a.textContent : withStruckParts(a) || '').replace(/\s+/g, ' ');
+    // Spaces at the label's edges stay outside the link ("NO " + "except"),
+    // and brackets in it are escaped (\[ \]) so [label](address) holds them.
+    const [, lead, label, trail] = text.match(/^(\s*)(.*?)(\s*)$/);
+    if (label && /^https?:\/\/[^\s)]+$/i.test(href)) {
+      const md = label.replace(/[\\[\]]/g, (c) => `\\${c}`);
+      // A link that is itself crossed out stays crossed out.
+      const link = a.hasAttribute('data-struck') && !a.parentElement?.closest('[data-struck]') ? `~~[${md}](${href})~~` : `[${md}](${href})`;
+      a.replaceWith(copy.ownerDocument.createTextNode(`${lead}${link}${trail}`));
+    }
+  }
+  // Then crossed-out text (links inside it already written as [label](address)).
+  for (const el of [...copy.querySelectorAll('[data-struck]')]) {
+    if (el.parentElement?.closest('[data-struck]')) continue;
+    const text = (el.textContent || '').replace(/\s+/g, ' ');
+    const [, lead, inner, trail] = text.match(/^(\s*)(.*?)(\s*)$/);
+    el.replaceWith(copy.ownerDocument.createTextNode(inner ? `${lead}~~${inner}~~${trail}` : text));
+  }
+  return (copy.textContent || '').replace(/\s+/g, ' ').trim();
+};
+
 const parseEntityMatrix = (table) => {
   const rows = [];
   const seen = new Set();
@@ -138,10 +175,18 @@ const parseEntityMatrix = (table) => {
       const entity = stripTags(innerHTMLOf(tds[0])).toUpperCase().replace(/[^A-Z0-9]/g, '');
       if (!entity || seen.has(entity)) continue;
       seen.add(entity);
+      // The answer cell as written: a line break or block counts as a space
+      // ("NO - except<br>weekends"), and a link is kept as [label](url), as in notes.
+      const said = answerCellText(tds[1]);
+      // The answer is read exactly as before (the cell's plain text), so Find
+      // an exam and Export for bot don't change; the words are only kept.
       const performs = classifyPerforms(stripTags(innerHTMLOf(tds[1])));
       let notes = notesCellToMarkdown(tds[2]);
       if (notes === '—' || notes === '-' || notes === '–') notes = '';
-      rows.push({ entity, performs, notes });
+      // Words beyond the bare answer ("NO - except weekends") are kept so
+      // building the card again writes them back (see performsText.js).
+      const performsText = extraWording(said);
+      rows.push(performsText ? { entity, performs, notes, performsText, wordsFor: performs } : { entity, performs, notes });
     }
   }
   if (rows.length === 0) {

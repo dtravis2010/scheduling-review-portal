@@ -128,7 +128,7 @@ const filledInText = ({ offered, notOffered, outOfScope, wasOutOfScope, replaces
  * @param {Array} a.changes                 describeEditorChanges() result, listed after the consequences
  */
 export const saveConfirmText = ({
-  examName, page = 'SCH', thisApproval = null, siblingUpdated = [], siblingApproval = null,
+  examName, page = 'SCH', thisApproval = null, siblingUpdated = [], siblingWordsDropped = [], siblingApproval = null,
   oosOverwritesSibling = false, oosReasonReplaced = null, oosMarksDone = false, storedChanged = false, filledIn = null, oldTextLost = [], notCopied = [], changes = [],
 }) => {
   const details = [];
@@ -142,6 +142,9 @@ export const saveConfirmText = ({
   }
   if (siblingUpdated.length > 0) {
     details.push(`The same answer is copied to the ${sib} for ${siblingUpdated.map(facilityLabel).join(', ')}.`);
+  }
+  for (const { entity, words } of siblingWordsDropped) {
+    details.push(`On the ${sib}, ${facilityLabel(entity)} says “${words}”. Those words go with the old answer, so they come off. Add them to that card's note if they still apply.`);
   }
   if (oosOverwritesSibling) {
     details.push(oosReasonReplaced === null
