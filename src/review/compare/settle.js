@@ -57,9 +57,30 @@ export const compareExam = (group) => {
   return { sides, comparable, mismatches };
 };
 
-// What rebuilding a card would change besides its facility answers: text or
-// links the card reader doesn't keep, and facility rows the builder adds or
-// drops to follow the Facilities list. Returns plain phrases, [] when none.
+// The card outside its facility table: that table is rebuilt from the
+// answers (current facility links, alphabetical rows), which is expected.
+// Returns { text, links, format } for comparing two versions of a card.
+let inertDoc = null;
+const FORMAT_TAGS = 'img, b, strong, em, i, u, mark, font';
+const outsideFacilityTable = (html) => {
+  inertDoc ||= document.implementation.createHTMLDocument('');
+  const root = inertDoc.createElement('div');
+  root.innerHTML = html || '';
+  root.querySelectorAll('table').forEach((t) => {
+    if ([...t.querySelectorAll('th')].some((th) => /performs/i.test(th.textContent || ''))) t.remove();
+  });
+  const rest = root.innerHTML;
+  return {
+    text: canonicalText(rest),
+    links: linkTargets(rest).join('\n'),
+    format: [...root.querySelectorAll(FORMAT_TAGS)].map((n) => n.tagName).sort().join(','),
+  };
+};
+
+// What rebuilding a card would change besides its facility answers: text,
+// links or formatting outside the facility table that the card reader
+// doesn't keep, and facilities the builder adds or drops to follow the
+// Facilities page. Returns plain phrases, [] when none.
 const sideEffects = (page, side, entityLinks) => {
   const out = [];
   let rebuilt;
@@ -67,10 +88,13 @@ const sideEffects = (page, side, entityLinks) => {
   const before = (side.parsed.entityMatrix || []).map((r) => key(r.entity)).sort().join(',');
   let after = '';
   try { after = (readCard(page, rebuilt).entityMatrix || []).map((r) => key(r.entity)).sort().join(','); } catch { /* counted below */ }
-  if (before !== after) out.push('facilities would be added to or taken off its list, to match the Facilities page');
-  if (linkTargets(side.html).join('\n') !== linkTargets(rebuilt).join('\n')) out.push('some links on it would change');
-  if (canonicalText(side.html) !== canonicalText(rebuilt)) out.push('some of its other text would change');
-  return [...new Set(out)];
+  if (before !== after) out.push('facilities would be added to or taken off its facility table, to match the Facilities page');
+  const was = outsideFacilityTable(side.html);
+  const now = outsideFacilityTable(rebuilt);
+  if (was.links !== now.links) out.push('some links on it would change');
+  if (was.text !== now.text) out.push('some of its other text would change');
+  if (was.format !== now.format) out.push('some bold, italic or pictures would be lost');
+  return out;
 };
 
 /**
@@ -97,7 +121,7 @@ export const planSettle = ({ group, choices, entityLinks }) => {
     if (!mine.size) continue;
     const extra = sideEffects(page, side, entityLinks);
     if (extra.length) {
-      blocked.push({ page, reason: `Saving the ${cardKind(page)} here would change more than its facility answer: ${extra.join('; ')}. Use its Edit button instead, so you can see the whole change before saving.` });
+      blocked.push({ page, reason: `Saving the ${cardKind(page)} here would change more than its facility answer: ${extra.join('; ')}. Make this change in its editor instead, and check the card after saving.` });
       continue;
     }
     const { matrix, updated } = applyPerforms(rows, mine);

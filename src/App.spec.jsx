@@ -277,6 +277,30 @@ describe('leaving with unsaved work through the address', () => {
     expect(tab('History')).toHaveAttribute('aria-selected', 'true');
   });
 
+  test('Compare’s back link goes to the list’s own address, at the compared exam', async () => {
+    setAddress('#review/clinical-review');
+    show();
+    await goTo('#review/compare/CT%20HEAD');
+    // Like Next: another exam's Compare page in between.
+    await goTo('#review/compare/CT%20ABD%2FPLV');
+    await userEvent.click(screen.getByRole('button', { name: '← Clinical review cards' }));
+    await settle();
+    expect(window.location.hash).toBe('#review/clinical-review');
+    expect(tab('Clinical review cards')).toHaveAttribute('aria-selected', 'true');
+    expect(cards()).toEqual(['CT HEAD', 'CT ABD/PLV']);
+    expect(within(card('CT ABD/PLV')).getByRole('button', { name: 'CT ABD/PLV' })).toHaveFocus();
+  });
+
+  test('Compare’s back link never goes back to another section, whatever came before', async () => {
+    setAddress('#review/history');
+    show();
+    await goTo('#review/compare/CT%20HEAD');
+    await userEvent.click(screen.getByRole('button', { name: '← Scheduling cards' }));
+    await settle();
+    expect(window.location.hash).toBe('#review');
+    expect(tab('Scheduling cards')).toHaveAttribute('aria-selected', 'true');
+  });
+
   test('moving to an exam in the same section keeps the work and asks nothing', async () => {
     show();
     await userEvent.click(screen.getByRole('button', { name: 'Type in CT HEAD' }));

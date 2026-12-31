@@ -5,6 +5,7 @@
 // App draws a fresh one per exam (key), so nothing carries between exams.
 import { useEffect, useRef, useState } from 'react';
 import { facilityLabel } from '../../lookup/liveExams';
+import { cardPublishStatus } from '../../publish/changes';
 import { answerWords, cardKind, pageName, plainError } from '../../reviewHelpers';
 import { confirmDialog, toast } from '../../ui/feedback';
 import { cardKey } from '../page/cardIndex';
@@ -73,7 +74,7 @@ const NotComparable = ({ sides }) => {
 };
 
 export default function CompareView({
-  examName, group, stillDisagree = [], data, cardProps, cardStates, onBack, onCompare,
+  examName, group, stillDisagree = [], examOrder = [], data, cardProps, cardStates, onBack, onCompare, getStored, isEditing,
 }) {
   const [phase, setPhase] = useState('idle'); // 'idle' | 'asking' | 'saving' | 'slow'
   const [problem, setProblem] = useState('');
@@ -118,21 +119,37 @@ export default function CompareView({
   const busy = phase !== 'idle';
   const disabled = busy || !!openEditor || !linksReady;
   const approvalsOf = (d) => Object.fromEntries(PAGES.map((p) => [p, { hash: d.cardHashes[keys[p]], state: d.publishState[keys[p]] }]));
-  const others = stillDisagree.filter((n) => n !== group.baseName);
+  // The next exam that still disagrees, in list order after this one.
+  const disagreeing = new Set(stillDisagree.filter((n) => n !== group.baseName));
+  const at = examOrder.indexOf(group.baseName);
+  const ordered = at < 0 ? examOrder : [...examOrder.slice(at + 1), ...examOrder.slice(0, at)];
+  const nextExam = ordered.find((n) => disagreeing.has(n));
 
-  // Writes back what a settle replaced, if nobody has changed the card since.
-  const undo = async (writes) => {
-    const now = latest.current.group;
-    const changed = writes.filter((w) => storedHtml(w.page, w.page === 'SCH' ? now?.schItem : now?.crItem) !== w.html);
-    if (changed.length) {
-      toast(`Couldn't undo: the ${cardKind(changed[0].page)} has changed since. Use History for this exam to bring back an earlier version.`, { tone: 'problem' });
+  // Writes back what a settle replaced. Runs from a message that can outlive
+  // this page, so it reads the cards as stored now (getStored), and refuses
+  // when one has changed since, is gone, or has its editor open.
+  const undo = async (exam, writes) => {
+    const current = writes.map((w) => ({ w, item: getStored(w.procedure) }));
+    const gone = current.find(({ item }) => !item);
+    if (gone) {
+      toast(`Couldn't undo for ${exam}: the ${cardKind(gone.w.page)} has been deleted since.`, { tone: 'problem' });
+      return;
+    }
+    const changed = current.find(({ w, item }) => storedHtml(w.page, item) !== w.html);
+    if (changed) {
+      toast(`Couldn't undo for ${exam}: the ${cardKind(changed.w.page)} has changed since. Use History for this exam to bring back an earlier version.`, { tone: 'problem' });
+      return;
+    }
+    const editing = writes.find((w) => isEditing(cardKey(exam, w.page)));
+    if (editing) {
+      toast(`Couldn't undo for ${exam}: the ${cardKind(editing.page)} is open in an editor. Close it first, or use History.`, { tone: 'problem' });
       return;
     }
     try {
       for (const w of writes) await cardProps.onSaveProcedureContent(w.procedure, w.field, w.before);
-      toast('Undone. The card is back as it was.', { tone: 'ok' });
+      toast(`Undone for ${exam}. The card is back as it was.`, { tone: 'ok' });
     } catch (e) {
-      toast(`Couldn't undo. ${plainError(e)} History for this exam can bring back the earlier version.`, { tone: 'problem' });
+      toast(`Couldn't undo for ${exam}. ${plainError(e)} History for this exam can bring back the earlier version.`, { tone: 'problem' });
     }
   };
 
@@ -156,12 +173,14 @@ export default function CompareView({
         toast('Both cards already say that.', { tone: 'ok' });
         return null;
       }
-      const now = planKey(plan);
+      // An approval given or removed while the question is open counts as a change too.
+      const approvals = approvalsOf(d);
+      const now = JSON.stringify([planKey(plan), plan.writes.map((w) => cardPublishStatus(approvals[w.page].hash, approvals[w.page].state).approved)]);
       if (now === agreed) return plan;
       const { sides: s } = compareExam(g);
       const notes = Object.fromEntries(PAGES.map((p) => [p, new Map((s[p].parsed?.entityMatrix || []).map((r) => [key(r.entity), (r.notes || '').trim()]))]));
       const question = settleQuestion({
-        examName: g.baseName, choices, writes: plan.writes, approvals: approvalsOf(d), notes, changedMeanwhile: agreed !== null,
+        examName: g.baseName, choices, writes: plan.writes, approvals, notes, changedMeanwhile: agreed !== null,
       });
       if (!(await confirmDialog(question)) || !mounted.current) return null;
       agreed = now;
@@ -186,10 +205,11 @@ export default function CompareView({
         await cardProps.onSaveProcedureContent(w.procedure, w.field, w.html);
         done.push(w);
       }
+      const exam = latest.current.group?.baseName || group.baseName;
       const what = choices.length === 1
-        ? `Both cards now say ${answerWords(choices[0].answer)} for ${facilityLabel(choices[0].entity)}.`
-        : `Both cards now give the same answer for ${choices.length} facilities.`;
-      toast(what, { tone: 'ok', duration: 15000, action: { label: 'Undo', onClick: () => undo(done) } });
+        ? `${exam}: both cards now say ${answerWords(choices[0].answer)} for ${facilityLabel(choices[0].entity)}.`
+        : `${exam}: both cards now give the same answer for ${choices.length} facilities.`;
+      toast(what, { tone: 'ok', duration: 15000, action: { label: 'Undo', onClick: () => undo(exam, done) } });
     } catch (e) {
       console.error(e);
       const saved = done.length ? ` The ${cardKind(done[0].page)} was saved; the other card wasn't, so try again.` : ' Nothing was changed.';
@@ -206,10 +226,10 @@ export default function CompareView({
   const all = (page) => mismatches.map((m) => ({ entity: m.entity, answer: page === 'SCH' ? m.sch : m.cr }))
     .filter((c) => c.answer !== '—');
 
-  const next = others.length > 0 && (
+  const next = nextExam && (
     <p className="cmp-next">
-      {others.length === 1 ? '1 other exam still disagrees.' : `${others.length} other exams still disagree.`}{' '}
-      <button type="button" className="ui-btn ui-btn--quiet" onClick={() => onCompare(others[0])}>Next: {others[0]}</button>
+      {disagreeing.size === 1 ? '1 other exam still disagrees.' : `${disagreeing.size} other exams still disagree.`}{' '}
+      <button type="button" className="ui-btn ui-btn--quiet" onClick={() => onCompare(nextExam)}>Next: {nextExam}</button>
     </p>
   );
 

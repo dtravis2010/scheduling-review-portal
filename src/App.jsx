@@ -135,21 +135,32 @@ export default function App() {
   const viewHistory = useCallback((baseName) => go(reviewHash('HISTORY'), { historyFor: baseName }), [go]);
 
   const editExam = useCallback((baseName, cardPage) => go(reviewHash(cardPage, baseName, { edit: true })), [go]);
-  // The list a Compare page was opened from, so its back link returns to it as
-  // it was (filters, place on the page) with the browser's own Back.
-  const compareFrom = useRef('');
+  // The list a Compare page was opened from ({ page, baseName, scrollY }), so
+  // its back link can return to that list (its filters are kept per section)
+  // at the same place. Always the list's own address: Back in the browser may
+  // hold another Compare page or another section.
+  const compareFrom = useRef(null);
+  const returnTo = useRef(null);
+  const [returnVisit, setReturnVisit] = useState(0);
   const compareExam = useCallback((baseName) => {
-    compareFrom.current = page === 'SCH' || page === 'CR' ? page : compareFrom.current;
+    if (page === 'SCH' || page === 'CR') compareFrom.current = { page, baseName, scrollY: window.scrollY };
     go(reviewHash('COMPARE', baseName));
   }, [go, page]);
-  const leaveCompare = useCallback((toPage) => {
-    if (compareFrom.current === toPage && window.history.length > 1) {
-      compareFrom.current = '';
-      window.history.back();
-    } else {
-      go(reviewHash(toPage));
-    }
+  const leaveCompare = useCallback(async (toPage, comparedName) => {
+    const from = compareFrom.current;
+    returnTo.current = {
+      page: toPage,
+      names: [comparedName, from?.page === toPage ? from.baseName : ''].filter(Boolean),
+      scrollY: from?.page === toPage ? from.scrollY : 0,
+    };
+    await go(reviewHash(toPage));
+    setReturnVisit((n) => n + 1);
   }, [go]);
+
+  // For Compare's Undo, which can run after its page has gone: the card as
+  // stored now, and whether a card holds an open editor.
+  const getStored = useCallback((procedure) => latest.current.dbProcedures.find((p) => p?.Procedure === procedure), []);
+  const isEditing = useCallback((key) => isBusy((k) => k === key), [isBusy]);
 
   const cardProps = {
     onUpdateReview: updateReview,
@@ -196,6 +207,7 @@ export default function App() {
     () => (onCardPage ? examFacts({ groups, page, cardHashes, publishState, reviewsDB, mismatchesByBase }) : []),
     [onCardPage, groups, page, cardHashes, publishState, reviewsDB, mismatchesByBase],
   );
+  const examOrder = useMemo(() => groups.map((g) => g.baseName), [groups]);
   const disagreeNames = useMemo(() => groups.map((g) => g.baseName).filter((n) => mismatchesByBase[n]), [groups, mismatchesByBase]);
   const compareGroup = useMemo(() => {
     if (page !== 'COMPARE') return undefined;
@@ -243,6 +255,21 @@ export default function App() {
     const card = focusRef.current;
     if (card && !card.contains(document.activeElement)) focusCard(card, { preventScroll: true });
   }, [focusKey, route.visit]);
+
+  // Back from Compare: the compared exam's card (or the one Compare was opened
+  // from) in view and focused, otherwise the scroll position the list had.
+  useEffect(() => {
+    const back = returnTo.current;
+    if (!back || back.page !== page || isLoading) return;
+    returnTo.current = null;
+    const node = back.names.map((n) => [...(topRef.current?.querySelectorAll('[data-card]') || [])].find((el) => el.dataset.card === cardKey(n, page))).find(Boolean);
+    if (node) {
+      node.scrollIntoView?.({ block: 'center' });
+      focusCard(node, { preventScroll: true });
+    } else {
+      window.scrollTo?.(0, back.scrollY);
+    }
+  }, [returnVisit, page, isLoading]);
 
   // Closing the editor of the exam in the address takes "/edit" off it.
   const editorOpen = !!cardStates[focusKey]?.editorOpen;
@@ -448,10 +475,13 @@ export default function App() {
                 examName={route.examName}
                 group={compareGroup}
                 stillDisagree={disagreeNames}
+                examOrder={examOrder}
+                getStored={getStored}
+                isEditing={isEditing}
                 data={data}
                 cardProps={cardProps}
                 cardStates={cardStates}
-                onBack={leaveCompare}
+                onBack={(toPage) => leaveCompare(toPage, compareGroup?.baseName || '')}
                 onCompare={compareExam}
               />
             ))}

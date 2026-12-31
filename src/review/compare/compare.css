@@ -21,7 +21,7 @@
 .cmp-table thead th { font-weight: 700; }
 .cmp-table tbody th { font-weight: 700; }
 .cmp-answer { display: block; font-weight: 700; }
-.cmp-note { display: block; margin-top: var(--space-1); color: var(--color-text-muted); overflow-wrap: anywhere; }
+.cmp-note { display: block; margin-top: var(--space-1); color: var(--color-text-muted); overflow-wrap: break-word; }
 .cmp-choices, .cmp-all { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
 /* Phones: one facility per block, each answer labelled. */
@@ -35,15 +35,20 @@
 
 /* Side by side when there is room; one above the other on narrow screens. */
 .cmp-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-items: start; }
-@media (min-width: 900px) {
+/* Below 1200 px a card's own tables don't fit half the page. */
+@media (min-width: 1200px) {
   .cmp-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
 .cmp-col { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); min-width: 0; }
 .cmp-col .xc--compact .xc-view { grid-template-columns: minmax(0, 1fr); }
 .cmp-col .xc--compact .xc-comment { position: static; }
-/* Fit the card to its column instead of scrolling it sideways. */
-.cmp-col .xc-stored > * { min-width: 0; }
-.cmp-col .xc-stored table { width: 100% !important; }
-.cmp-col .xc-stored td, .cmp-col .xc-stored th { overflow-wrap: anywhere; }
+/* Fit the card to its column where there is room; words only break when one
+   is longer than its cell. A table that still can't fit scrolls inside the
+   card. Phones keep the usual sideways-scrolling card, as on the card tabs. */
+@media (min-width: 641px) {
+  .cmp-col .xc-stored > * { min-width: 0; }
+  .cmp-col .xc-stored table { width: 100% !important; }
+  .cmp-col .xc-stored td, .cmp-col .xc-stored th { overflow-wrap: break-word; }
+}
 .cmp-col .xc-stored img { max-width: 100%; height: auto; }
 .cmp-col-title { margin: 0; font-size: var(--text-md); font-weight: 700; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.04em; }

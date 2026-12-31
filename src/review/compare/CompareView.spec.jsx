@@ -30,8 +30,13 @@ const NO_TABLE = '<div><p>Old card. Not offered at THB.</p></div>';
 
 const both = (code, answer) => new RegExp(`\\b${code}\\)?: make both cards say ${answer}$`);
 
-const setup = ({ group, cardStates = {}, data = {}, host = false, stillDisagree = [] } = {}) => {
+// What is stored now, as App's getStored reads it (outlives the page).
+const db = { group: null };
+const getStored = (procedure) => [db.group?.schItem, db.group?.crItem].find((i) => i?.Procedure === procedure);
+
+const setup = ({ group, cardStates = {}, data = {}, host = false, stillDisagree = [], examOrder = [], isEditing = () => false } = {}) => {
   const g = group === undefined ? groupOf(sch({ THB: 'NO', THBnote: 'Days only' }), cr({ THD: 'OOS' })) : group;
+  db.group = g;
   const cardProps = {
     onUpdateReview: vi.fn().mockResolvedValue(),
     onSaveProcedureContent: vi.fn().mockResolvedValue(),
@@ -39,12 +44,18 @@ const setup = ({ group, cardStates = {}, data = {}, host = false, stillDisagree 
     onViewHistory: vi.fn(),
   };
   const all = {
-    examName: 'CT HEAD', group: g, cardStates, onBack: vi.fn(), onCompare: vi.fn(), cardProps, stillDisagree,
+    examName: 'CT HEAD', group: g, cardStates, onBack: vi.fn(), onCompare: vi.fn(), cardProps, stillDisagree, examOrder, getStored, isEditing,
     data: { entityLinks: {}, entityLinksStatus: 'ready', reviewsDB: {}, cardHashes: {}, publishState: {}, tipSheetsBank: [], ...data },
   };
   const draw = (p) => <>{host && <FeedbackHost />}<CompareView {...p} /></>;
   const utils = render(draw(all));
-  return { ...all, update: (next) => utils.rerender(draw({ ...all, ...next })) };
+  return {
+    ...all,
+    update: (next) => {
+      if ('group' in next) db.group = next.group;
+      utils.rerender(draw({ ...all, ...next }));
+    },
+  };
 };
 
 beforeEach(() => { vi.spyOn(window, 'confirm').mockReturnValue(true); });
@@ -66,10 +77,17 @@ describe('the page', () => {
   });
 
   test('says so when the cards agree, offers the next exam, or says why nothing can be compared', async () => {
-    const { onCompare } = setup({ group: groupOf(sch(), cr()), stillDisagree: ['CT HEAD', 'MRI BRAIN'] });
+    // Next follows the list order after this exam, then wraps round.
+    const { onCompare } = setup({
+      group: groupOf(sch(), cr()), stillDisagree: ['A EXAM', 'CT HEAD', 'MRI BRAIN'], examOrder: ['A EXAM', 'B EXAM', 'CT HEAD', 'D EXAM', 'MRI BRAIN'],
+    });
     expect(screen.getByText(/same answer for every facility they both list\. Notes and other text are not compared/)).toBeInTheDocument();
+    expect(screen.getByText(/2 other exams still disagree/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Next: MRI BRAIN' }));
     expect(onCompare).toHaveBeenCalledWith('MRI BRAIN');
+    cleanup();
+    setup({ group: groupOf(sch(), cr()), stillDisagree: ['A EXAM', 'CT HEAD'], examOrder: ['A EXAM', 'CT HEAD', 'MRI BRAIN'] });
+    expect(screen.getByRole('button', { name: 'Next: A EXAM' })).toBeInTheDocument();
     cleanup();
     setup({ group: groupOf(sch(), null) });
     expect(screen.getByText('This exam has no clinical review card.', { selector: 'li' })).toBeInTheDocument();
@@ -199,7 +217,20 @@ describe('more than the answer would change', () => {
     const { cardProps } = setup({ group: g });
     await userEvent.click(screen.getByRole('button', { name: both('THB', 'Not offered') }));
     expect(cardProps.onSaveProcedureContent).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert')).toHaveTextContent(/would change more than its facility answer.*Use its Edit button/);
+    expect(screen.getByRole('alert')).toHaveTextContent(/would change more than its facility answer.*in its editor instead/);
+  });
+});
+
+describe('what is not counted as an extra change', () => {
+  test('a changed facility address, row order or a dash note does not block', () => {
+    const links = (url) => Object.fromEntries(['THA', 'THB', 'THD'].map((e) => [e, { sch: `${url}/${e}`, cr: `${url}/${e}` }]));
+    const old = links('https://old.example.org');
+    const schHtml = buildCardHTML({ procedureName: 'CT HEAD', modality: 'CT', entityMatrix: matrix({ THB: 'NO' }), orderOptions: [], sharedEntityNotes: [], stat: [], asap: [], specialNeeds: [] }, old);
+    const crRows = [...matrix({ THDnote: '-' })].reverse();
+    const crHtml = buildCRCardHTML({ procedureName: 'CT HEAD', modality: 'CT', entityMatrix: crRows, epicOrderables: [], tipSheets: [], standardCRNotes: '' });
+    const plan = planSettle({ group: groupOf(schHtml, crHtml), choices: [{ entity: 'THB', answer: 'NO' }], entityLinks: links('https://new.example.org') });
+    expect(plan.blocked).toEqual([]);
+    expect(plan.writes.map((w) => w.page)).toEqual(['CR']);
   });
 });
 
@@ -217,6 +248,56 @@ describe('undo, one editor at a time, focus', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(cardProps.onSaveProcedureContent).toHaveBeenCalledTimes(2);
     expect(cardProps.onSaveProcedureContent.mock.calls[1][2]).toBe(before.crItem.Clinical_x0020_Review_x0020_Notes);
+  });
+
+  // R1: the message outlives the page (Next, leaving), so Undo reads what is stored now.
+  const settleThenLeave = async () => {
+    const before = groupOf(sch({ THB: 'NO' }), cr());
+    const view = setup({ group: before, host: true });
+    await userEvent.click(screen.getByRole('button', { name: both('THB', 'Not offered') }));
+    await userEvent.click(screen.getByRole('button', { name: 'Change the clinical review card' }));
+    await act(async () => {});
+    const written = view.cardProps.onSaveProcedureContent.mock.calls[0][2];
+    // The person moves on: this exam's Compare page is gone, the message stays.
+    view.update({ group: null });
+    return { ...view, before, written };
+  };
+
+  test('Undo after leaving the page refuses when a colleague saved the card since', async () => {
+    const { cardProps, before } = await settleThenLeave();
+    db.group = groupOf(before.schItem.Scheduling_x0020_Instructions, cr({ THA: 'NO', THAnote: 'Colleague' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(cardProps.onSaveProcedureContent).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText(/Couldn't undo for CT HEAD: the clinical review card has changed since/)).toBeInTheDocument();
+  });
+
+  test('Undo after leaving the page refuses when the card was deleted', async () => {
+    const { cardProps, before } = await settleThenLeave();
+    db.group = groupOf(before.schItem.Scheduling_x0020_Instructions, null);
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(cardProps.onSaveProcedureContent).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText(/Couldn't undo for CT HEAD: the clinical review card has been deleted since/)).toBeInTheDocument();
+  });
+
+  test('Undo after leaving the page works when nothing changed, and names the exam', async () => {
+    const { cardProps, before, written } = await settleThenLeave();
+    db.group = groupOf(before.schItem.Scheduling_x0020_Instructions, written);
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(cardProps.onSaveProcedureContent).toHaveBeenCalledTimes(2);
+    expect(cardProps.onSaveProcedureContent.mock.calls[1][2]).toBe(before.crItem.Clinical_x0020_Review_x0020_Notes);
+    expect(await screen.findByText('Undone for CT HEAD. The card is back as it was.')).toBeInTheDocument();
+  });
+
+  test('an approval given while the question is open is asked about', async () => {
+    const g = groupOf(sch({ THB: 'NO' }), cr());
+    const { update, cardProps, data } = setup({ group: g, host: true });
+    await userEvent.click(screen.getByRole('button', { name: both('THB', 'Not offered') }));
+    await screen.findByRole('alertdialog', { name: 'Make both cards say the same?' });
+    update({ data: { ...data, cardHashes: { 'CT HEAD_CR': 'h1' }, publishState: { 'CT HEAD_CR': { approvedHash: 'h1', approvedBy: 'Pat', publishedHash: 'old' } } } });
+    await userEvent.click(screen.getByRole('button', { name: 'Change the clinical review card' }));
+    const again = await screen.findByRole('alertdialog', { name: 'The card changed while you were deciding' });
+    expect(again).toHaveTextContent(/approved to send by Pat.*ends that approval/);
+    expect(cardProps.onSaveProcedureContent).not.toHaveBeenCalled();
   });
 
   test("the other card's Edit waits while one editor is open", () => {
