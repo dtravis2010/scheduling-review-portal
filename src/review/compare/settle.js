@@ -114,7 +114,11 @@ const facilityRows = (html) => {
       const noteCell = cells[2];
       let note = norm(noteCell?.textContent);
       if (/^[-–—]$/.test(note)) note = ''; // a dash is an empty note
-      out.byEntity.set(key(cells[0].textContent), {
+      // Like the parser: rows with fewer than 3 cells are skipped, and the
+      // first row for a facility is the one that counts.
+      const k = key(cells[0].textContent);
+      if (cells.length < 3 || !k || out.byEntity.has(k)) return;
+      out.byEntity.set(k, {
         cells: cells.length,
         answer: norm(cells[1]?.textContent).toUpperCase(),
         note,

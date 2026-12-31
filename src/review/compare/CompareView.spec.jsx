@@ -284,6 +284,16 @@ describe('an answer with extra words ("NO - except weekends")', () => {
     expect(plan.blocked[0].reason).toMatch(/clinical review card says “NO - EXCEPT WEEKENDS”/);
   });
 
+  test('a repeated facility row: the first one counts, as on the card reader', () => {
+    // CR has THB twice: "NO - except weekends" first, then a bare "NO".
+    const dupRow = (html) => html.replace(/(<tr\b[^>]*>(?:(?!<tr\b)[\s\S])*?THB[\s\S]*?<\/tr>)/, (row) => row + row.replace('NO - except weekends', 'NO'));
+    expect(dupRow(worded(cr({ THB: "NO" }))).match(/THB/g).length).toBeGreaterThan(worded(cr({ THB: "NO" })).match(/THB/g).length);
+    const g = groupOf(sch(), dupRow(worded(cr({ THB: 'NO' }))));
+    const plan = planSettle({ group: g, choices: [{ entity: 'THB', answer: 'NO' }], entityLinks: {} });
+    expect(plan.writes).toEqual([]);
+    expect(plan.blocked[0].reason).toMatch(/clinical review card says “NO - EXCEPT WEEKENDS”/);
+  });
+
   test('checked on the cards as they are now, even when they no longer disagree', () => {
     // A colleague changed the scheduling answer to "YES - weekdays only" while the
     // question for NO was open; the cards now agree on YES.
