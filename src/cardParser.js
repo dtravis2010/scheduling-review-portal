@@ -114,6 +114,18 @@ const notesCellToMarkdown = (td) => {
   return stripTags(html);
 };
 
+// An element's text with its crossed-out parts (marked data-struck) as ~~text~~.
+const withStruckParts = (el) => {
+  const copy = el.cloneNode(true);
+  for (const part of [...copy.querySelectorAll('[data-struck]')]) {
+    if (part.parentElement?.closest('[data-struck]')) continue;
+    const t = (part.textContent || '').replace(/\s+/g, ' ');
+    const [, lead, inner, trail] = t.match(/^(\s*)(.*?)(\s*)$/);
+    part.replaceWith(copy.ownerDocument.createTextNode(inner ? `${lead}~~${inner}~~${trail}` : t));
+  }
+  return copy.textContent || '';
+};
+
 const answerCellText = (td) => {
   if (!td) return '';
   const copy = td.cloneNode(true);
@@ -128,7 +140,10 @@ const answerCellText = (td) => {
     const href = (a.getAttribute('href') || '').trim()
       .replace(/^https?:/i, (m) => m.toLowerCase())
       .replace(/\(/g, '%28').replace(/\)/g, '%29').replace(/ /g, '%20');
-    const text = (a.textContent || '').replace(/\s+/g, ' ');
+    // Crossed-out parts of the label stay crossed out (unless the whole link,
+    // or something around it, is crossed out already).
+    const struckAround = a.hasAttribute('data-struck') || a.parentElement?.closest('[data-struck]');
+    const text = (struckAround ? a.textContent : withStruckParts(a) || '').replace(/\s+/g, ' ');
     // Spaces at the label's edges stay outside the link ("NO " + "except"),
     // and brackets in it are escaped (\[ \]) so [label](address) holds them.
     const [, lead, label, trail] = text.match(/^(\s*)(.*?)(\s*)$/);

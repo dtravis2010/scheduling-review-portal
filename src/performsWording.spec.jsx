@@ -390,3 +390,11 @@ test('"~~" inside a link address is left alone', () => {
   expect(rebuilt).toContain('<a href="https&#58;//example.org/~~weekends~~"');
   expect(rebuilt).not.toMatch(/<s>weekends<\/s>/);
 });
+
+test('partly crossed-out link label keeps the crossed-out part', () => {
+  const html = worded(sch({ THB: 'NO' }), 'THB', 'NO', 'NO - <a href="https&#58;//example.org/hours"><s>except weekends</s> only</a>');
+  expect(rowOf('SCH', html, 'THB').performsText).toBe('NO - [~~except weekends~~ only](https://example.org/hours)');
+  const rebuilt = buildCardHTML(parseCard(html), LINKS);
+  expect(rebuilt).toMatch(/<a href="https&#58;\/\/example\.org\/hours"[^>]*><s>except weekends<\/s> only<\/a>/);
+  expect(buildCardHTML(parseCard(rebuilt), LINKS)).toBe(rebuilt);
+});
