@@ -11,6 +11,7 @@ import OutOfScopePage from './OutOfScopePage';
 import { auditedDelete, auditedSet } from './audit';
 import { toDocId } from './docIds';
 import { otherPage } from './reviewHelpers';
+import CompareView from './review/compare/CompareView';
 import NewProcedureModal from './review/NewProcedureModal';
 import { ProcedureCard } from './review/ProcedureCard';
 import { LINKS_NOT_READY_MSG } from './review/shared';
@@ -106,8 +107,9 @@ export default function App() {
   // Tries every card, then throws one combined error so the card can say what
   // failed. If a card can't be deleted its review record is left alone: wiping
   // the comment of a card that still exists would be worse.
-  const deleteCards = useCallback(async (baseName, deleteBoth) => {
-    const targets = deleteBoth ? [`${baseName}_SCH`, `${baseName}_CR`] : [`${baseName}_${page}`];
+  // cardPage: the card's own section (the Compare page shows both).
+  const deleteCards = useCallback(async (baseName, deleteBoth, cardPage = page) => {
+    const targets = deleteBoth ? [`${baseName}_SCH`, `${baseName}_CR`] : [`${baseName}_${cardPage}`];
     const failures = [];
     for (const proc of targets) {
       const id = toDocId(proc);
@@ -127,12 +129,13 @@ export default function App() {
     }
     if (failures.length > 0) throw new Error(failures.join('\n'));
     // Its own address would now say "no such card".
-    if (sameNameKey(route.examName) === sameNameKey(baseName)) go(reviewHash(page));
+    if (page !== 'COMPARE' && sameNameKey(route.examName) === sameNameKey(baseName)) go(reviewHash(page));
   }, [page, route.examName, go]);
 
   const viewHistory = useCallback((baseName) => go(reviewHash('HISTORY'), { historyFor: baseName }), [go]);
 
   const editExam = useCallback((baseName, cardPage) => go(reviewHash(cardPage, baseName, { edit: true })), [go]);
+  const compareExam = useCallback((baseName) => go(reviewHash('COMPARE', baseName)), [go]);
 
   const cardProps = {
     onUpdateReview: updateReview,
@@ -179,6 +182,11 @@ export default function App() {
     () => (onCardPage ? examFacts({ groups, page, cardHashes, publishState, reviewsDB, mismatchesByBase }) : []),
     [onCardPage, groups, page, cardHashes, publishState, reviewsDB, mismatchesByBase],
   );
+  const compareGroup = useMemo(() => {
+    if (page !== 'COMPARE') return undefined;
+    const wanted = sameNameKey(route.examName);
+    return groups.find((g) => sameNameKey(g.baseName) === wanted);
+  }, [page, route.examName, groups]);
   const cardOrder = useMemo(() => facts.map((f) => f.dbKey), [facts]);
   const totals = useMemo(() => sectionTotals(facts), [facts]);
   const { matching, listed, counts } = useMemo(() => applyFilters(facts, filters), [facts, filters]);
@@ -332,6 +340,7 @@ export default function App() {
           mismatchesByBase={mismatchesByBase}
           data={data}
           cardProps={cardProps}
+          onCompare={compareExam}
         />
         {displayed.length === 0 && (checking && filters.sharepoint !== 'all'
           ? <ListSkeleton />
@@ -414,6 +423,19 @@ export default function App() {
           {page === 'HISTORY' && <HistoryPage procedureBase={route.historyFor} onShowAll={showAllHistory} />}
           {route.unknown && <NoSuchSection name={route.unknown} onClear={() => go(reviewHash('SCH'))} />}
           {onCardPage && drawList()}
+          {page === 'COMPARE' && (isLoading
+            ? <ListSkeleton offline={isOffline || browserOffline} />
+            : (
+              <CompareView
+                examName={route.examName}
+                group={compareGroup}
+                mismatches={compareGroup ? mismatchesByBase[compareGroup.baseName] : undefined}
+                data={data}
+                cardProps={cardProps}
+                cardStates={cardStates}
+                onBack={(p) => go(reviewHash(p, compareGroup?.baseName || ''))}
+              />
+            ))}
         </div>
       </div>
       <NewProcedureModal

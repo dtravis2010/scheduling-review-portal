@@ -9,8 +9,10 @@ import LivePreview from './LivePreview';
 import StoredCard from './StoredCard';
 import { useWideScreen } from './useWideScreen';
 
-const CardEditor = ({ editor, page, hasSibling, approval, entityLinks, entityLinksReady, tipSheetsBank }) => {
-  const wide = useWideScreen();
+// narrow: no room beside the form for the preview, whatever the window width.
+const CardEditor = ({ editor, page, hasSibling, approval, entityLinks, entityLinksReady, tipSheetsBank, narrow = false }) => {
+  const wideScreen = useWideScreen();
+  const wide = wideScreen && !narrow;
   const [previewOpen, setPreviewOpen] = useState(false);
   const headingRef = useRef(null);
   const errorRef = useRef(null);

@@ -3,7 +3,7 @@
 // unsaved work.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { setNavGuard } from '../../ui/navGuard';
-import { parseReviewHash, REVIEW_SECTIONS, reviewHash, sectionLabel } from '../../ui/routes';
+import { isKnownSlug, parseReviewHash, reviewHash, sectionLabel } from '../../ui/routes';
 
 const START = { page: 'SCH', examName: '', edit: false, unknown: '' };
 const sameAddress = (a, b) => a.page === b.page && a.examName === b.examName && a.edit === b.edit && a.unknown === b.unknown;
@@ -15,7 +15,7 @@ const readAddress = (hash) => {
   if (!parsed) return null;
   let slug = hash.split('/').filter(Boolean)[1] || '';
   try { slug = decodeURIComponent(slug); } catch { /* badly encoded: show it as typed */ }
-  const known = !slug || REVIEW_SECTIONS.some((s) => s.slug === slug.toLowerCase());
+  const known = isKnownSlug(slug);
   return { ...parsed, unknown: known ? '' : slug };
 };
 

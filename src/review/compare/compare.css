@@ -1,0 +1,26 @@
+/* compare.css — an exam's two cards side by side (CompareView.jsx). cmp- prefix. */
+.cmp { display: grid; gap: var(--space-4); margin-top: var(--space-4); }
+.cmp-back { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0 0 0 calc(-1 * var(--space-4)); }
+.cmp-title { margin: 0; font-size: var(--text-xl); overflow-wrap: anywhere; }
+.cmp-title:focus { outline: none; }
+
+.cmp-disagree { flex-direction: column; align-items: stretch; gap: var(--space-2); }
+.cmp-disagree h3 { margin: 0; font-size: var(--text-lg); }
+.cmp-disagree p { margin: 0; }
+.cmp-hint { font-size: var(--text-sm); }
+.cmp-table-wrap { overflow-x: auto; }
+.cmp-table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); color: var(--color-text); }
+.cmp-table th, .cmp-table td { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--color-attention-border); text-align: left; vertical-align: middle; }
+.cmp-table thead th { font-weight: 700; }
+.cmp-table tbody th { font-weight: 700; }
+.cmp-choices, .cmp-all { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+/* Side by side when there is room; one above the other on narrow screens. */
+.cmp-cols { display: grid; grid-template-columns: 1fr; gap: var(--space-4); align-items: start; }
+@media (min-width: 900px) {
+  .cmp-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+.cmp-col { display: grid; gap: var(--space-2); min-width: 0; }
+.cmp-col .xc--compact .xc-view { grid-template-columns: minmax(0, 1fr); }
+.cmp-col .xc--compact .xc-comment { position: static; }
+.cmp-col-title { margin: 0; font-size: var(--text-md); color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.04em; }

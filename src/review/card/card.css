@@ -194,3 +194,8 @@ body:has(.xc-bar) .ui-toast-region { bottom: 6rem; }
   .xc-bar-actions { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
   body:has(.xc-bar) .ui-toast-region { bottom: 10rem; }
 }
+
+/* The "disagree" chip opens Compare when the card can go there. */
+.xc-chip-btn { font: inherit; font-size: inherit; cursor: pointer; }
+.xc-chip-btn:hover { text-decoration: underline; }
+.xc-compare { align-self: flex-start; margin-top: var(--space-2); }

@@ -36,7 +36,7 @@ export default function SectionTabs({ page, onOpen }) {
 
   return (
     <ScrollStrip className="ep-tabs" role="tablist" aria-label="Sections" stripRef={stripRef} onKeyDown={onKeyDown}>
-      {REVIEW_SECTIONS.map((s) => (
+      {REVIEW_SECTIONS.map((s, i) => (
         <button
           key={s.page}
           type="button"
@@ -45,7 +45,8 @@ export default function SectionTabs({ page, onOpen }) {
           className="ep-tab"
           aria-selected={page === s.page}
           aria-controls={page === s.page ? PANEL_ID : undefined}
-          tabIndex={page === s.page ? 0 : -1}
+          // On a page with no tab of its own (Compare), the first tab takes the Tab key.
+          tabIndex={page === s.page || (i === 0 && !REVIEW_SECTIONS.some((t) => t.page === page)) ? 0 : -1}
           onClick={() => onOpen(s.page)}
         >
           {s.label}
