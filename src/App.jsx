@@ -135,7 +135,21 @@ export default function App() {
   const viewHistory = useCallback((baseName) => go(reviewHash('HISTORY'), { historyFor: baseName }), [go]);
 
   const editExam = useCallback((baseName, cardPage) => go(reviewHash(cardPage, baseName, { edit: true })), [go]);
-  const compareExam = useCallback((baseName) => go(reviewHash('COMPARE', baseName)), [go]);
+  // The list a Compare page was opened from, so its back link returns to it as
+  // it was (filters, place on the page) with the browser's own Back.
+  const compareFrom = useRef('');
+  const compareExam = useCallback((baseName) => {
+    compareFrom.current = page === 'SCH' || page === 'CR' ? page : compareFrom.current;
+    go(reviewHash('COMPARE', baseName));
+  }, [go, page]);
+  const leaveCompare = useCallback((toPage) => {
+    if (compareFrom.current === toPage && window.history.length > 1) {
+      compareFrom.current = '';
+      window.history.back();
+    } else {
+      go(reviewHash(toPage));
+    }
+  }, [go]);
 
   const cardProps = {
     onUpdateReview: updateReview,
@@ -182,6 +196,7 @@ export default function App() {
     () => (onCardPage ? examFacts({ groups, page, cardHashes, publishState, reviewsDB, mismatchesByBase }) : []),
     [onCardPage, groups, page, cardHashes, publishState, reviewsDB, mismatchesByBase],
   );
+  const disagreeNames = useMemo(() => groups.map((g) => g.baseName).filter((n) => mismatchesByBase[n]), [groups, mismatchesByBase]);
   const compareGroup = useMemo(() => {
     if (page !== 'COMPARE') return undefined;
     const wanted = sameNameKey(route.examName);
@@ -407,7 +422,7 @@ export default function App() {
         <ResultPanel result={files.result} onDismiss={files.dismissResult} />
 
         <SectionTabs page={page} onOpen={(p) => go(reviewHash(p))} />
-        <div id={PANEL_ID} role="tabpanel" tabIndex={-1} aria-labelledby={tabId(page)}>
+        <div id={PANEL_ID} role="tabpanel" tabIndex={-1} aria-labelledby={page === 'COMPARE' ? undefined : tabId(page)} aria-label={page === 'COMPARE' ? 'Compare the two cards' : undefined}>
           {page === 'OFFERED' && (
             <AvailabilityOverview
               dbProcedures={dbProcedures}
@@ -427,13 +442,17 @@ export default function App() {
             ? <ListSkeleton offline={isOffline || browserOffline} />
             : (
               <CompareView
+                // Each exam gets its own page: nothing typed for one exam can
+                // be saved onto another (leaving asks first, see useReviewRoute).
+                key={sameNameKey(route.examName)}
                 examName={route.examName}
                 group={compareGroup}
-                mismatches={compareGroup ? mismatchesByBase[compareGroup.baseName] : undefined}
+                stillDisagree={disagreeNames}
                 data={data}
                 cardProps={cardProps}
                 cardStates={cardStates}
-                onBack={(p) => go(reviewHash(p, compareGroup?.baseName || ''))}
+                onBack={leaveCompare}
+                onCompare={compareExam}
               />
             ))}
         </div>

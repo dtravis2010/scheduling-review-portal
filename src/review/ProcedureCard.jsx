@@ -32,11 +32,14 @@ const sentence = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 // onCompare(examName): optional; opens the exam's two cards side by side.
 // compact: drawn in half the page width (Compare), so the editor's preview
 // stays behind its button.
+// highlight: facility codes (comma-separated) to mark in the stored card.
+// editBlocked: when set, Edit is off and this says why (Compare: the other
+// card's editor is open).
 export const ProcedureCard = React.memo(({
   group, page, reviewData, onUpdateReview, onSaveProcedureContent, onDeleteProcedure, onViewHistory,
   entityLinks, entityLinksReady = true, onCardState, tipSheetsBank, contentHash, publishState,
   siblingHash, siblingPublishState, mismatches, onApprove, onRemoveApproval, expanded, startInEdit = false,
-  onCompare, compact = false,
+  onCompare, compact = false, highlight = '', editBlocked = '',
 }) => {
   const [cardError, setCardError] = useState('');
   const [open, setOpen] = useState(expanded === true);
@@ -200,10 +203,14 @@ export const ProcedureCard = React.memo(({
           </label>
           <span id={doneHintId} className="ui-visually-hidden">Your own checklist. It does not approve or send the card.</span>
           {!editor.isOpen && item && (
-            <button ref={editButtonRef} type="button" className="ui-btn ui-btn--primary" aria-label={`Edit ${cardLabel(examName, page)}`} onClick={startEditing}>
+            <button
+              ref={editButtonRef} type="button" className="ui-btn ui-btn--primary" aria-label={`Edit ${cardLabel(examName, page)}`}
+              onClick={startEditing} disabled={!!editBlocked} aria-describedby={editBlocked ? `${uid}-edit-blocked` : undefined}
+            >
               Edit
             </button>
           )}
+          {!editor.isOpen && item && editBlocked && <span id={`${uid}-edit-blocked`} className="ui-hint xc-edit-blocked">{editBlocked}</span>}
           {!editor.isOpen && <MoreMenu label={`More actions for ${examName}`} items={menuItems} />}
         </div>
       </div>
@@ -246,7 +253,7 @@ export const ProcedureCard = React.memo(({
         )}
         {isOpen && !editor.isOpen && (
           <div className="xc-view">
-            <StoredCard html={contentHTML} />
+            <StoredCard html={contentHTML} highlight={highlight} />
             <CommentBox comment={comment} examName={examName} page={page} />
           </div>
         )}

@@ -199,3 +199,6 @@ body:has(.xc-bar) .ui-toast-region { bottom: 6rem; }
 .xc-chip-btn { font: inherit; font-size: inherit; cursor: pointer; }
 .xc-chip-btn:hover { text-decoration: underline; }
 .xc-compare { align-self: flex-start; margin-top: var(--space-2); }
+/* A facility row Compare points at (the two cards disagree about it). */
+.xc-stored tr.xc-row-flag > td { background: var(--color-attention-bg) !important; box-shadow: inset 0 0 0 2px var(--color-attention-border); }
+.xc-edit-blocked { flex-basis: 100%; text-align: right; }

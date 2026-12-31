@@ -4,6 +4,7 @@
 // the cards that changed.
 import { parseCard, parseCRCard } from '../../cardParser';
 import { stripOOSPreserved } from '../../cardBuilder';
+import { facilityAnswersNotOnCard } from '../../cardLayout';
 import { matrixMismatches } from '../../reviewHelpers';
 
 const CACHE_LIMIT = 3000;
@@ -34,7 +35,8 @@ const cachedParse = (parse, html) => {
   if (!parseCache.has(key)) {
     if (parseCache.size > CACHE_LIMIT) parseCache.clear();
     const parsed = parse(html);
-    parseCache.set(key, { outOfScope: !!parsed.outOfScope, entityMatrix: parsed.entityMatrix || [] });
+    // noList: no facility table, so the parser filled in answers nobody gave.
+    parseCache.set(key, { outOfScope: !!parsed.outOfScope, entityMatrix: parsed.entityMatrix || [], noList: facilityAnswersNotOnCard(html, parsed) });
   }
   return parseCache.get(key);
 };
@@ -55,8 +57,8 @@ export const groupExams = (dbProcedures) => {
 
 /**
  * Facilities whose answer differs between each exam's two cards
- * (baseName → [{ entity, sch, cr }]). Exams where either card is out of scope
- * are skipped.
+ * (baseName → [{ entity, sch, cr }]). Exams where either card is out of scope,
+ * or has no facility table (its answers are made up), are skipped.
  */
 export const findMismatches = (groups) => {
   const out = {};
@@ -66,7 +68,7 @@ export const findMismatches = (groups) => {
     try {
       const sch = cachedParse(parseCard, schItem.Scheduling_x0020_Instructions || '');
       const cr = cachedParse(parseCRCard, crItem.Clinical_x0020_Review_x0020_Notes || crItem.Scheduling_x0020_Instructions || '');
-      if (sch.outOfScope || cr.outOfScope) continue;
+      if (sch.outOfScope || cr.outOfScope || sch.noList || cr.noList) continue;
       const list = matrixMismatches(sch.entityMatrix, cr.entityMatrix);
       if (list.length) out[baseName] = list;
     } catch (e) {

@@ -6,7 +6,10 @@ import { memo, useEffect, useRef } from 'react';
 // would show a broken-image icon. Images that fail to load are hidden; they
 // still appear once the card is on SharePoint.
 // Memoized so typing in the comment box doesn't redraw the card.
-const StoredCard = memo(({ html }) => {
+// highlight: facility codes whose row in the card's facility table is marked
+// (Compare marks the facilities the two cards disagree about).
+const key = (text) => String(text || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const StoredCard = memo(({ html, highlight = '' }) => {
   const ref = useRef(null);
 
   useEffect(() => {
@@ -23,6 +26,23 @@ const StoredCard = memo(({ html }) => {
       else img.addEventListener('error', () => hide(img), { once: true });
     });
   }, [html]);
+
+  useEffect(() => {
+    const root = ref.current;
+    if (!root) return undefined;
+    const wanted = new Set(String(highlight).split(',').filter(Boolean));
+    const marked = [];
+    if (wanted.size) {
+      root.querySelectorAll('tr').forEach((tr) => {
+        const first = tr.querySelector('td');
+        if (first && wanted.has(key(first.textContent))) {
+          tr.classList.add('xc-row-flag');
+          marked.push(tr);
+        }
+      });
+    }
+    return () => marked.forEach((tr) => tr.classList.remove('xc-row-flag'));
+  }, [html, highlight]);
 
   if (!html) return <p className="xc-empty">There is nothing on this card yet.</p>;
   return <div ref={ref} className="html-content legacy-content-wrapper xc-stored" dangerouslySetInnerHTML={{ __html: html }} />;

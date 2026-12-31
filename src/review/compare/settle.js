@@ -3,13 +3,18 @@
 import { facilityAnswersNotOnCard } from '../../cardLayout';
 import { readCard } from '../../cardRead';
 import { facilityLabel } from '../../lookup/liveExams';
+import { matrixMismatches } from '../../matrixMismatches';
 import { applyPerforms } from '../../performsSync';
 import { cardPublishStatus } from '../../publish/changes';
-import { answerWords, approvalWho, cardKind } from '../../reviewHelpers';
+import { canonicalText } from '../../publish/canonical';
+import { linkTargets } from '../../publish/roundTrip';
+import { answerWords, approvalWho, cardKind, pageName } from '../../reviewHelpers';
 import { buildCard } from '../card/savePlan';
 
 export const FIELD = { SCH: 'Scheduling_x0020_Instructions', CR: 'Clinical_x0020_Review_x0020_Notes' };
-const key = (entity) => String(entity || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+export const PAGES = ['SCH', 'CR'];
+export const key = (entity) => String(entity || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const itemOf = (group, page) => (page === 'SCH' ? group?.schItem : group?.crItem);
 
 /** The card's stored HTML, read the same way the editor's answer copy reads it. */
 export const storedHtml = (page, item) => (page === 'SCH'
@@ -17,63 +22,122 @@ export const storedHtml = (page, item) => (page === 'SCH'
   : (item?.Clinical_x0020_Review_x0020_Notes || item?.Scheduling_x0020_Instructions || ''));
 
 /**
- * Can this card's facility answers be changed from the compare page? Not when
- * it has no facility table (its answers would be made up for every other
- * facility) or its layout can't be read. Returns '' or the reason.
+ * One card as Compare sees it: { page, item, html, parsed, problem }.
+ * problem: '' when its facility answers can be compared and changed here,
+ * otherwise why not (missing, unreadable, no facility table, out of scope).
+ * A card with no facility table has answers the reader filled in for every
+ * facility; those are nobody's answers, so they are never shown or used.
  */
-export const cantSettle = (page, item) => {
-  if (!item) return `There is no ${cardKind(page)}.`;
+export const readSide = (group, page) => {
+  const item = itemOf(group, page);
+  if (!item) return { page, item: null, html: '', parsed: null, problem: `This exam has no ${cardKind(page)}.` };
   const html = storedHtml(page, item);
-  let parsed;
-  try { parsed = readCard(page, html); } catch { return `The ${cardKind(page)} can’t be read. Open it in the editor.`; }
-  if (facilityAnswersNotOnCard(html, parsed)) return `The ${cardKind(page)} has no facility table. Set its answers in its editor.`;
-  return '';
+  let parsed = null;
+  try { parsed = readCard(page, html); } catch { /* below */ }
+  if (!parsed) return { page, item, html, parsed: null, problem: `The ${cardKind(page)} can’t be read here. Open it in its editor.` };
+  if (parsed.outOfScope) return { page, item, html, parsed, problem: `The ${cardKind(page)} is marked out of scope.`, outOfScope: true };
+  if (facilityAnswersNotOnCard(html, parsed)) {
+    return { page, item, html, parsed, problem: `The ${cardKind(page)} has no facility table, so it gives no facility answers to compare. Set them in its editor.` };
+  }
+  return { page, item, html, parsed, problem: '' };
+};
+
+/** Both cards, and where they disagree (only when both give real answers). */
+export const compareExam = (group) => {
+  const sides = { SCH: readSide(group, 'SCH'), CR: readSide(group, 'CR') };
+  const comparable = !sides.SCH.problem && !sides.CR.problem;
+  const notes = (page) => new Map((sides[page].parsed?.entityMatrix || []).map((r) => [key(r.entity), (r.notes || '').trim()]));
+  const schNotes = notes('SCH');
+  const crNotes = notes('CR');
+  const mismatches = comparable
+    ? matrixMismatches(sides.SCH.parsed.entityMatrix, sides.CR.parsed.entityMatrix).map((m) => ({
+      ...m, schNote: schNotes.get(key(m.entity)) || '', crNote: crNotes.get(key(m.entity)) || '',
+    }))
+    : [];
+  return { sides, comparable, mismatches };
+};
+
+// What rebuilding a card would change besides its facility answers: text or
+// links the card reader doesn't keep, and facility rows the builder adds or
+// drops to follow the Facilities list. Returns plain phrases, [] when none.
+const sideEffects = (page, side, entityLinks) => {
+  const out = [];
+  let rebuilt;
+  try { rebuilt = buildCard(page, side.parsed, entityLinks); } catch { return ['its layout can’t be rebuilt']; }
+  const before = (side.parsed.entityMatrix || []).map((r) => key(r.entity)).sort().join(',');
+  let after = '';
+  try { after = (readCard(page, rebuilt).entityMatrix || []).map((r) => key(r.entity)).sort().join(','); } catch { /* counted below */ }
+  if (before !== after) out.push('facilities would be added to or taken off its list, to match the Facilities page');
+  if (linkTargets(side.html).join('\n') !== linkTargets(rebuilt).join('\n')) out.push('some links on it would change');
+  if (canonicalText(side.html) !== canonicalText(rebuilt)) out.push('some of its other text would change');
+  return [...new Set(out)];
 };
 
 /**
  * choices: [{ entity, answer }] (answer: 'YES' | 'NO' | 'OOS').
- * Returns { writes: [{ page, procedure, field, html, entities }], blocked: [{ page, reason }] }.
+ * Returns { writes: [{ page, procedure, field, before, html, entities }], blocked: [{ page, reason }] }.
  * A card already giving every chosen answer gets no write, so its approval stands.
+ * A card whose rebuild would change more than those answers is blocked: the
+ * editor shows the whole change, so the person is sent there.
  */
 export const planSettle = ({ group, choices, entityLinks }) => {
-  const changes = new Map(choices.map((c) => [key(c.entity), { entity: c.entity, performs: c.answer }]));
+  const { sides, comparable } = compareExam(group);
   const writes = [];
   const blocked = [];
-  for (const page of ['SCH', 'CR']) {
-    const item = page === 'SCH' ? group.schItem : group.crItem;
-    if (!item) continue;
-    const html = storedHtml(page, item);
-    let parsed;
-    try { parsed = readCard(page, html); } catch { parsed = null; }
-    const rows = parsed?.entityMatrix || [];
+  if (!comparable) {
+    for (const p of PAGES) if (sides[p].problem) blocked.push({ page: p, reason: sides[p].problem });
+    return { writes, blocked };
+  }
+  const changes = new Map(choices.map((c) => [key(c.entity), { entity: c.entity, performs: c.answer }]));
+  for (const page of PAGES) {
+    const side = sides[page];
+    const rows = side.parsed.entityMatrix || [];
     // Only facilities this card lists and answers differently.
     const mine = new Map([...changes].filter(([k, c]) => rows.some((r) => key(r.entity) === k && r.performs !== c.performs)));
     if (!mine.size) continue;
-    const reason = cantSettle(page, item);
-    if (reason) {
-      blocked.push({ page, reason });
+    const extra = sideEffects(page, side, entityLinks);
+    if (extra.length) {
+      blocked.push({ page, reason: `Saving the ${cardKind(page)} here would change more than its facility answer: ${extra.join('; ')}. Use its Edit button instead, so you can see the whole change before saving.` });
       continue;
     }
     const { matrix, updated } = applyPerforms(rows, mine);
     if (!updated.length) continue;
-    const data = { ...parsed, procedureName: parsed.procedureName || group.baseName, entityMatrix: matrix };
-    writes.push({ page, procedure: item.Procedure, field: FIELD[page], html: buildCard(page, data, entityLinks), entities: updated });
+    const data = { ...side.parsed, procedureName: side.parsed.procedureName || group.baseName, entityMatrix: matrix };
+    writes.push({
+      page, procedure: side.item.Procedure, field: FIELD[page], before: side.html, html: buildCard(page, data, entityLinks), entities: updated,
+    });
   }
   return { writes, blocked };
 };
 
-/** The question asked before the writes. approvals: { SCH, CR } of { hash, state }. */
-export const settleQuestion = ({ examName, choices, writes, approvals = {} }) => {
-  const details = choices.map((c) => `${facilityLabel(c.entity)}: ${answerWords(c.answer)}`);
-  const changed = writes.map((w) => `the ${cardKind(w.page)}`).join(' and ');
+/** A plan, reduced to what the person agreed to: which cards, from what, to what. */
+export const planKey = (plan) => JSON.stringify(plan.writes.map((w) => [w.page, w.before, w.html]));
+
+const quote = (text) => `“${text.length > 120 ? `${text.slice(0, 117)}…` : text}”`;
+
+/**
+ * The question asked before the writes. approvals: { SCH, CR } of { hash, state }.
+ * notes: { SCH, CR } of Map(entityKey -> note) so the person sees a note that
+ * stays beside the new answer. changedMeanwhile: say the card changed since.
+ */
+export const settleQuestion = ({ examName, choices, writes, approvals = {}, notes = {}, changedMeanwhile = false }) => {
+  const lines = choices.map((c) => {
+    const kept = PAGES
+      .map((p) => [p, notes[p]?.get(key(c.entity))])
+      .filter(([, n]) => n)
+      .map(([p, n]) => ` Note on the ${pageName(p).toLowerCase()} card stays: ${quote(n)}`);
+    return `${facilityLabel(c.entity)}: ${answerWords(c.answer)}.${kept.join('')}`;
+  });
   const ended = writes
     .filter((w) => cardPublishStatus(approvals[w.page]?.hash, approvals[w.page]?.state).approved)
     .map((w) => `The ${cardKind(w.page)} was approved to send by ${approvalWho(approvals[w.page].state)}. This change ends that approval.`);
+  const one = writes.length === 1;
+  const changed = writes.map((w) => `the ${cardKind(w.page)}`).join(' and ');
   return {
-    title: 'Make both cards say the same?',
-    body: `This changes ${changed} for ${examName}. Both cards will say:`,
-    details: [...details, ...ended],
-    confirmLabel: 'Save on both cards',
+    title: changedMeanwhile ? 'The card changed while you were deciding' : 'Make both cards say the same?',
+    body: `${changedMeanwhile ? 'Someone saved a change to it just now. Check again. ' : ''}This changes ${changed} for ${examName}, so both cards say:`,
+    details: [...lines, ...ended],
+    confirmLabel: one ? `Change the ${cardKind(writes[0].page)}` : 'Change both cards',
     cancelLabel: 'Cancel',
   };
 };
