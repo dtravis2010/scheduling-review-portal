@@ -9,8 +9,11 @@
 // beside Offered), so they are left off and the save question says so.
 
 // Three-state status classifier: handles colored bold text (YES/NO/OOS) and legacy badges.
+// A kept link ("[except weekends](https://…)") counts by its label only.
+export const visibleText = (text) => String(text || '').replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '$1');
+
 export const classifyPerforms = (rawText) => {
-  const t = (rawText || '').toUpperCase().trim();
+  const t = visibleText(rawText).toUpperCase().trim();
   if (!t) return 'YES';
   if (t.startsWith('OOS') || t.startsWith('OUT OF SCOPE')) return 'OOS';
   if (t === 'NO' || t.startsWith('NO ')) return 'NO';
@@ -40,12 +43,15 @@ export const keptWording = (row) => {
 
 // The editor value without words that went with an answer since changed, for
 // after a save: they are off the stored card, so changing the answer back
-// later must not bring them back. `only`: limit to these entities.
+// later must not bring them back. `only`: these entities, whatever their
+// answer is now (edits made while the save was on its way).
 export const dropStaleWording = (value, only = null) => {
   if (!value?.entityMatrix) return value;
   let changed = false;
   const entityMatrix = value.entityMatrix.map((r) => {
-    if (!r.performsText || keptWording(r) || (only && !only.has(r.entity))) return r;
+    // Listed entities lose their words whatever the answer is now: they are
+    // off the stored card, even if the answer was changed back meanwhile.
+    if (!r.performsText || (only ? !only.has(r.entity) : keptWording(r))) return r;
     changed = true;
     const { performsText: _gone, ...rest } = r;
     return rest;

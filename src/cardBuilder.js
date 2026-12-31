@@ -47,7 +47,9 @@ const notesWithLinks = (text) => {
   while ((m = re.exec(text)) !== null) {
     if (m.index > last) parts.push(esc(text.slice(last, m.index)));
     const label = m[1];
-    const url = m[2].replace(/:/g, C); // SharePoint-safe colon encoding in href
+    // Quotes and angle brackets escaped so the address can't end the attribute;
+    // '&' is left as is, so stored links build exactly as before.
+    const url = m[2].replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/:/g, C); // SharePoint-safe colon encoding in href
     parts.push(`<a href="${url}" target="_blank" rel="noopener" style="${linkStyle}">${esc(label)}</a>`);
     last = m.index + m[0].length;
   }

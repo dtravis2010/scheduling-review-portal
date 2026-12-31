@@ -207,3 +207,33 @@ describe('after a save, dropped words stay dropped', () => {
     expect(cellOf(buildCard('SCH', back, LINKS), 'THB')).toBe('NO');
   });
 });
+
+describe('second review fixes', () => {
+  test('a link address never decides the answer', () => {
+    const link = (label, url) => `<a href="${url}">${label}</a>`;
+    const yesUrl = sch({ THB: 'NO' }).replace(/(THB[\s\S]*?<strong>)NO(<\/strong>)/, `$1${link('NO - except weekends', 'https&#58;//example.org/yes')}$2`);
+    expect(rowOf('SCH', yesUrl, 'THB').performs).toBe('NO');
+    expect(buildCardHTML(parseCard(yesUrl), LINKS)).toMatch(/THB[\s\S]*?<strong><a href="https&#58;\/\/example\.org\/yes"[^>]*>NO - except weekends<\/a><\/strong>/);
+    const oos = sch({ THB: 'OOS' }).replace(/(THB[\s\S]*?<strong>)OOS(<\/strong>)/, `$1${link('OUT OF SCOPE', 'https&#58;//example.org/info')}$2`);
+    expect(rowOf('SCH', oos, 'THB').performs).toBe('OOS');
+  });
+
+  test('a quote in a link address cannot leave the href', () => {
+    const html = sch({ THB: 'NO' }).replace(/(THB[\s\S]*?<strong>)NO(<\/strong>)/, '$1NO - <a href="https&#58;//example.org/&quot;onmouseover=&quot;alert(1)">hours</a>$2');
+    const rebuilt = buildCardHTML(parseCard(html), LINKS);
+    const doc = document.implementation.createHTMLDocument('');
+    doc.body.innerHTML = rebuilt;
+    const a = [...doc.querySelectorAll('a')].find((n) => n.textContent === 'hours');
+    expect(a).toBeTruthy();
+    expect(a.getAttribute('onmouseover')).toBeNull();
+  });
+
+  test('words dropped by a save stay dropped even if the answer was changed back during it', () => {
+    const start = readCard('SCH', worded(sch({ THB: 'NO' })));
+    const saved = { ...start, entityMatrix: start.entityMatrix.map((r) => (r.entity === 'THB' ? { ...r, performs: 'YES' } : r)) };
+    const stale = staleWordingEntities(saved);
+    const meanwhile = { ...saved, entityMatrix: saved.entityMatrix.map((r) => (r.entity === 'THB' ? { ...r, performs: 'NO' } : r)) };
+    const now = dropStaleWording(meanwhile, stale);
+    expect(now.entityMatrix.find((r) => r.entity === 'THB')).toEqual({ entity: 'THB', performs: 'NO', notes: '' });
+  });
+});

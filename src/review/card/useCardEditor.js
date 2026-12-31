@@ -150,6 +150,7 @@ export const useCardEditor = (props) => {
     }
     busy.current = true;
     const snapshot = value;
+    const stale = staleWordingEntities(snapshot);
     let slowTimer;
     let landed = false;
     try {
@@ -167,6 +168,11 @@ export const useCardEditor = (props) => {
         const newHTML = buildCard(page, markFacilitiesNotSet(snapshot, assumed), links);
         await onSaveProcedureContent(item.Procedure, FIELD[page], newHTML);
         baseHtml.current = newHTML;
+        // Words that went with a changed answer are off the stored card now:
+        // forget them at once (even if a follow-up write fails), so changing
+        // the answer back later can't bring them back. Edits typed while the
+        // save was on its way are kept.
+        if (stale.size) setValue((v) => dropStaleWording(v, stale));
         // An out-of-scope card shows no facility answers, so none are stored yet.
         if (!snapshot.outOfScope) setAssumed(false);
       } catch (e) {
@@ -235,15 +241,8 @@ export const useCardEditor = (props) => {
         setError([...problems, ...notes].join('\n'));
         return false;
       }
-      // Words that went with a changed answer are off the stored card now:
-      // forget them, so changing the answer back later can't bring them back.
-      // Edits typed while the save was on its way are kept.
-      const stale = staleWordingEntities(snapshot);
-      if (stale.size) {
-        savedMatrix.current = dropStaleWording(snapshot).entityMatrix || [];
-        setValue((v) => dropStaleWording(v, stale));
-      }
-      setStart(structuredClone(dropStaleWording(snapshot)));
+      if (stale.size) savedMatrix.current = dropStaleWording(snapshot, stale).entityMatrix || [];
+      setStart(structuredClone(dropStaleWording(snapshot, stale)));
       landed = true;
       toast([`Saved ${cardLabel(examName, page)}.`, ...notes].join('\n'), { tone: 'ok', duration: notes.length ? 12000 : undefined });
       return true;
