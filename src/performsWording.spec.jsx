@@ -219,7 +219,7 @@ describe('second review fixes', () => {
   });
 
   test('a quote in a link address cannot leave the href', () => {
-    const html = sch({ THB: 'NO' }).replace(/(THB[\s\S]*?<strong>)NO(<\/strong>)/, '$1NO - <a href="https&#58;//example.org/&quot;onmouseover=&quot;alert(1)">hours</a>$2');
+    const html = sch({ THB: 'NO' }).replace(/(THB[\s\S]*?<strong>)NO(<\/strong>)/, '$1NO - <a href="https&#58;//example.org/&quot;onmouseover=&quot;evil&quot;">hours</a>$2');
     const rebuilt = buildCardHTML(parseCard(html), LINKS);
     const doc = document.implementation.createHTMLDocument('');
     doc.body.innerHTML = rebuilt;
@@ -235,5 +235,13 @@ describe('second review fixes', () => {
     const meanwhile = { ...saved, entityMatrix: saved.entityMatrix.map((r) => (r.entity === 'THB' ? { ...r, performs: 'NO' } : r)) };
     const now = dropStaleWording(meanwhile, stale);
     expect(now.entityMatrix.find((r) => r.entity === 'THB')).toEqual({ entity: 'THB', performs: 'NO', notes: '' });
+  });
+});
+
+describe('closer look at answer links', () => {
+  test('a link with bold text inside is kept', () => {
+    const html = sch({ THB: 'NO' }).replace(/(THB[\s\S]*?<strong>)NO(<\/strong>)/, '$1NO - <a href="https&#58;//example.org/hours"><b>except</b> weekends</a>$2');
+    expect(rowOf('SCH', html, 'THB').performsText).toBe('NO - [except weekends](https://example.org/hours)');
+    expect(buildCardHTML(parseCard(html), LINKS)).toMatch(/THB[\s\S]*?NO - <a href="https&#58;\/\/example\.org\/hours"[^>]*>except weekends<\/a>/);
   });
 });

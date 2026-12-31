@@ -118,7 +118,13 @@ const answerCellText = (td) => {
   if (!td) return '';
   const copy = td.cloneNode(true);
   copy.innerHTML = copy.innerHTML.replace(/<br\s*\/?>|<\/(?:p|div|li)>/gi, ' ');
-  return notesCellToMarkdown(copy).replace(/\s+/g, ' ').trim();
+  // Each web link becomes [label](address), whatever formatting is inside it.
+  for (const a of [...copy.querySelectorAll('a')]) {
+    const href = (a.getAttribute('href') || '').trim();
+    const label = (a.textContent || '').replace(/[[\]]/g, '').replace(/\s+/g, ' ').trim();
+    if (label && /^https?:\/\/[^\s)]+$/i.test(href)) a.replaceWith(copy.ownerDocument.createTextNode(`[${label}](${href})`));
+  }
+  return (copy.textContent || '').replace(/\s+/g, ' ').trim();
 };
 
 const parseEntityMatrix = (table) => {
