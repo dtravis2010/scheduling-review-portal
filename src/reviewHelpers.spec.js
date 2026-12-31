@@ -83,7 +83,7 @@ describe('save confirmation', () => {
   test('an answer copied to an approved matching card names the facilities and the approval', () => {
     const q = ask({ siblingUpdated: ['THA', 'THB'], siblingApproval: { approvedBy: 'Priscilla Adjamine' } });
     expect(q.details).toEqual([
-      'The same answer is copied to the clinical review card for Allen (THA), THB.',
+      'The same answer is copied to the clinical review card for Allen (THA), Burleson (THB).',
       'The clinical review card was approved to send by Priscilla Adjamine. That approval will no longer apply.',
     ]);
     expect(q.confirmLabel).toBe('Save both cards');

@@ -126,7 +126,7 @@ describe('summary line', () => {
   test.each([
     [{}, 'Offered at all 7 facilities'],
     [{ THAZ: 'NO', THK: 'NO' }, 'Offered at 5 of 7 facilities. Not at Azle, Kaufman'],
-    [{ THAZ: 'NO', THB: 'OOS' }, 'Offered at 5 of 7 facilities. Not at Azle. Out of scope at THB'],
+    [{ THAZ: 'NO', THB: 'OOS' }, 'Offered at 5 of 7 facilities. Not at Azle. Out of scope at Burleson'],
     [allBut('THA'), 'Offered at 1 of 7 facilities. Only at Allen'],
     [allBut(), 'Not offered at any of 7 facilities'],
   ])('%o', (performs, expected) => expect(line(performs)).toBe(expected));
