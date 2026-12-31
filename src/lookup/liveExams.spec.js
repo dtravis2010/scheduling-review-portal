@@ -238,6 +238,14 @@ describe('facility names and exam types', () => {
     expect(mapCode('WEST PLANO')).toBe(null);
   });
 
+  test('THPS is Prosper; Southlake no longer reads as THPS', () => {
+    expect(FACILITY_NAMES.THPS).toBe('Prosper');
+    for (const label of ['Prosper', 'TH Prosper']) {
+      expect(mapCode(label.toUpperCase().replace(/[^A-Z0-9]/g, '')), label).toBe('THPS');
+    }
+    expect(mapCode('SOUTHLAKE')).toBe(null);
+  });
+
   test('categoriesFor lists only exam types that have exams, in menu order', () => {
     expect(categoriesFor(exams)).toEqual(['CT', 'MRI', 'US General']);
     expect(categoriesFor([])).toEqual([]);
