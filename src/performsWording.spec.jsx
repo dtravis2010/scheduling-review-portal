@@ -301,3 +301,12 @@ test('note links build as before: labels with backslashes are left as written', 
   expect(html).toMatch(/<a href="https&#58;\/\/example\.org\/h"[^>]*>C:\\<\/a>/);
   expect(html).toMatch(/<a href="https&#58;\/\/example\.org\/s"[^>]*>\\\\server\\share<\/a>/);
 });
+
+test('an answer link address keeps its & entities through any number of rebuilds', () => {
+  const html = sch({ THB: 'NO' }).replace(/(THB[\s\S]*?<strong>)NO(<\/strong>)/, '$1NO - <a href="https&#58;//example.org/?q=&amp;lt;b&amp;x=1">hours</a>$2');
+  const once = buildCardHTML(parseCard(html), LINKS);
+  const twice = buildCardHTML(parseCard(once), LINKS);
+  const href = (h) => { const d = document.implementation.createHTMLDocument(''); d.body.innerHTML = h; return [...d.querySelectorAll('a')].find((a) => a.textContent === 'hours').getAttribute('href'); };
+  expect(href(once)).toBe('https://example.org/?q=&lt;b&x=1');
+  expect(twice).toBe(once);
+});

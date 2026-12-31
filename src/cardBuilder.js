@@ -40,7 +40,7 @@ const safeHref = (raw) => {
 // Notes use [label](address) with a plain label (no ] inside). Answer words
 // use the escaped form from performsText.js (answerWithLinks below).
 const NOTE_LINK_RE = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
-const notesWithLinks = (text, linkRe = NOTE_LINK_RE, labelOf = (l) => l) => {
+const notesWithLinks = (text, linkRe = NOTE_LINK_RE, labelOf = (l) => l, ampersands = false) => {
   if (!text) return '';
   const linkStyle = styleAttr('color:#0077c8;text-decoration:underline');
   const re = new RegExp(linkRe.source, 'g');
@@ -52,7 +52,7 @@ const notesWithLinks = (text, linkRe = NOTE_LINK_RE, labelOf = (l) => l) => {
     const label = labelOf(m[1]);
     // Quotes and angle brackets escaped so the address can't end the attribute;
     // '&' is left as is, so stored links build exactly as before.
-    const url = m[2].replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/:/g, C); // SharePoint-safe colon encoding in href
+    const url = (ampersands ? m[2].replace(/&/g, '&amp;') : m[2]).replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/:/g, C); // SharePoint-safe colon encoding in href
     parts.push(`<a href="${url}" target="_blank" rel="noopener" style="${linkStyle}">${esc(label)}</a>`);
     last = m.index + m[0].length;
   }
@@ -60,7 +60,9 @@ const notesWithLinks = (text, linkRe = NOTE_LINK_RE, labelOf = (l) => l) => {
   return parts.join('');
 };
 
-const answerWithLinks = (text) => notesWithLinks(text, LINK_RE, unescapeLabel);
+// Answer links come from the decoded address, so '&' is escaped too: an
+// address holding "&lt;" stays "&lt;" instead of turning into "<".
+const answerWithLinks = (text) => notesWithLinks(text, LINK_RE, unescapeLabel, true);
 
 // ─────────── Shared sections ───────────
 
