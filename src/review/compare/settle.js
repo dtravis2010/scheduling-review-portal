@@ -129,7 +129,9 @@ const facilityRows = (html) => {
         // A line break inside the answer reads as a space, as on the card reader.
         answer: norm(spacedText(cells[1])).toUpperCase(),
         // Line breaks and links inside the answer cell, which a rebuild must keep too.
-        answerShape: cells[1] ? cells[1].querySelectorAll('br, li, p, div').length : 0,
+        // Formatting too (strikethrough, italics…): the builder writes only
+        // its own colored bold, so a rebuild would lose any other.
+        answerShape: cells[1] ? cells[1].querySelectorAll('br, li, p, div, s, strike, del, ins, u, em, i, b, mark, font, sup, sub').length : 0,
         answerLinks: cells[1] ? linkTargets(cells[1].innerHTML).join('\n') : '',
         note,
         // Line breaks, bullets and paragraphs inside a note.

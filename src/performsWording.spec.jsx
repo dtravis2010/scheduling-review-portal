@@ -259,3 +259,16 @@ describe('fourth review: link addresses', () => {
     expect(buildCardHTML(parseCard(html), LINKS)).toContain('<a href="https&#58;//example.org/docs/hours_%28weekends%29"');
   });
 });
+
+describe('fifth review: formatting inside another answer', () => {
+  test('Compare: settling another facility is blocked when a rebuild would lose strikethrough in an answer', () => {
+    const g = {
+      baseName: 'CT HEAD', Entity0Id: 24, ModalityId: 1,
+      schItem: { Procedure: 'CT HEAD_SCH', Scheduling_x0020_Instructions: sch({ THD: 'NO' }) },
+      crItem: { Procedure: 'CT HEAD_CR', Clinical_x0020_Review_x0020_Notes: worded(cr({ THB: 'NO' }), 'THB', 'NO', '<s>YES</s> NO') },
+    };
+    const plan = planSettle({ group: g, choices: [{ entity: 'THD', answer: 'NO' }], entityLinks: {} });
+    expect(plan.writes).toEqual([]);
+    expect(plan.blocked[0].reason).toMatch(/other facility rows/);
+  });
+});
