@@ -31,7 +31,7 @@ export const FACILITY_NAMES = {
   THRW: 'Rockwall',
   THS: 'Stephenville',
   THSW: 'Southwest',
-  THWP: 'West Plano',
+  THWP: 'Willow Park',
   THPPIC: 'Plano PIC',
 };
 
