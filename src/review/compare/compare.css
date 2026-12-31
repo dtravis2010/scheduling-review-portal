@@ -21,6 +21,7 @@
 .cmp-table thead th { font-weight: 700; }
 .cmp-table tbody th { font-weight: 700; }
 .cmp-answer { display: block; font-weight: 700; }
+.cmp-wording { display: block; margin-top: var(--space-1); font-size: var(--text-xs); color: var(--color-attention-text); font-style: italic; overflow-wrap: break-word; }
 .cmp-note { display: block; margin-top: var(--space-1); color: var(--color-text-muted); overflow-wrap: break-word; }
 .cmp-choices, .cmp-all { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
