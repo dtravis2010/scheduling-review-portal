@@ -159,8 +159,18 @@ export default function App() {
 
   // For Compare's Undo, which can run after its page has gone: the card as
   // stored now, and whether a card holds an open editor.
-  const getStored = useCallback((procedure) => latest.current.dbProcedures.find((p) => p?.Procedure === procedure), []);
-  const isEditing = useCallback((key) => isBusy((k) => k === key), [isBusy]);
+  // Both read this page's live copy, which stops updating once Edit exams is
+  // closed: then getStored answers null and Undo refuses (isOpen false).
+  const pageOpen = useRef(true);
+  useEffect(() => {
+    pageOpen.current = true;
+    return () => { pageOpen.current = false; };
+  }, []);
+  const cardStatesNow = useRef(cardStates);
+  useEffect(() => { cardStatesNow.current = cardStates; });
+  const isOpen = useCallback(() => pageOpen.current, []);
+  const getStored = useCallback((procedure) => (pageOpen.current ? latest.current.dbProcedures.find((p) => p?.Procedure === procedure) : null), []);
+  const isEditing = useCallback((key) => !!cardStatesNow.current[key]?.editorOpen, []);
 
   const cardProps = {
     onUpdateReview: updateReview,
@@ -477,6 +487,7 @@ export default function App() {
                 stillDisagree={disagreeNames}
                 examOrder={examOrder}
                 getStored={getStored}
+                isOpen={isOpen}
                 isEditing={isEditing}
                 data={data}
                 cardProps={cardProps}

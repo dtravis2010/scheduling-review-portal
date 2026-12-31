@@ -77,11 +77,56 @@ const outsideFacilityTable = (html) => {
   };
 };
 
+// Each facility row as people read it, to spot a rebuild changing a row it
+// should only copy: { entity key -> { cells, answer, note, shape, links } },
+// plus `rows`, the number of data rows (merged rows count too).
+const norm = (t) => String(t || '').replace(/\u00A0/g, ' ').replace(/\s+/g, ' ').trim();
+const facilityRows = (html) => {
+  inertDoc ||= document.implementation.createHTMLDocument('');
+  const root = inertDoc.createElement('div');
+  root.innerHTML = html || '';
+  const out = { rows: 0, byEntity: new Map() };
+  root.querySelectorAll('table').forEach((t) => {
+    if (![...t.querySelectorAll('th')].some((th) => /performs/i.test(th.textContent || ''))) return;
+    t.querySelectorAll('tr').forEach((tr) => {
+      const cells = [...tr.querySelectorAll('td')];
+      if (!cells.length) return;
+      out.rows += 1;
+      const noteCell = cells[2];
+      let note = norm(noteCell?.textContent);
+      if (/^[-–—]$/.test(note)) note = ''; // a dash is an empty note
+      out.byEntity.set(key(cells[0].textContent), {
+        cells: cells.length,
+        answer: norm(cells[1]?.textContent).toUpperCase(),
+        note,
+        // Line breaks, bullets and paragraphs inside a note.
+        shape: note ? noteCell.querySelectorAll('br, li, p, div').length : 0,
+        links: note ? linkTargets(noteCell.innerHTML).join('\n') : '',
+      });
+    });
+  });
+  return out;
+};
+
+// Does the rebuilt facility table say what the stored one does, apart from
+// the chosen answers? Row order, facility address links and dash notes don't count.
+const rowChanges = (beforeHtml, afterHtml, chosen) => {
+  const was = facilityRows(beforeHtml);
+  const now = facilityRows(afterHtml);
+  if (was.rows !== now.rows) return true;
+  for (const [k, r] of was.byEntity) {
+    const n = now.byEntity.get(k);
+    if (!n || n.cells !== r.cells || n.note !== r.note || n.shape !== r.shape || n.links !== r.links) return true;
+    if (!chosen.has(k) && n.answer !== r.answer) return true;
+  }
+  return false;
+};
+
 // What rebuilding a card would change besides its facility answers: text,
 // links or formatting outside the facility table that the card reader
 // doesn't keep, and facilities the builder adds or drops to follow the
 // Facilities page. Returns plain phrases, [] when none.
-const sideEffects = (page, side, entityLinks) => {
+const sideEffects = (page, side, entityLinks, chosen = new Map()) => {
   const out = [];
   let rebuilt;
   try { rebuilt = buildCard(page, side.parsed, entityLinks); } catch { return ['its layout can’t be rebuilt']; }
@@ -89,6 +134,15 @@ const sideEffects = (page, side, entityLinks) => {
   let after = '';
   try { after = (readCard(page, rebuilt).entityMatrix || []).map((r) => key(r.entity)).sort().join(','); } catch { /* counted below */ }
   if (before !== after) out.push('facilities would be added to or taken off its facility table, to match the Facilities page');
+  else {
+    // The facility table as it would be stored with the chosen answers.
+    let withAnswers = rebuilt;
+    try {
+      const { matrix } = applyPerforms(side.parsed.entityMatrix || [], chosen);
+      withAnswers = buildCard(page, { ...side.parsed, entityMatrix: matrix }, entityLinks);
+    } catch { /* compared as is */ }
+    if (rowChanges(side.html, withAnswers, chosen)) out.push('other facility rows (their answer wording, notes, line breaks or links) would change');
+  }
   const was = outsideFacilityTable(side.html);
   const now = outsideFacilityTable(rebuilt);
   if (was.links !== now.links) out.push('some links on it would change');
@@ -119,7 +173,7 @@ export const planSettle = ({ group, choices, entityLinks }) => {
     // Only facilities this card lists and answers differently.
     const mine = new Map([...changes].filter(([k, c]) => rows.some((r) => key(r.entity) === k && r.performs !== c.performs)));
     if (!mine.size) continue;
-    const extra = sideEffects(page, side, entityLinks);
+    const extra = sideEffects(page, side, entityLinks, mine);
     if (extra.length) {
       blocked.push({ page, reason: `Saving the ${cardKind(page)} here would change more than its facility answer: ${extra.join('; ')}. Make this change in its editor instead, and check the card after saving.` });
       continue;

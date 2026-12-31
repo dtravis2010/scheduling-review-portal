@@ -74,7 +74,7 @@ const NotComparable = ({ sides }) => {
 };
 
 export default function CompareView({
-  examName, group, stillDisagree = [], examOrder = [], data, cardProps, cardStates, onBack, onCompare, getStored, isEditing,
+  examName, group, stillDisagree = [], examOrder = [], data, cardProps, cardStates, onBack, onCompare, getStored, isEditing, isOpen = () => true,
 }) {
   const [phase, setPhase] = useState('idle'); // 'idle' | 'asking' | 'saving' | 'slow'
   const [problem, setProblem] = useState('');
@@ -129,6 +129,10 @@ export default function CompareView({
   // this page, so it reads the cards as stored now (getStored), and refuses
   // when one has changed since, is gone, or has its editor open.
   const undo = async (exam, writes) => {
+    if (!isOpen()) {
+      toast(`Couldn't undo for ${exam}: Edit exams has been closed, so the cards can't be checked first. Open Edit exams and use History for this exam.`, { tone: 'problem' });
+      return;
+    }
     const current = writes.map((w) => ({ w, item: getStored(w.procedure) }));
     const gone = current.find(({ item }) => !item);
     if (gone) {
@@ -290,6 +294,7 @@ export default function CompareView({
       <div ref={summaryRef} tabIndex={-1} className="cmp-summary">{summary}</div>
       {mismatches.length > 0 && next}
 
+      <p className="cmp-swipe ui-hint">Swipe sideways on a card to see all of it.</p>
       <div className="cmp-cols">
         {PAGES.map((page) => {
           const item = sides[page].item;

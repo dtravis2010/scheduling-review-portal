@@ -52,3 +52,8 @@
 }
 .cmp-col .xc-stored img { max-width: 100%; height: auto; }
 .cmp-col-title { margin: 0; font-size: var(--text-md); font-weight: 700; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+
+/* The card's own frame hides overflow; let a too-wide table scroll inside the card instead. */
+.cmp-col .xc-stored [style*="overflow"] { overflow: visible !important; }
+.cmp-swipe { margin: 0; }
+@media (min-width: 641px) { .cmp-swipe { display: none; } }

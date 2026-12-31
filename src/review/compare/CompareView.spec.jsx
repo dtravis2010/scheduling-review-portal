@@ -32,6 +32,7 @@ const both = (code, answer) => new RegExp(`\\b${code}\\)?: make both cards say $
 
 // What is stored now, as App's getStored reads it (outlives the page).
 const db = { group: null };
+const closed = { now: false };
 const getStored = (procedure) => [db.group?.schItem, db.group?.crItem].find((i) => i?.Procedure === procedure);
 
 const setup = ({ group, cardStates = {}, data = {}, host = false, stillDisagree = [], examOrder = [], isEditing = () => false } = {}) => {
@@ -44,7 +45,7 @@ const setup = ({ group, cardStates = {}, data = {}, host = false, stillDisagree 
     onViewHistory: vi.fn(),
   };
   const all = {
-    examName: 'CT HEAD', group: g, cardStates, onBack: vi.fn(), onCompare: vi.fn(), cardProps, stillDisagree, examOrder, getStored, isEditing,
+    examName: 'CT HEAD', group: g, cardStates, onBack: vi.fn(), onCompare: vi.fn(), cardProps, stillDisagree, examOrder, getStored, isEditing, isOpen: () => !closed.now,
     data: { entityLinks: {}, entityLinksStatus: 'ready', reviewsDB: {}, cardHashes: {}, publishState: {}, tipSheetsBank: [], ...data },
   };
   const draw = (p) => <>{host && <FeedbackHost />}<CompareView {...p} /></>;
@@ -58,7 +59,7 @@ const setup = ({ group, cardStates = {}, data = {}, host = false, stillDisagree 
   };
 };
 
-beforeEach(() => { vi.spyOn(window, 'confirm').mockReturnValue(true); });
+beforeEach(() => { closed.now = false; vi.spyOn(window, 'confirm').mockReturnValue(true); });
 afterEach(() => { cleanup(); resetFeedback(); vi.restoreAllMocks(); });
 
 describe('the page', () => {
@@ -234,6 +235,27 @@ describe('what is not counted as an extra change', () => {
   });
 });
 
+describe('T3: another facility row would change', () => {
+  const crWith = (edit) => edit(cr({ THAnote: 'Line one' }));
+  test.each([
+    ['a line break in another note', (h) => h.replace('Line one', 'Line one<br>Line two')],
+    ['a bullet list in another note', (h) => h.replace('Line one', '<ul><li>Line one</li><li>Line two</li></ul>')],
+    ['an email link in another note', (h) => h.replace('Line one', 'Line one <a href="mailto:desk@example.org">desk</a>')],
+    ['extra words in another answer', (h) => h.replace(/(THD[\s\S]*?<strong>)YES(<\/strong>)/, '$1YES - weekdays only$2')],
+  ])('%s blocks, and nothing is written', async (_label, edit) => {
+    const html = crWith(edit);
+    expect(html).not.toBe(cr({ THAnote: 'Line one' }));
+    const g = groupOf(sch({ THB: 'NO', THAnote: 'Line one' }), html);
+    const plan = planSettle({ group: g, choices: [{ entity: 'THB', answer: 'NO' }], entityLinks: {} });
+    expect(plan.writes).toEqual([]);
+    expect(plan.blocked[0].reason).toMatch(/other facility rows/);
+    const { cardProps } = setup({ group: g });
+    await userEvent.click(screen.getByRole('button', { name: both('THB', 'Not offered') }));
+    expect(cardProps.onSaveProcedureContent).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent(/in its editor instead/);
+  });
+});
+
 describe('undo, one editor at a time, focus', () => {
   test('Undo puts the card back', async () => {
     const before = groupOf(sch({ THB: 'NO' }), cr());
@@ -286,6 +308,15 @@ describe('undo, one editor at a time, focus', () => {
     expect(cardProps.onSaveProcedureContent).toHaveBeenCalledTimes(2);
     expect(cardProps.onSaveProcedureContent.mock.calls[1][2]).toBe(before.crItem.Clinical_x0020_Review_x0020_Notes);
     expect(await screen.findByText('Undone for CT HEAD. The card is back as it was.')).toBeInTheDocument();
+  });
+
+  test('Undo after Edit exams has closed refuses and writes nothing', async () => {
+    const { cardProps, before, written } = await settleThenLeave();
+    db.group = groupOf(before.schItem.Scheduling_x0020_Instructions, written);
+    closed.now = true;
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(cardProps.onSaveProcedureContent).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText(/Couldn't undo for CT HEAD: Edit exams has been closed/)).toBeInTheDocument();
   });
 
   test('an approval given while the question is open is asked about', async () => {
