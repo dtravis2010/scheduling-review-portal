@@ -310,3 +310,14 @@ test('an answer link address keeps its & entities through any number of rebuilds
   expect(href(once)).toBe('https://example.org/?q=&lt;b&x=1');
   expect(twice).toBe(once);
 });
+
+test('Compare: a crossed-out answer written with a style is protected too', () => {
+  const g = {
+    baseName: 'CT HEAD', Entity0Id: 24, ModalityId: 1,
+    schItem: { Procedure: 'CT HEAD_SCH', Scheduling_x0020_Instructions: sch({ THD: 'NO' }) },
+    crItem: { Procedure: 'CT HEAD_CR', Clinical_x0020_Review_x0020_Notes: worded(cr({ THB: 'NO' }), 'THB', 'NO', '<span style="text-decoration&#58;line-through">YES</span> NO') },
+  };
+  const plan = planSettle({ group: g, choices: [{ entity: 'THD', answer: 'NO' }], entityLinks: {} });
+  expect(plan.writes).toEqual([]);
+  expect(plan.blocked[0].reason).toMatch(/other facility rows/);
+});

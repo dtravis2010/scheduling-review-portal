@@ -131,7 +131,7 @@ const facilityRows = (html) => {
         // Line breaks and links inside the answer cell, which a rebuild must keep too.
         // Formatting too (strikethrough, italics…): the builder writes only
         // its own colored bold, so a rebuild would lose any other.
-        answerShape: cells[1] ? cells[1].querySelectorAll('br, li, p, div, s, strike, del, ins, u, em, i, b, mark, font, sup, sub').length : 0,
+        answerShape: cells[1] ? cells[1].querySelectorAll('br, li, p, div, s, strike, del, ins, u, em, i, b, mark, font, sup, sub, [style*="line-through"], [style*="text-decoration"]').length : 0,
         answerLinks: cells[1] ? linkTargets(cells[1].innerHTML).join('\n') : '',
         note,
         // Line breaks, bullets and paragraphs inside a note.
