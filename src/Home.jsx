@@ -4,7 +4,7 @@ import ErrorBoundary from './ErrorBoundary';
 import './lookup/lookup.css';
 import SiteHeader from './ui/SiteHeader';
 import HelpPage from './ui/HelpPage';
-import { isReviewHash, REVIEW_HASH, reviewHash } from './ui/routes';
+import { isLiveHomeAlias, isReviewHash, REVIEW_HASH, reviewHash } from './ui/routes';
 import { canLeave, hasNavGuard } from './ui/navGuard';
 import { EditingProvider } from './editing/EditingContext';
 import { useEditing } from './editing/context';
@@ -168,7 +168,13 @@ const hashOfUrl = (url) => {
   }
 };
 
+// On the live site every address that is not another page opens Edit exams,
+// including old #find links.
+const livePageOf = (hash) => (isLiveHomeAlias(hash) ? 'review' : pageOf(hash));
+
 const pageKeyOf = (hash) => {
+  // Live: the home address is Edit exams, whose own sections it handles itself.
+  if (import.meta.env.VITE_DATA_MODE === 'live') return livePageOf(hash);
   const editing = editingRouteOf(hash);
   return editing ? `editing-${editing.name}` : pageOf(hash);
 };
@@ -268,13 +274,6 @@ const SampleRoutes = () => {
       {body}
     </Frame>
   );
-};
-
-// On the live site every address that is not another page opens Edit exams,
-// including old #find links.
-const livePageOf = (hash) => {
-  const page = pageOf(hash);
-  return page === 'find' ? 'review' : page;
 };
 
 const LiveRoutes = () => {

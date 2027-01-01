@@ -64,6 +64,7 @@ export default function HelpPage({ isSample = false, isLive = false }) {
           </li>
           <li>
             <strong>Upload the file</strong>
+            {isLive && <>Check with the site owner before you upload: the bot file is still being checked against the bot’s list. </>}
             In Power Automate, open the flow named “{FLOW_NAME}” and upload the file to it. Then tell the
             site owner it is uploaded, and keep the file.
           </li>

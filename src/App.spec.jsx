@@ -227,9 +227,9 @@ describe('leaving with unsaved work through the address', () => {
     expect(await canLeave()).toBe(true);
     await userEvent.click(screen.getByRole('button', { name: 'Type in CT HEAD' }));
     // Home.jsx owns addresses outside Edit exams: this page neither asks twice nor moves.
-    await goTo('#find');
+    await goTo('#help');
     expect(screen.queryByRole('alertdialog')).toBeNull();
-    expect(window.location.hash).toBe('#find');
+    expect(window.location.hash).toBe('#help');
     for (const [button, answer] of [['Stay here', false], ['Leave without saving', true]]) {
       let asked;
       act(() => { asked = canLeave(); });
