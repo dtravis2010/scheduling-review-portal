@@ -9,7 +9,7 @@ export const parseArgs = (argv) => {
   const args = { _: [], flags: new Set(), opts: {} };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--procedures' || a === '--rows') args.opts[a.slice(2)] = argv[++i];
+    if (a === '--procedures' || a === '--rows' || a === '--out') args.opts[a.slice(2)] = argv[++i];
     else if (a.startsWith('--')) args.flags.add(a.slice(2));
     else args._.push(a);
   }

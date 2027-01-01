@@ -154,7 +154,9 @@ describe('live routes', () => {
     expect(step).toHaveTextContent('Open Edit exams, pick the Scheduling or Clinical review tab, search for the exam, then press “Edit” on its card.');
     expect(within(step).getByRole('link', { name: 'Edit exams' })).toHaveAttribute('href', '#review');
     expect(screen.queryByRole('link', { name: 'Find an exam' })).toBeNull();
-    expect(screen.getByText('Upload the file').closest('li')).toHaveTextContent('Check with the site owner before you upload');
+    expect(screen.getByText('Export for bot', { selector: 'strong' }).closest('li')).toHaveTextContent('choose Export, then Export to CSV');
+    expect(screen.getByText('Upload the file').closest('li')).not.toHaveTextContent('Check with the site owner');
+    expect(screen.getByText('Upload the file').closest('li')).toHaveTextContent('Keep the undo file');
   });
 
   it('says so on the practice copy', async () => {

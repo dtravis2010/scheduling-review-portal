@@ -1,44 +1,39 @@
-// exportFile.js — which rows go in the file, and what the file is called.
+// exportFile.js — the files the panel downloads, and what they are called.
 //
-// The rows themselves come from buildBotPayload (src/botExport.js) and the
-// "changed" test from changedBotPayload (src/publish/botHash.js). Neither is
-// repeated here: the file has to stay exactly what those two produce.
-import { changedBotPayload } from '../publish/botHash.js';
+// The rows come from buildBotPayload (src/botExport.js); what goes in each
+// file comes from mergeWithList (src/publish/botListMerge.js). Neither is
+// repeated here.
+import { heldToCsv } from '../publish/botListMerge.js';
 
-export const EVERYTHING = 'everything';
-export const CHANGED = 'changed';
+export const exportFileNames = (exportDate) => ({
+  upload: `Bot_Rows_${exportDate}.json`,
+  undo: `Bot_Rows_${exportDate}_UNDO.json`,
+  held: `Bot_Rows_${exportDate}_to_check.csv`,
+  newRows: `Bot_Rows_${exportDate}_new_exams.json`,
+  newRowsUndo: `Bot_Rows_${exportDate}_new_exams_UNDO.json`,
+});
 
-export const exportFileName = (choice, exportDate) =>
-  `Bot_Rows_${choice === CHANGED ? 'changes_' : ''}${exportDate}.json`;
+/** Every file, as [name, text, type], in the order they are offered. */
+export const exportFiles = (merged, exportDate) => {
+  const n = exportFileNames(exportDate);
+  const json = (v) => JSON.stringify(v);
+  return {
+    upload: [n.upload, json(merged.payload), 'application/json'],
+    undo: [n.undo, json(merged.rollback), 'application/json'],
+    held: [n.held, heldToCsv(merged.held), 'text/csv'],
+    newRows: [n.newRows, json(merged.newRows), 'application/json'],
+    newRowsUndo: [n.newRowsUndo, json(merged.newRowsRollback), 'application/json'],
+  };
+};
 
-// False when the site owner has never recorded what the bot's list holds; then
-// every row counts as changed.
-export const hasRecord = (botPublishState) =>
-  Object.values(botPublishState || {}).some((entry) => !!entry?.publishedHash);
-
-const SLICE = 40;
-const nextTask = () => new Promise((resolve) => setTimeout(resolve, 0));
-
-/**
- * changedBotPayload over all the rows, a slice at a time, so the page can draw
- * in between. Same rows in the same order as one call over the whole list.
- * onProgress(done, total) runs after each slice; isCancelled() stops the work
- * (the result is then null).
- */
-export const changedRowsInSlices = async ({ rows, payload, botPublishState, onProgress, isCancelled }) => {
-  const keep = [];
-  let unchanged = 0;
-  for (let start = 0; start < rows.length; start += SLICE) {
-    const end = Math.min(start + SLICE, rows.length);
-    const part = await changedBotPayload({
-      rows: rows.slice(start, end), payload: payload.slice(start, end), botPublishState,
-    });
-    if (isCancelled?.()) return null;
-    keep.push(...part.payload);
-    unchanged += part.unchanged;
-    onProgress?.(end, rows.length);
-    await nextTask();
-    if (isCancelled?.()) return null;
-  }
-  return { payload: keep, unchanged };
+export const downloadText = (text, fileName, type) => {
+  const blob = new Blob([text], { type });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
 };

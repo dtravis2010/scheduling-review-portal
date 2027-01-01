@@ -4,6 +4,7 @@ import { REVIEW_HASH } from './routes';
 import './shell.css';
 
 const FLOW_NAME = 'Load THR Scheduling Knowledge (upload JSON)';
+const LIST_NAME = 'THR Scheduling Knowledge';
 
 const WORDS = [
   ['Facility', 'A place that does exams. Shown as the name, then its code: Allen (THA).'],
@@ -59,14 +60,15 @@ export default function HelpPage({ isSample = false, isLive = false }) {
           </li>
           <li>
             <strong>Export for bot</strong>
-            In Edit exams, press “Export for bot”. A panel opens with three steps: check what will be sent,
-            download the file, then upload it. The bot does not know about your change until the file is uploaded.
+            First, in SharePoint, open the list “{LIST_NAME}” and choose Export, then Export to CSV. Then, in Edit
+            exams, press “Export for bot” and choose that file. The panel compares your cards with the list, so the
+            file only adds to what the list has. Check what will be sent, then download the files. The bot does not
+            know about your change until the file is uploaded.
           </li>
           <li>
             <strong>Upload the file</strong>
-            {isLive && <>Check with the site owner before you upload: the bot file is still being checked against the bot’s list. </>}
-            In Power Automate, open the flow named “{FLOW_NAME}” and upload the file to it. Then tell the
-            site owner it is uploaded, and keep the file.
+            In Power Automate, open the flow named “{FLOW_NAME}” and upload the file to it. Keep the undo file,
+            and send the site owner the list of things held back.
           </li>
         </ol>
       </section>

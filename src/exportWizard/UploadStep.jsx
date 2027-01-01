@@ -1,6 +1,5 @@
-// UploadStep.jsx — step 3: the hand-off to the flow, on screen until it's closed.
+// UploadStep.jsx — step 4: the hand-off to the flow, on screen until it's closed.
 import { useState } from 'react';
-import { Disclosure } from './parts';
 import { stepsAsText, uploadSteps, willChange, willNotChange } from './uploadSteps';
 
 export default function UploadStep({ rowCount, fileName, downloaded, onBackToDownload }) {
@@ -45,13 +44,6 @@ export default function UploadStep({ rowCount, fileName, downloaded, onBackToDow
           <ul>{willNotChange().map((s) => <li key={s}>{s}</li>)}</ul>
         </section>
       </div>
-      <Disclosure label="For the site owner">
-        <p className="bew-owner">
-          After the upload, run <code>scripts/verifyBotPublished.mjs</code> with a fresh export of the bot’s list
-          and this file. It records which rows the list now holds. Until then, “Only what changed” keeps
-          counting these rows as changed.
-        </p>
-      </Disclosure>
     </>
   );
 }
