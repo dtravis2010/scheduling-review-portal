@@ -4,7 +4,7 @@ import ErrorBoundary from './ErrorBoundary';
 import './lookup/lookup.css';
 import SiteHeader from './ui/SiteHeader';
 import HelpPage from './ui/HelpPage';
-import { isReviewHash, REVIEW_HASH, reviewHash } from './ui/routes';
+import { isLiveHomeAlias, isReviewHash, REVIEW_HASH, reviewHash } from './ui/routes';
 import { canLeave, hasNavGuard } from './ui/navGuard';
 import { EditingProvider } from './editing/EditingContext';
 import { useEditing } from './editing/context';
@@ -25,11 +25,11 @@ import './editing/editing.css';
 // drops the import. Moving it into a variable from another module stops that.
 const ReviewTools =
   import.meta.env.VITE_DATA_MODE === 'live' ? lazy(() => import('./App.jsx')) : null;
-// Live builds search the real exam cards (read-only). Supervisor sign-in and
-// drafts (src/editing) stay preview-only until they have a real backend, so the
-// live site edits through the existing Edit / Review tools.
-const LiveLookup =
-  import.meta.env.VITE_DATA_MODE === 'live' ? lazy(() => import('./lookup/LiveLookup.jsx')) : null;
+// The live site is a supervisor tool: update the cards, export them and upload
+// the files through the Power Automate flows. It opens on Edit exams, which has
+// its own search. The read-only Find an exam page (src/lookup/LiveLookup.jsx) is
+// not part of the live build; to bring it back, lazy-load it here and route
+// #find to it again.
 
 // One-item-at-a-time review of suggested card fixes (live builds only; reads Firestore).
 const ChangeReview =
@@ -43,9 +43,9 @@ const SandboxRibbon =
 const FIND_LINK = { id: 'find', label: 'Find an exam', href: '#find' };
 const HELP_LINK = { id: 'help', label: 'Help', href: '#help' };
 const SAMPLE_LINKS = [FIND_LINK, { id: 'review', label: 'Edit exams', href: REVIEW_HASH }, HELP_LINK];
+const LIVE_HOME = reviewHash('SCH');
 const LIVE_LINKS = [
-  FIND_LINK,
-  { id: 'review', label: 'Edit exams', href: reviewHash('SCH') },
+  { id: 'review', label: 'Edit exams', href: LIVE_HOME },
   {
     id: 'change-review',
     label: 'Review suggested changes',
@@ -168,7 +168,13 @@ const hashOfUrl = (url) => {
   }
 };
 
+// On the live site every address that is not another page opens Edit exams,
+// including old #find links.
+const livePageOf = (hash) => (isLiveHomeAlias(hash) ? 'review' : pageOf(hash));
+
 const pageKeyOf = (hash) => {
+  // Live: the home address is Edit exams, whose own sections it handles itself.
+  if (import.meta.env.VITE_DATA_MODE === 'live') return livePageOf(hash);
   const editing = editingRouteOf(hash);
   return editing ? `editing-${editing.name}` : pageOf(hash);
 };
@@ -184,9 +190,9 @@ const usePageFrame = (page, title) => {
   useEffect(() => { document.documentElement.scrollTop = 0; }, [page]);
 };
 
-const Frame = ({ links, current, children }) => (
+const Frame = ({ links, current, homeHref, children }) => (
   <>
-    <SiteHeader links={links} current={current} />
+    <SiteHeader links={links} current={current} homeHref={homeHref} />
     {SandboxRibbon && (
       <Suspense fallback={null}>
         <SandboxRibbon />
@@ -271,8 +277,8 @@ const SampleRoutes = () => {
 };
 
 const LiveRoutes = () => {
-  const { hash, nav } = useHashRoute();
-  const page = pageOf(hash);
+  const { hash } = useHashRoute();
+  const page = livePageOf(hash);
   usePageFrame(page, ROUTE_TITLE[page]);
 
   let body;
@@ -285,7 +291,8 @@ const LiveRoutes = () => {
       </ErrorBoundary>
     );
   } else if (page === 'review') {
-    // One mount for every #review/... address: App reads the rest of it.
+    // One mount for every #review/... address (and every unknown one): App
+    // reads the rest of it.
     body = (
       <ErrorBoundary key="review">
         <Suspense fallback={<Loading>Loading the exam cards…</Loading>}>
@@ -295,18 +302,10 @@ const LiveRoutes = () => {
         </Suspense>
       </ErrorBoundary>
     );
-  } else if (page === 'help') {
-    body = <ErrorBoundary key="help"><HelpPage /></ErrorBoundary>;
   } else {
-    body = (
-      <ErrorBoundary key="find">
-        <Suspense fallback={<Loading>Loading exam guidance…</Loading>}>
-          <LiveLookup initialExamId={parseFindHash(hash)} navKey={nav} />
-        </Suspense>
-      </ErrorBoundary>
-    );
+    body = <ErrorBoundary key="help"><HelpPage isLive /></ErrorBoundary>;
   }
-  return <Frame links={LIVE_LINKS} current={page}>{body}</Frame>;
+  return <Frame links={LIVE_LINKS} current={page} homeHref={LIVE_HOME}>{body}</Frame>;
 };
 
 const SampleHome = () => (
@@ -315,7 +314,7 @@ const SampleHome = () => (
   </EditingProvider>
 );
 
-// The env check is inline (not `LiveLookup ? …`), so Vite turns it into a
+// The env check is inline (not `ReviewTools ? …`), so Vite turns it into a
 // constant and each build drops the other mode's routes and their imports.
 const Home = () => (import.meta.env.VITE_DATA_MODE === 'live' ? <LiveRoutes /> : <SampleHome />);
 

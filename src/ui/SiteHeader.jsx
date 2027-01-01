@@ -4,6 +4,7 @@
 // links: [{ id, label, href }] or, for a labelled pair,
 //        [{ id, label, links: [{ id, label, href }] }]
 // current: the id of the page being shown.
+// homeHref: where the site name goes (the page the site opens on).
 import { useEffect, useId, useRef, useState } from 'react';
 import './shell.css';
 
@@ -29,7 +30,7 @@ const NavLink = ({ link, current, groupLabel }) => (
   </a>
 );
 
-export default function SiteHeader({ links, current }) {
+export default function SiteHeader({ links, current, homeHref = '#find' }) {
   const [open, setOpen] = useState(false);
   const menuRef = useRef(null);
   const navId = useId();
@@ -57,7 +58,7 @@ export default function SiteHeader({ links, current }) {
     >
       <a className="skip-link" href="#main" onClick={skipToContent}>Skip to content</a>
       <div className="site-header-inner">
-        <a className="site-name" href="#find">Scheduling Review Portal</a>
+        <a className="site-name" href={homeHref}>Scheduling Review Portal</a>
         <button
           type="button"
           ref={menuRef}

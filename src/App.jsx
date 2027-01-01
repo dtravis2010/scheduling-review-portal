@@ -301,16 +301,18 @@ export default function App() {
   const listNotReady = isLoading || isOffline;
   const wait = listNotReady ? 'Still loading the cards. Try again in a moment.' : checking ? 'Still checking which cards changed. Try again in a moment.' : '';
   const kind = PAGE_CARD[page];
+  // The normal card export sits next to Export for bot: sending changes out is
+  // the main job of this page. The rest stays under More.
+  const sendChanges = onCardPage ? {
+    label: `Send approved card changes to SharePoint (${wait ? '…' : totals.ready})`,
+    hint: wait || (totals.ready === 0
+      ? `No ${kind} card is both approved and changed yet.`
+      : `Downloads a file of the approved, changed ${kind} cards to upload.`),
+    disabled: !!wait || totals.ready === 0,
+    onSelect: () => files.sendChanges(page),
+  } : null;
   const menuItems = [
     ...(onCardPage ? [{
-      id: 'changes',
-      label: `Send approved card changes to SharePoint (${wait ? '…' : totals.ready})`,
-      hint: wait || (totals.ready === 0
-        ? `No ${kind} card is both approved and changed yet.`
-        : `Downloads a file of the approved, changed ${kind} cards to upload.`),
-      disabled: !!wait || totals.ready === 0,
-      onSelect: () => files.sendChanges(page),
-    }, {
       id: 'comments',
       label: 'Download reviewer comments as a spreadsheet',
       hint: matching.length === 0 && !focus
@@ -427,6 +429,17 @@ export default function App() {
             >
               Export for bot
             </button>
+            {sendChanges && (
+              <button
+                type="button"
+                className="ui-btn"
+                onClick={sendChanges.onSelect}
+                disabled={sendChanges.disabled}
+                title={sendChanges.hint}
+              >
+                {sendChanges.label}
+              </button>
+            )}
             <button type="button" className="ui-btn" onClick={() => setShowNewModal(true)}>New exam card</button>
             <MoreMenu items={menuItems} />
             <input
