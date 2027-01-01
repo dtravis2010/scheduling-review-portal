@@ -11,7 +11,7 @@
 /* global process */
 import fs from 'node:fs';
 import path from 'node:path';
-import { mergeWithList } from '../src/publish/botListMerge.js';
+import { heldToCsv, mergeWithList } from '../src/publish/botListMerge.js';
 import { parseArgs, readJson } from './lib/publishDb.mjs';
 
 const args = parseArgs(process.argv.slice(2));
@@ -32,9 +32,7 @@ fs.writeFileSync(path.join(out, 'payload.json'), JSON.stringify(res.payload, nul
 fs.writeFileSync(path.join(out, 'payload_ROLLBACK.json'), JSON.stringify(res.rollback, null, 1));
 fs.writeFileSync(path.join(out, 'new_rows.json'), JSON.stringify(res.newRows, null, 1));
 fs.writeFileSync(path.join(out, 'new_rows_ROLLBACK.json'), JSON.stringify(res.newRowsRollback, null, 1));
-const cols = ['RowKey', 'Title', 'field', 'reason', 'list', 'site', 'listModified'];
-const esc = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-fs.writeFileSync(path.join(out, 'held.csv'), `\ufeff${[cols.join(','), ...res.held.map((h) => cols.map((c) => esc(h[c])).join(','))].join('\n')}\n`);
+fs.writeFileSync(path.join(out, 'held.csv'), heldToCsv(res.held));
 const summary = { listExport: path.basename(listPath), listExportedAt: listJson.exportedAt || null, rowsFile: path.basename(rowsPath), ...res.counts, sent: res.sent };
 fs.writeFileSync(path.join(out, 'summary.json'), JSON.stringify(summary, null, 1));
 console.log(JSON.stringify(res.counts, null, 1));

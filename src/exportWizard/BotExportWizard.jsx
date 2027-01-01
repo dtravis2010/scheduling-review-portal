@@ -5,16 +5,20 @@
 //   onClose           () => void
 //   dbProcedures      array of card documents (Firestore `procedures`)
 //   oosProcedures     map of out-of-scope documents (Firestore `oosProcedures`)
-//   botPublishState   map of { publishedHash } by bot row key (Firestore `botPublishState`)
+//   botPublishState   unused here now; kept so the Edit / Review page needs no change
 //   ready             boolean: false while the cards are still loading
 //
 // Nothing is built while the panel is closed; each opening starts at step 1.
-import { useRef, useState } from 'react';
+// The files are worked out in the browser: the cards are compared with a copy
+// of the bot's list the supervisor exports just now (mergeWithList), so the
+// upload only adds to the list and never overwrites its names or wording.
+import { useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { downloadJson } from '../botExport';
+import { mergeWithList } from '../publish/botListMerge';
 import CheckStep from './CheckStep';
 import DownloadStep from './DownloadStep';
-import { CHANGED, EVERYTHING, exportFileName } from './exportFile';
+import { downloadText, exportFiles } from './exportFile';
+import ListStep from './ListStep';
 import UploadStep from './UploadStep';
 import { useBotRows } from './useBotRows';
 import WizardDialog from './WizardDialog';
@@ -23,8 +27,9 @@ import '../ui/tokens.css';
 import './wizard.css';
 
 const STEPS = [
+  { short: 'List', title: 'Choose a copy of the bot’s list' },
   { short: 'Check', title: 'Check what will be sent' },
-  { short: 'Download', title: 'Download the file' },
+  { short: 'Download', title: 'Download the files' },
   { short: 'Upload', title: 'Upload it to the flow' },
 ];
 
@@ -61,16 +66,22 @@ const NotReady = ({ data, onRetry }) => {
 const Panel = ({ onClose, ...inputs }) => {
   const data = useBotRows(inputs);
   const [step, setStep] = useState(0);
-  const [choice, setChoice] = useState(EVERYTHING);
-  const [download, setDownload] = useState({ choice: '', failed: false });
+  const [list, setList] = useState(null);
+  const [download, setDownload] = useState({ done: {}, failed: false });
   const boxRef = useRef(null);
   const bodyRef = useRef(null);
   const headingRef = useRef(null);
 
   const isReady = data.status === 'ready';
-  const payload = !isReady ? [] : choice === CHANGED ? data.changed.payload : data.built.payload;
-  const fileName = isReady ? exportFileName(choice, data.built.stats.exportDate) : '';
-  const downloaded = download.choice === choice;
+  const listOk = !!list && !list.error && !list.missing.length;
+  const exportDate = isReady ? data.built.stats.exportDate : '';
+  const merged = useMemo(
+    () => (isReady && listOk ? mergeWithList({ rows: data.built.rows, listItems: list.items, exportDate }) : null),
+    [isReady, listOk, data.built, list, exportDate],
+  );
+  const files = useMemo(() => (merged ? exportFiles(merged, exportDate) : null), [merged, exportDate]);
+  const downloaded = !!download.done.upload;
+  const canOpen = (i) => isReady && (i === 0 || !!merged);
 
   const goTo = (next) => {
     flushSync(() => setStep(next));
@@ -80,18 +91,22 @@ const Panel = ({ onClose, ...inputs }) => {
   // The button that was pressed goes away, so the keyboard stays with the panel.
   const startOver = () => {
     setStep(0);
-    setChoice(EVERYTHING);
-    setDownload({ choice: '', failed: false });
+    setDownload({ done: {}, failed: false });
     data.rebuild();
     boxRef.current?.focus();
   };
-  const onDownload = () => {
+  const onList = (next) => {
+    setList(next);
+    setDownload({ done: {}, failed: false });
+  };
+  const onDownload = (id) => {
     try {
-      downloadJson(payload, fileName);
-      setDownload({ choice, failed: false });
+      const [name, text, type] = files[id];
+      downloadText(text, name, type);
+      setDownload((d) => ({ done: { ...d.done, [id]: true }, failed: false }));
     } catch (err) {
       console.error('Export for bot: download failed:', err);
-      setDownload({ choice: '', failed: true });
+      setDownload((d) => ({ ...d, failed: true }));
     }
   };
 
@@ -101,7 +116,7 @@ const Panel = ({ onClose, ...inputs }) => {
         <ol className="bew-steps">
           {STEPS.map((s, i) => (
             <li key={s.short}>
-              <button type="button" className="bew-step" aria-current={i === step ? 'step' : undefined} disabled={!isReady} onClick={() => goTo(i)}>
+              <button type="button" className="bew-step" aria-current={i === step ? 'step' : undefined} disabled={!canOpen(i)} onClick={() => goTo(i)}>
                 <span className="bew-step-number">{i + 1}</span>
                 <span className="bew-step-long">{s.title}</span>
                 <span className="bew-step-short" aria-hidden="true">{s.short}</span>
@@ -119,20 +134,22 @@ const Panel = ({ onClose, ...inputs }) => {
                 <button type="button" className="ui-btn" onClick={startOver}>Check again</button>
               </div>
             )}
-            <h3 ref={headingRef} tabIndex={-1} className="bew-step-title">Step {step + 1} of 3: {STEPS[step].title}</h3>
-            {step === 0 && <CheckStep data={data} choice={choice} onChoose={setChoice} payload={payload} onOpenCard={onClose} />}
-            {step === 1 && <DownloadStep rowCount={payload.length} fileName={fileName} choice={choice} done={downloaded} failed={download.failed} onDownload={onDownload} />}
-            {step === 2 && <UploadStep rowCount={payload.length} fileName={fileName} downloaded={downloaded} onBackToDownload={() => goTo(1)} />}
+            <h3 ref={headingRef} tabIndex={-1} className="bew-step-title">Step {step + 1} of {STEPS.length}: {STEPS[step].title}</h3>
+            {step === 0 && <ListStep list={list} onList={onList} />}
+            {step === 1 && merged && <CheckStep data={data} merged={merged} onOpenCard={onClose} />}
+            {step === 2 && merged && <DownloadStep merged={merged} files={files} done={download.done} failed={download.failed} onDownload={onDownload} />}
+            {step === 3 && merged && <UploadStep rowCount={merged.payload.length} fileName={files.upload[0]} downloaded={downloaded} onBackToDownload={() => goTo(2)} />}
           </>
         )}
       </div>
       {isReady && (
         <footer className="bew-footer">
-          <span className="bew-muted">This file: {plural(payload.length, 'row')}</span>
+          {merged && <span className="bew-muted">Upload file: {plural(merged.payload.length, 'row')}</span>}
           {step > 0 && <button type="button" className="ui-btn" onClick={() => goTo(step - 1)}>Back</button>}
-          {step === 0 && <button type="button" className="ui-btn ui-btn--primary" onClick={() => goTo(1)}>Next: download the file</button>}
-          {step === 1 && <button type="button" className={`ui-btn ${downloaded ? 'ui-btn--primary' : ''}`} onClick={() => goTo(2)}>Next: upload it</button>}
-          {step === 2 && <button type="button" className="ui-btn ui-btn--primary" onClick={onClose}>Done</button>}
+          {step === 0 && <button type="button" className="ui-btn ui-btn--primary" disabled={!merged} onClick={() => goTo(1)}>Next: check what will be sent</button>}
+          {step === 1 && <button type="button" className="ui-btn ui-btn--primary" onClick={() => goTo(2)}>Next: download the files</button>}
+          {step === 2 && <button type="button" className={`ui-btn ${downloaded ? 'ui-btn--primary' : ''}`} onClick={() => goTo(3)}>Next: upload it</button>}
+          {step === 3 && <button type="button" className="ui-btn ui-btn--primary" onClick={onClose}>Done</button>}
         </footer>
       )}
     </WizardDialog>

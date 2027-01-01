@@ -1,34 +1,23 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { botRowHash, changedBotPayload } from '../publish/botHash.js';
-import { CHANGED, changedRowsInSlices, EVERYTHING, exportFileName, hasRecord } from './exportFile.js';
+import { exportFileNames, exportFiles } from './exportFile.js';
 
-const rows = Array.from({ length: 95 }, (_, i) => ({ RowKey: `EXAM-${i}`, Title: `EXAM ${i}`, RecordType: 'Exam' }));
-const payload = rows.map((r) => ({ k: r.RowKey, t: r.Title, b: JSON.stringify(r) }));
-
-test('file names are the ones the export has always used', () => {
-  assert.equal(exportFileName(EVERYTHING, '2026-12-30'), 'Bot_Rows_2026-12-30.json');
-  assert.equal(exportFileName(CHANGED, '2026-12-30'), 'Bot_Rows_changes_2026-12-30.json');
+test('the upload file keeps the name the export has always used', () => {
+  const n = exportFileNames('2026-12-30');
+  assert.equal(n.upload, 'Bot_Rows_2026-12-30.json');
+  assert.equal(n.undo, 'Bot_Rows_2026-12-30_UNDO.json');
+  assert.equal(n.held, 'Bot_Rows_2026-12-30_to_check.csv');
 });
 
-test('a record counts only when it holds a published hash', () => {
-  assert.equal(hasRecord(undefined), false);
-  assert.equal(hasRecord({}), false);
-  assert.equal(hasRecord({ 'EXAM-1': {} }), false);
-  assert.equal(hasRecord({ 'EXAM-1': { publishedHash: 'x' } }), true);
-});
-
-test('working in slices gives exactly what one changedBotPayload call gives', async () => {
-  const botPublishState = {};
-  for (const i of [0, 39, 40, 41, 94]) botPublishState[`EXAM-${i}`] = { publishedHash: await botRowHash(rows[i]) };
-  const whole = await changedBotPayload({ rows, payload, botPublishState });
-  const progress = [];
-  const sliced = await changedRowsInSlices({ rows, payload, botPublishState, onProgress: (d, t) => progress.push([d, t]) });
-  assert.deepEqual(sliced, whole);
-  assert.equal(sliced.unchanged, 5);
-  assert.deepEqual(progress, [[40, 95], [80, 95], [95, 95]]);
-});
-
-test('cancelled work reports nothing', async () => {
-  assert.equal(await changedRowsInSlices({ rows, payload, botPublishState: {}, isCancelled: () => true }), null);
+test('each file holds its part of the merge, the upload in the flow’s shape', () => {
+  const merged = {
+    payload: [{ k: 'A', t: 'A', b: '{"Aliases":"A|B"}' }], rollback: [{ k: 'A', t: 'A', b: '{"Aliases":"A"}' }],
+    held: [{ RowKey: 'C', Title: 'C', field: 'OfferedAt', reason: 'differs', list: 'x', site: 'y', listModified: '' }],
+    newRows: [{ k: 'N', t: 'N', b: '{}' }], newRowsRollback: [{ k: 'N', t: 'N', b: '{"Status":"Retired"}' }],
+  };
+  const f = exportFiles(merged, '2026-12-30');
+  assert.deepEqual(JSON.parse(f.upload[1]), merged.payload);
+  assert.deepEqual(JSON.parse(f.undo[1]), merged.rollback);
+  assert.match(f.held[1], /^\ufeffRowKey,Title,field/);
+  assert.deepEqual(JSON.parse(f.newRows[1]), merged.newRows);
 });

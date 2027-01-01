@@ -3,21 +3,23 @@
 import { plural } from './words.js';
 
 export const FLOW_NAME = 'Load THR Scheduling Knowledge (upload JSON)';
+export const LIST_NAME = 'THR Scheduling Knowledge';
 
 export const uploadSteps = (fileName) => [
   `In Power Automate, open the flow named "${FLOW_NAME}".`,
   `Upload the file ${fileName} to it.`,
-  'Tell the site owner the file is uploaded, so the site’s record of the bot’s list can be updated. Keep the file: the site owner needs it for that.',
+  'Keep the undo file. Uploading it to the same flow puts those rows back as they were.',
+  'Send the site owner the list of things to check (and the new exams file, if there is one). They were not sent.',
 ];
 
 export const willChange = (rowCount) => [
-  `${plural(rowCount, 'row')} in the file: each one replaces the matching row in the bot’s list, field for field.`,
-  'Every field that is in the file is written over, including anything changed there by hand since the last upload.',
+  `${plural(rowCount, 'row')} in the bot’s list get what the cards add: new names, and card text that keeps every line the list already has.`,
+  'Nothing is removed from the list. Only the fields in the file are written.',
 ];
 
 export const willNotChange = () => [
-  'Rows that are not in the file stay as they are. An exam you deleted from this site stays in the bot’s list.',
-  'Rules, reference terms and facility records are not in the file, so they are not touched.',
+  'Where the cards and the list disagree (facilities, facility notes, text the card no longer has), the list stays as it is until the site owner decides.',
+  'New exams are not in the file. Rules, reference terms and facility records are not touched.',
 ];
 
 export const stepsAsText = ({ fileName, rowCount }) => [

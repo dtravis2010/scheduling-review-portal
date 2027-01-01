@@ -182,3 +182,10 @@ export const mergeWithList = ({ rows, listItems, exportDate }) => {
     },
   };
 };
+
+const HELD_COLUMNS = ['RowKey', 'Title', 'field', 'reason', 'list', 'site', 'listModified'];
+const csvCell = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+
+/** The held items as CSV (with a byte-order mark so Excel reads it as UTF-8). */
+export const heldToCsv = (held) =>
+  `\ufeff${[HELD_COLUMNS.join(','), ...(held || []).map((h) => HELD_COLUMNS.map((c) => csvCell(h[c])).join(','))].join('\n')}\n`;
