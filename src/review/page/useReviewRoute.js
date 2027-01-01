@@ -3,7 +3,7 @@
 // unsaved work.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { setNavGuard } from '../../ui/navGuard';
-import { isKnownSlug, parseReviewHash, reviewHash, sectionLabel } from '../../ui/routes';
+import { isKnownSlug, isLiveHomeAlias, parseReviewHash, REVIEW_HASH, reviewHash, sectionLabel } from '../../ui/routes';
 
 const START = { page: 'SCH', examName: '', edit: false, unknown: '' };
 // Does moving from `shown` to `next` close what is on screen? A section change
@@ -72,8 +72,15 @@ export const useReviewRoute = ({ hasUnsaved, askToLeave, onArrive }) => {
   // it copes with that itself, so nothing below relies on the order.
   useEffect(() => {
     const onHashChange = () => {
-      const { hash } = window.location;
-      const next = readAddress(hash);
+      let { hash } = window.location;
+      let next = readAddress(hash);
+      // The site's home address (none, an old #find link) is this page's first
+      // section: show it as #review, so Back to it and the guard below work.
+      if (!next && isLiveHomeAlias(hash)) {
+        hash = REVIEW_HASH;
+        next = readAddress(hash);
+        window.history.replaceState(window.history.state, '', hash);
+      }
       if (!next) return; // another page of the site: see the guard above
       const { route: shown, hash: shownHash } = current.current;
       if (sameAddress(next, shown)) {

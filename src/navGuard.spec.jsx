@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
 
 vi.mock('./changeReview/ChangeReview.jsx', () => ({ default: () => <main><h1>Change review page</h1></main> }));
-vi.mock('./lookup/LiveLookup.jsx', () => ({ default: () => <main><h1>Live lookup</h1></main> }));
 vi.mock('./App.jsx', () => ({ default: () => <h1>Edit and review tools</h1> }));
 
 // Home is imported fresh for each test, so the guard module is too: both must
@@ -112,6 +111,38 @@ describe('leaving a page with unsaved work', () => {
     await go('#find');
 
     expect(guard).not.toHaveBeenCalled();
+    expect(onHelp()).not.toBeInTheDocument();
+  });
+});
+
+describe('live site: the home address is Edit exams', () => {
+  const liveHome = (hash) => {
+    vi.stubEnv('VITE_DATA_MODE', 'live');
+    return home(hash);
+  };
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each(['', '#find', '#find/ct-mako'])('does not ask when %s moves to another Edit exams section (the page asks itself)', async (start) => {
+    await liveHome(start);
+    await screen.findByRole('heading', { name: 'Edit and review tools' });
+    const guard = vi.fn().mockResolvedValue(false);
+    stop = setNavGuard(guard);
+
+    await go('#review/clinical-review');
+
+    expect(guard).not.toHaveBeenCalled();
+    expect(window.location.hash).toBe('#review/clinical-review');
+  });
+
+  it('still asks before leaving Edit exams for Help', async () => {
+    await liveHome('');
+    await screen.findByRole('heading', { name: 'Edit and review tools' });
+    const guard = vi.fn().mockResolvedValue(false);
+    stop = setNavGuard(guard);
+
+    await go('#help');
+
+    expect(guard).toHaveBeenCalledTimes(1);
     expect(onHelp()).not.toBeInTheDocument();
   });
 });

@@ -37,6 +37,12 @@ export const sectionLabel = (page) => BY_PAGE[page]?.label || page;
 // True for "#review" and anything under it ("#review/...").
 export const isReviewHash = (hash) => /^#review(\/.*)?$/i.test(String(hash || ''));
 
+// The live site's other pages. Any other address that is not under #review
+// (none, an old #find link, a typo) opens Edit exams on its first section.
+const LIVE_OTHER_PAGES = new Set(['#help', '#change-review', '#change-review/cr']);
+export const isLiveHomeAlias = (hash) =>
+  !isReviewHash(hash) && !LIVE_OTHER_PAGES.has(String(hash || '').toLowerCase().replace(/\/+$/, ''));
+
 // reviewHash('CR') -> "#review/clinical-review"
 // reviewHash('SCH', 'CT ABD/PLV/CHEST', { edit: true }) -> "#review/scheduling/CT%20ABD%2FPLV%2FCHEST/edit"
 // reviewHash('COMPARE', 'CT HEAD') -> "#review/compare/CT%20HEAD"
