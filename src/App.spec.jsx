@@ -496,16 +496,14 @@ describe('More menu', () => {
   test('approved changes: off at 0, otherwise lists the cards, downloads them and says what is next', async () => {
     const first = show();
     await screen.findByRole('button', { name: 'Approved to send (0)' });
-    await openMenu();
-    expect(screen.getByRole('menuitem', { name: 'Send approved card changes to SharePoint (0)' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: 'Send approved card changes to SharePoint (0)' })).toBeDisabled();
     first.unmount();
 
     const hash = await cardHash(portalCardHtml(h.store.procedures['CT HEAD_SCH']));
     h.store.publishState = { 'CT HEAD_SCH': { publishedHash: 'old', approvedHash: hash, approvedBy: 'Pat' } };
     show();
     await screen.findByRole('button', { name: 'Approved to send (1)' });
-    await openMenu();
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Send approved card changes to SharePoint (1)' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send approved card changes to SharePoint (1)' }));
     expect(screen.getByRole('alertdialog', { name: 'Download 1 approved scheduling card for SharePoint?' })).toHaveTextContent('CT HEAD');
     expect(blobs).toHaveLength(0);
     await userEvent.click(screen.getByRole('button', { name: 'Download 1 card' }));

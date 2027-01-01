@@ -18,7 +18,6 @@ vi.mock('./editing/EditingRoute', async (original) => {
   };
 });
 vi.mock('./changeReview/ChangeReview.jsx', () => ({ default: () => <main><h1>Change review page</h1></main> }));
-vi.mock('./lookup/LiveLookup.jsx', () => ({ default: () => <main><h1>Live lookup</h1></main> }));
 vi.mock('./App.jsx', () => ({ default: () => <h1>Edit and review tools</h1> }));
 
 const go = (hash) =>
@@ -115,7 +114,6 @@ describe('live routes', () => {
     const nav = screen.getByRole('navigation', { name: 'Site' });
     expect(bar).toContainElement(nav);
     expect(within(nav).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
-      ['Find an exam', '#find'],
       ['Edit exams', '#review'],
       ['Scheduling', '#change-review'],
       ['Clinical review', '#change-review/cr'],
@@ -134,8 +132,8 @@ describe('live routes', () => {
   );
 
   it('names the tab for the page while its code is still loading', async () => {
-    await liveHome('#find');
-    await screen.findByRole('heading', { name: 'Live lookup' });
+    await liveHome('#help');
+    await screen.findByRole('heading', { level: 1, name: 'Help' });
     go('#review');
     expect(screen.getByRole('status')).toHaveTextContent('Loading the exam cards…');
     expect(document.title).toBe('Edit exams – Scheduling Review Portal');
@@ -143,9 +141,19 @@ describe('live routes', () => {
     expect(document.title).toBe('Edit exams – Scheduling Review Portal');
   });
 
-  it('opens Find an exam for an address it doesn’t know', async () => {
-    await liveHome('#reviewer');
-    expect(await screen.findByRole('heading', { name: 'Live lookup' })).toBeInTheDocument();
+  it.each(['', '#find', '#find/ct-mako', '#reviewer'])('opens Edit exams for %s (no Find an exam on the live site)', async (hash) => {
+    await liveHome(hash);
+    expect(await screen.findByRole('heading', { name: 'Edit and review tools' })).toBeInTheDocument();
+    expect(document.title).toBe('Edit exams – Scheduling Review Portal');
+    expect(screen.getByRole('link', { name: 'Scheduling Review Portal' })).toHaveAttribute('href', '#review');
+  });
+
+  it('Help tells supervisors to search in Edit exams', async () => {
+    await liveHome('#help');
+    const step = (await screen.findByText('Find it')).closest('li');
+    expect(step).toHaveTextContent('Open Edit exams and search for the exam.');
+    expect(within(step).getByRole('link', { name: 'Edit exams' })).toHaveAttribute('href', '#review');
+    expect(screen.queryByRole('link', { name: 'Find an exam' })).toBeNull();
   });
 
   it('says so on the practice copy', async () => {

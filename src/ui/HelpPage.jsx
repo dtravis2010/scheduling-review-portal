@@ -19,7 +19,7 @@ const WORDS = [
   ['Export for bot', 'Makes one file from the cards and the out of scope list. The Teams chat bot answers from it once it is uploaded.'],
 ];
 
-export default function HelpPage({ isSample = false }) {
+export default function HelpPage({ isSample = false, isLive = false }) {
   return (
     <main className="help-page">
       <h1>Help</h1>
@@ -33,8 +33,14 @@ export default function HelpPage({ isSample = false }) {
         <ol className="help-steps">
           <li>
             <strong>Find it</strong>
-            Search in <a href="#find">Find an exam</a>, then pick a card under “Edit this exam”. You can also
-            search in <a href={REVIEW_HASH}>Edit exams</a>.
+            {isLive ? (
+              <>Open <a href={REVIEW_HASH}>Edit exams</a> and search for the exam. Pick the Scheduling or Clinical review tab first.</>
+            ) : (
+              <>
+                Search in <a href="#find">Find an exam</a>, then pick a card under “Edit this exam”. You can also
+                search in <a href={REVIEW_HASH}>Edit exams</a>.
+              </>
+            )}
           </li>
           <li>
             <strong>Edit it</strong>
@@ -47,8 +53,9 @@ export default function HelpPage({ isSample = false }) {
           </li>
           <li>
             <strong>Check it</strong>
-            Open the exam in Find an exam and press “Check for updates”. If something is wrong, open History
-            in Edit exams and put back the earlier version.
+            {isLive
+              ? 'Search for the exam again in Edit exams and read the card. If something is wrong, open History in Edit exams and put back the earlier version.'
+              : 'Open the exam in Find an exam and press “Check for updates”. If something is wrong, open History in Edit exams and put back the earlier version.'}
           </li>
           <li>
             <strong>Export for bot</strong>
