@@ -30,6 +30,26 @@ const byKey = new Map();
 for (const it of listItems) if (it?.RowKey) byKey.set(it.RowKey, it);
 
 const sent = readJson(args.opts.rows);
+// Files from the safe "Export for bot" (or scripts/botSafePayload.mjs) hold only the
+// fields that were sent, not whole rows. Their rows are checked field by field and
+// nothing is recorded: a hash of the list row would also certify the fields that
+// were held back, and the export panel no longer reads botPublishState.
+const bodyOf = (r) => (typeof r.b === 'string' ? JSON.parse(r.b) : (r.b || r));
+if (sent.length && sent.every((r) => !('RecordType' in bodyOf(r)))) {
+  const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  let applied = 0;
+  const notYet = [];
+  for (const r of sent) {
+    const item = byKey.get(r.k);
+    const body = bodyOf(r);
+    if (item && Object.keys(body).every((f) => f === 'LastVerified' || same(item[f], body[f]))) applied++;
+    else notYet.push(r.k);
+  }
+  console.log(`${basename(args.opts.rows)} is an add-only file (${sent.length} rows). The list has every sent field on ${applied} of them.`);
+  if (notYet.length) console.log(`Not (yet) in the list as sent: ${notYet.length}\n${listSample(notYet)}`);
+  console.log('Nothing is recorded in botPublishState for add-only files.');
+  process.exit(0);
+}
 const patches = {};
 const matched = [];
 const differs = [];

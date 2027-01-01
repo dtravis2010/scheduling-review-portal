@@ -23,8 +23,13 @@ if (!listPath || !rowsPath || !out) {
 }
 const listJson = readJson(listPath);
 const listItems = Array.isArray(listJson) ? listJson : (listJson.items || listJson.value || []);
+if (!listItems.some((it) => it?.RowKey && it.RecordType === 'Exam')) {
+  console.error(`${path.basename(listPath)} has no exam rows with a RowKey, so it is not a usable export of THR Scheduling Knowledge. Nothing was written.`);
+  process.exit(1);
+}
 const rows = readJson(rowsPath).map((r) => (typeof r.b === 'string' ? JSON.parse(r.b) : r));
-const exportDate = new Date().toISOString().slice(0, 10);
+// LastVerified is the day the cards were exported (the rows carry it), not the day this runs.
+const exportDate = String(rows.find((r) => r.LastVerified)?.LastVerified || new Date().toISOString()).slice(0, 10);
 const res = mergeWithList({ rows, listItems, exportDate });
 
 fs.mkdirSync(out, { recursive: true });

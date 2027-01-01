@@ -5,6 +5,7 @@ import { describe, expect, test } from 'vitest';
 import fixture from './lookup/test/liveCards.fixture.json';
 import { buildBotPayload, cleanText } from './botExport';
 import { parseCRCard } from './cardParser';
+import { buildCRCardHTML } from './cardBuilder';
 
 const renamed = (from, to) =>
   fixture.procedures
@@ -45,6 +46,18 @@ describe('Export for bot text the list can read', () => {
       checked++;
     }
     expect(checked).toBeGreaterThan(0);
+  });
+
+  test('clinical review text keeps the description paragraph as well as Standard CR notes', () => {
+    const cr = fixture.procedures.find((x) => x.Procedure.endsWith('_CR'));
+    const html = cr.Clinical_x0020_Review_x0020_Notes;
+    const parsed = parseCRCard(html);
+    const data = { ...parsed, description: 'Prep paragraph for the test.', standardCRNotes: parsed.standardCRNotes || 'Standard notes for the test.' };
+    const procedures = fixture.procedures.map((p) => (p === cr ? { ...p, Clinical_x0020_Review_x0020_Notes: buildCRCardHTML({ ...data, procedureName: cr.Procedure.replace(/_CR$/, '') }) } : p));
+    const row = buildBotPayload({ dbProcedures: procedures, oosProcedures: {} }).rows.find((r) => r.SourceDocument.includes(cr.Procedure));
+    const lines = row.ClinicalReviewNotes.split('\n');
+    expect(lines).toContain('Prep paragraph for the test.');
+    expect(lines).toContain(cleanText(data.standardCRNotes).split('\n')[0]);
   });
 
   test('a NOT OFFERED note is written as the reason, never after "->"', () => {

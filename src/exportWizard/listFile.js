@@ -95,7 +95,7 @@ export const parseListFile = (text, fileName = '') => {
   }
   const missing = NEEDED_COLUMNS.filter(([k]) => !columns.has(k)).map(([, shown]) => shown);
   const items = raws.map(normalise).filter((it) => it.Title || it.RowKey);
-  if (!missing.length && !items.some((it) => it.RecordType === 'Exam')) {
+  if (!missing.length && !items.some((it) => it.RecordType === 'Exam' && it.RowKey)) {
     return { items: [], exportedAt, missing: [], error: 'The file has no exam rows, so it does not look like the bot’s list.' };
   }
   return { items, exportedAt, missing, error: '' };

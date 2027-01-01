@@ -25,11 +25,18 @@ const names = (...vals) => {
   for (const v of vals) for (const n of String(v ?? '').split(/[|\n]/)) { const t = up(n); if (t) out.push(t); }
   return out;
 };
+// The bot matches names as normToken() in src/botExport.js makes them (kept in
+// step here: that file can't be imported by the node scripts).
+const ZERO_WIDTH = /[\u200B-\u200D\u2060\uFEFF]/g;
+const tok = (v) => String(v ?? '').replace(ZERO_WIDTH, '').toUpperCase().replace(/[^A-Z0-9/\-\s]/g, '').replace(/\s+/g, ' ').trim();
+const tokens = (...vals) => names(...vals).map(tok).filter(Boolean);
 const codes = (v) => (Array.isArray(v) ? v : (v && Array.isArray(v.results) ? v.results : [])).map(up).filter(Boolean);
 const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
 
 // The list's older text format, as the site writes it: pipe tables become
-// "- " lines, section headings lose their note in brackets. Only for comparing.
+// "- " lines, and the shared notes heading loses "(all performing entities)".
+// Any other note on that heading (say "(THA only)") is kept, so it counts as
+// a line the card would drop. Only for comparing.
 const listLines = (text) => {
   const out = [];
   let table = null;
@@ -38,7 +45,7 @@ const listLines = (text) => {
     if (!s) continue;
     if (/^Visit Type \| Code \|/i.test(s)) { out.push('VISIT TYPES:'); table = 'visit'; continue; }
     if (/^Orderable Name \| Contrast \| Epic ID$/i.test(s)) { table = 'epic'; continue; }
-    if (/^Shared entity notes\b.*:$/i.test(s)) { out.push('SHARED ENTITY NOTES:'); table = 'shared'; continue; }
+    if (/^Shared entity notes(?: \(all performing entities\))?:$/i.test(s)) { out.push('SHARED ENTITY NOTES:'); table = 'shared'; continue; }
     if (/^Epic orderables:$/i.test(s)) { out.push('EPIC ORDERABLES:'); table = null; continue; }
     if (table === 'visit' && s.includes('|')) {
       const [name, code, cpt, contrast, ...rest] = s.split('|').map((c) => c.trim());
@@ -59,15 +66,20 @@ const siteLines = (text) => String(text ?? '').split('\n').map(up).filter((l) =>
 const cutOff = (text) => /(?:\.\.\.|…)\s*$/m.test(String(text ?? ''));
 
 // How the card's text relates to the list's: 'same' (maybe formatted
-// differently), 'adds' (every list line is still there), or 'drops'.
+// differently), 'adds' (every list line is still there, in the same order,
+// as many times, with new lines between), or 'drops'.
 export const compareText = (listText, siteText) => {
   const L = listLines(listText);
   const S = siteLines(siteText);
-  const has = new Set(S);
-  const missing = L.filter((l) => !has.has(l));
+  const missing = [];
+  let i = 0;
+  for (const l of L) {
+    const at = S.indexOf(l, i);
+    if (at < 0) missing.push(l);
+    else i = at + 1;
+  }
   if (missing.length) return { kind: 'drops', missing };
-  const known = new Set(L);
-  return { kind: S.every((l) => known.has(l)) ? 'same' : 'adds', missing: [] };
+  return { kind: L.length === S.length ? 'same' : 'adds', missing: [] };
 };
 
 const exceptionLines = (text) => String(text ?? '').replace(/\r\n?/g, '\n').split('\n').map(up).filter(Boolean).sort();
@@ -85,11 +97,15 @@ const short = (v, n = 300) => { const s = Array.isArray(v) ? v.join(', ') : Stri
  */
 export const mergeWithList = ({ rows, listItems, exportDate }) => {
   const byKey = new Map();
+  // Normalised name -> the list row (or, once sent, the site row) that answers to it.
   const nameOwner = new Map();
   for (const it of listItems || []) {
     if (it?.RowKey) byKey.set(it.RowKey, it);
-    for (const n of names(it?.Title, it?.Aliases, it?.MatchKey)) if (!nameOwner.has(n)) nameOwner.set(n, it);
+    for (const n of tokens(it?.Title, it?.Aliases, it?.MatchKey)) if (!nameOwner.has(n)) nameOwner.set(n, it);
   }
+  // With no list rows to compare against, every card would look new and its
+  // full row would be sent: refuse instead.
+  if (!byKey.size) throw new Error('The list file has no rows with a RowKey, so it is not a usable copy of the bot’s list.');
   const payload = [];
   const rollback = [];
   const newRows = [];
@@ -105,8 +121,10 @@ export const mergeWithList = ({ rows, listItems, exportDate }) => {
   for (const row of rows || []) {
     const it = byKey.get(row.RowKey);
     if (!it) {
-      const clash = names(row.Title, row.Aliases).map((n) => nameOwner.get(n)).find(Boolean);
-      if (clash) { hold(row, null, 'new row', `a list row already uses this name: ${clash.Title} (${clash.RecordType}, ${clash.Status}, ${clash.RowKey || 'no key'})`, '', row.Title); continue; }
+      const own = [...new Set(tokens(row.Title, row.Aliases, row.MatchKey))];
+      const clash = own.map((n) => nameOwner.get(n)).find(Boolean);
+      if (clash) { hold(row, null, 'new row', `a list row already uses this name: ${clash.Title} (${clash.RecordType || 'new row'}, ${clash.Status || 'not sent'}, ${clash.RowKey || 'no key'})`, '', row.Title); continue; }
+      for (const n of own) nameOwner.set(n, row);
       const body = Object.fromEntries(Object.entries(row).filter(([, v]) => v !== '' && v != null && !(Array.isArray(v) && !v.length)));
       newRows.push({ k: row.RowKey, t: row.Title, b: JSON.stringify(body) });
       newRowsRollback.push({ k: row.RowKey, t: row.Title, b: JSON.stringify({ Status: 'Retired' }) });
@@ -123,17 +141,25 @@ export const mergeWithList = ({ rows, listItems, exportDate }) => {
     if (row.RecordType === 'Exam' && row.Modality && up(row.Modality) !== up(it.Modality)) hold(row, it, 'Modality', 'different modality', it.Modality, row.Modality);
     if (row.Status && row.Status !== it.Status) hold(row, it, 'Status', 'the status is changed in the list, not by an upload', it.Status, row.Status);
 
-    // Names: only added, never removed.
-    const have = new Set(names(it.Title, it.Aliases, it.MatchKey));
-    const fresh = [...new Set(names(row.Title, row.Aliases))].filter((n) => !have.has(n));
-    // A name another row already answers to would make the two rows compete.
-    const taken = fresh.filter((n) => nameOwner.has(n));
-    if (taken.length) hold(row, it, 'Aliases', 'names another list row already uses', taken.map((n) => `${n} (${nameOwner.get(n).Title})`).join(' / '), '');
-    const added = fresh.filter((n) => !nameOwner.has(n));
+    // Names: only added, never removed. Compared the way the bot matches them
+    // (normalised), so "CT HEAD (STROKE)" and "CT HEAD STROKE" are one name.
+    const have = new Set(tokens(it.Title, it.Aliases, it.MatchKey));
+    const fresh = [];
+    const seen = new Set();
+    for (const n of names(row.Title, row.Aliases)) {
+      const t = tok(n);
+      if (t && !have.has(t) && !seen.has(t)) { seen.add(t); fresh.push([n, t]); }
+    }
+    // A name another row already answers to (in the list, or sent for another
+    // row in this file) would make the two rows compete.
+    const taken = fresh.filter(([, t]) => nameOwner.has(t) && nameOwner.get(t) !== it);
+    if (taken.length) hold(row, it, 'Aliases', 'names another row already uses', taken.map(([n, t]) => `${n} (${nameOwner.get(t).Title})`).join(' / '), '');
+    const added = fresh.filter(([, t]) => !nameOwner.has(t) || nameOwner.get(t) === it);
     if (added.length) {
-      put('Aliases', [...names(it.Aliases), ...added].filter((n, i, a) => a.indexOf(n) === i).join('|'));
+      for (const [, t] of added) nameOwner.set(t, it);
+      put('Aliases', [...names(it.Aliases), ...added.map(([n]) => n)].filter((n, i, a) => a.indexOf(n) === i).join('|'));
       if (it.MatchKey) {
-        const mk = `${String(it.MatchKey).replace(/\|+$/, '')}|${added.join('|')}|`;
+        const mk = `${String(it.MatchKey).replace(/\|+$/, '')}|${added.map(([, t]) => t).join('|')}|`;
         if (mk.length <= MATCHKEY_MAX) put('MatchKey', mk);
       }
     }
@@ -155,7 +181,10 @@ export const mergeWithList = ({ rows, listItems, exportDate }) => {
     }
 
     for (const f of ['SchedulingInstructions', 'ClinicalReviewNotes']) {
-      if (!row[f]) continue;
+      if (!row[f]) {
+        if (row.RecordType === 'Exam' && String(it[f] ?? '').trim()) hold(row, it, f, 'the card has no text here, the list does', it[f], '');
+        continue;
+      }
       const c = compareText(it[f], row[f]);
       if (c.kind === 'same') continue;
       if (c.kind === 'drops') { hold(row, it, f, 'the card text would remove lines the list has', c.missing.join(' / '), ''); continue; }
@@ -184,7 +213,13 @@ export const mergeWithList = ({ rows, listItems, exportDate }) => {
 };
 
 const HELD_COLUMNS = ['RowKey', 'Title', 'field', 'reason', 'list', 'site', 'listModified'];
-const csvCell = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+// A cell that starts like a formula (= + - @) gets a leading apostrophe, so a
+// spreadsheet shows it as text and never runs it.
+const csvCell = (v) => {
+  let s = String(v ?? '');
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
 
 /** The held items as CSV (with a byte-order mark so Excel reads it as UTF-8). */
 export const heldToCsv = (held) =>

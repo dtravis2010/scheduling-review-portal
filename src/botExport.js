@@ -195,10 +195,11 @@ const buildExamRow = (base, schHtml, crHtml, exportDate, modalityId, { useCanoni
   // The card's overview paragraph comes first (the list rows have always led with it).
   const crn = [];
   if (cr) {
-    const about = cleanText(cr.modalityDescription || '');
-    if (about) crn.push(about);
-    const std = cleanText(cr.standardCRNotes || cr.description || '');
-    if (std && std !== about) crn.push(std);
+    // Overview banner, description paragraph and Standard CR notes, in card order, each once.
+    for (const part of [cr.modalityDescription, cr.description, cr.standardCRNotes]) {
+      const text = cleanText(part || '');
+      if (text && !crn.includes(text)) crn.push(text);
+    }
     const orderables = (cr.epicOrderables || [])
       .map((o) => [cleanText(o.orderableName), o.contrast ? `(${cleanText(o.contrast)})` : '', o.epicId ? cleanText(o.epicId) : ''].filter(Boolean).join(' '))
       .filter(Boolean);

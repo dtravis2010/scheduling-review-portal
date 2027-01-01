@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compareText, mergeWithList } from './botListMerge.js';
+import { compareText, heldToCsv, mergeWithList } from './botListMerge.js';
 
 const listRow = {
   RowKey: 'EXAM-CT-DEMO', Title: 'CT DEMO', RecordType: 'Exam', Modality: 'CT', Status: 'Active',
@@ -83,4 +83,46 @@ test('new rows come apart, with an undo that retires them; a name clash is held'
   assert.deepEqual(res.newRows.map((r) => r.k), ['EXAM-CT-FRESH']);
   assert.deepEqual(JSON.parse(res.newRowsRollback[0].b), { Status: 'Retired' });
   assert.match(res.held.find((h) => h.RowKey === 'EXAM-CT-DEMO-2').reason, /CT DEMO/);
+});
+
+// Review fixes (PR 27): normalised names, order-aware text, refusing an empty list, safe CSV.
+test('names are compared the way the bot matches them, across every row in the file', () => {
+  const listItems = [
+    { RowKey: 'EXAM-A', Title: 'CT HEAD', RecordType: 'Exam', Status: 'Active', Aliases: 'CT HEAD (STROKE)', MatchKey: '|CT HEAD|CT HEAD STROKE|' },
+    { RowKey: 'EXAM-B', Title: 'CT NECK', RecordType: 'Exam', Status: 'Active', Aliases: '', MatchKey: '|CT NECK|' },
+  ];
+  const rows = [
+    { RowKey: 'EXAM-B', Title: 'CT NECK', RecordType: 'Exam', Aliases: 'CT HEAD STROKE|DEXA (BONE DENSITY)' },
+    { RowKey: 'EXAM-NEW', Title: 'CT NEW', RecordType: 'Exam', Aliases: 'dexa bone density' },
+  ];
+  const m = mergeWithList({ rows, listItems, exportDate: '2026-12-29' });
+  const body = JSON.parse(m.payload[0].b);
+  assert.equal(body.Aliases, 'DEXA (BONE DENSITY)');
+  assert.equal(body.MatchKey, '|CT NECK|DEXA BONE DENSITY|');
+  assert.ok(m.held.some((h) => h.RowKey === 'EXAM-B' && h.field === 'Aliases' && /CT HEAD STROKE/.test(h.list)));
+  // The new row's name was just given to CT NECK in the same file: held, not sent.
+  assert.equal(m.newRows.length, 0);
+  assert.ok(m.held.some((h) => h.RowKey === 'EXAM-NEW' && h.field === 'new row'));
+});
+
+test('text that reorders or drops a repeated list line is held', () => {
+  assert.equal(compareText('A\nB', 'B\nA').kind, 'drops');
+  assert.equal(compareText('A\nA', 'A').kind, 'drops');
+  assert.equal(compareText('A\nB', 'A\nNEW\nB').kind, 'adds');
+  // Only the known heading note is formatting; any other note is kept.
+  assert.equal(compareText('Shared entity notes (all performing entities):\nx', 'Shared entity notes:\n- x').kind, 'same');
+  assert.equal(compareText('Shared entity notes (THA only):\nx', 'Shared entity notes:\n- x').kind, 'drops');
+});
+
+test('a card with no text where the list has some is held; an empty list is refused', () => {
+  const listItems = [{ RowKey: 'EXAM-A', Title: 'CT A', RecordType: 'Exam', Status: 'Active', ClinicalReviewNotes: 'Keep me' }];
+  const m = mergeWithList({ rows: [{ RowKey: 'EXAM-A', Title: 'CT A', RecordType: 'Exam' }], listItems, exportDate: '2026-12-29' });
+  assert.ok(m.held.some((h) => h.field === 'ClinicalReviewNotes' && /no text/.test(h.reason)));
+  assert.throws(() => mergeWithList({ rows: [{ RowKey: 'X', Title: 'X' }], listItems: [{ Title: 'no key' }], exportDate: '2026-12-29' }), /no rows with a RowKey/);
+});
+
+test('held CSV cells that look like formulas are shown as text', () => {
+  const csv = heldToCsv([{ RowKey: 'R', Title: '=HYPERLINK("x")', field: 'f', reason: 'r', list: '- line', site: '@x', listModified: '' }]);
+  assert.match(csv, /,"'=HYPERLINK\(""x""\)",/);
+  assert.match(csv, /,'- line,'@x,/);
 });
