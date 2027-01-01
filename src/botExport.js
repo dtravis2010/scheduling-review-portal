@@ -167,7 +167,8 @@ const buildExamRow = (base, schHtml, crHtml, exportDate, modalityId, { useCanoni
       const extra = /^TRANSFER TO (THE )?ENTIT(Y|IES)\.?$/i.test(note) ? '' : note;
       lines.push(`${code}: ENTITY SCHEDULES${extra ? ` - ${extra}` : ''} -> transfer to entity schedulers`);
     } else if (note) {
-      lines.push(`${code}: NOT OFFERED -> ${note}`);
+      // The note is a reason, not a referral: after "->" the list expects entity codes.
+      lines.push(`${code}: NOT OFFERED - ${note}`);
     }
     if (note.length > 200) warnings.push(`${code} note > 200 chars`);
   }
@@ -191,13 +192,19 @@ const buildExamRow = (base, schHtml, crHtml, exportDate, modalityId, { useCanoni
   }
 
   // Clinical review notes: Standard CR Notes + Epic orderables + tip sheets (plain text).
+  // The card's overview paragraph comes first (the list rows have always led with it).
   const crn = [];
   if (cr) {
+    const about = cleanText(cr.modalityDescription || '');
+    if (about) crn.push(about);
     const std = cleanText(cr.standardCRNotes || cr.description || '');
-    if (std) crn.push(std);
-    if ((cr.epicOrderables || []).length) {
+    if (std && std !== about) crn.push(std);
+    const orderables = (cr.epicOrderables || [])
+      .map((o) => [cleanText(o.orderableName), o.contrast ? `(${cleanText(o.contrast)})` : '', o.epicId ? cleanText(o.epicId) : ''].filter(Boolean).join(' '))
+      .filter(Boolean);
+    if (orderables.length) {
       crn.push('Epic orderables:');
-      for (const o of cr.epicOrderables) crn.push(`- ${[cleanText(o.orderableName), o.contrast ? `(${cleanText(o.contrast)})` : '', o.epicId ? cleanText(o.epicId) : ''].filter(Boolean).join(' ')}`);
+      for (const o of orderables) crn.push(`- ${o}`);
     }
     if ((cr.tipSheets || []).length) {
       crn.push('Pertinent tip sheets:');
