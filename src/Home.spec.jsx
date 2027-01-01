@@ -151,7 +151,7 @@ describe('live routes', () => {
   it('Help tells supervisors to search in Edit exams', async () => {
     await liveHome('#help');
     const step = (await screen.findByText('Find it')).closest('li');
-    expect(step).toHaveTextContent('Open Edit exams and search for the exam.');
+    expect(step).toHaveTextContent('Open Edit exams, pick the Scheduling or Clinical review tab, search for the exam, then press “Edit” on its card.');
     expect(within(step).getByRole('link', { name: 'Edit exams' })).toHaveAttribute('href', '#review');
     expect(screen.queryByRole('link', { name: 'Find an exam' })).toBeNull();
     expect(screen.getByText('Upload the file').closest('li')).toHaveTextContent('Check with the site owner before you upload');

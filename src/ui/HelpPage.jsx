@@ -34,7 +34,7 @@ export default function HelpPage({ isSample = false, isLive = false }) {
           <li>
             <strong>Find it</strong>
             {isLive ? (
-              <>Open <a href={REVIEW_HASH}>Edit exams</a> and search for the exam. Pick the Scheduling or Clinical review tab first.</>
+              <>Open <a href={REVIEW_HASH}>Edit exams</a>, pick the Scheduling or Clinical review tab, search for the exam, then press “Edit” on its card.</>
             ) : (
               <>
                 Search in <a href="#find">Find an exam</a>, then pick a card under “Edit this exam”. You can also
